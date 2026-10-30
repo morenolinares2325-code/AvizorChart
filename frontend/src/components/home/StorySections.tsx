@@ -14,13 +14,21 @@ import {
   Users,
   Volume2,
   Zap,
+  Trophy,
+  Bot,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Footer } from "@/components/layout/Footer";
+import { ACTIVE_TOURNAMENTS } from "@/lib/tradingLeagueData";
 import { LIVE_CHANNELS } from "@/components/news/newsTheme";
 
 const cardClass =
   "group rounded-xl border border-zinc-800/90 bg-zinc-950/70 p-6 shadow-terminal transition duration-200 hover:-translate-y-0.5 hover:border-bull/35 hover:bg-zinc-900";
+
+const SECTION_INNER = "mx-auto max-w-[1600px] px-4 py-16 md:py-20 lg:py-24";
+const SECTION_BORDER = "border-b border-zinc-800";
+const BAND_DEEP = "bg-zinc-950/70 backdrop-blur-[2px]";
+const BAND_MID = "bg-zinc-900/25";
 
 function SectionKicker({ children }: { children: string }) {
   return (
@@ -148,8 +156,11 @@ function SparkBars({ values, up }: { values: readonly number[]; up: boolean }) {
 export function StorySections() {
   return (
     <>
-      <section id="screener-cuantitativo" className="border-b border-zinc-800 bg-zinc-950/70 backdrop-blur-[2px]">
-        <div className="mx-auto max-w-[1600px] px-4 py-20">
+      <section
+        id="screener-cuantitativo"
+        className={`relative z-[1] -mt-6 scroll-mt-14 rounded-t-2xl ${SECTION_BORDER} ${BAND_DEEP} shadow-[0_-24px_48px_rgba(0,0,0,0.45)]`}
+      >
+        <div className={SECTION_INNER}>
           <SectionKicker>Sección 02 · Cribado</SectionKicker>
           <SectionTitle>Screener cuantitativo y detección de ruptura</SectionTitle>
           <SectionLead>
@@ -193,8 +204,8 @@ export function StorySections() {
         </div>
       </section>
 
-      <section id="mega-grafico" className="border-b border-zinc-800 bg-zinc-900/25">
-        <div className="mx-auto max-w-[1600px] px-4 py-20">
+      <section id="mega-grafico" className={`scroll-mt-14 ${SECTION_BORDER} ${BAND_MID}`}>
+        <div className={SECTION_INNER}>
           <SectionKicker>Sección 03 · Motor ECharts</SectionKicker>
           <SectionTitle>Mega Gráfico multiactivo</SectionTitle>
           <SectionLead>
@@ -233,8 +244,8 @@ export function StorySections() {
         </div>
       </section>
 
-      <section id="noticias" className="border-b border-zinc-800 bg-zinc-950/70 backdrop-blur-[2px]">
-        <div className="mx-auto max-w-[1600px] px-4 py-20">
+      <section id="noticias" className={`scroll-mt-14 ${SECTION_BORDER} ${BAND_DEEP}`}>
+        <div className={SECTION_INNER}>
           <SectionKicker>Sección 04 · Telex</SectionKicker>
           <SectionTitle>Noticias/TV y análisis de sentimiento local</SectionTitle>
           <SectionLead>
@@ -301,8 +312,8 @@ export function StorySections() {
         </div>
       </section>
 
-      <section id="tv-en-vivo" className="border-b border-zinc-800 bg-zinc-900/25">
-        <div className="mx-auto max-w-[1600px] px-4 py-20">
+      <section id="tv-en-vivo" className={`scroll-mt-14 ${SECTION_BORDER} ${BAND_MID}`}>
+        <div className={SECTION_INNER}>
           <SectionKicker>Sección 05 · Streaming</SectionKicker>
           <SectionTitle>TV financiera internacional en vivo</SectionTitle>
           <SectionLead>
@@ -346,9 +357,73 @@ export function StorySections() {
         </div>
       </section>
 
-      <section id="academia-comunidad" className="bg-zinc-950/70 backdrop-blur-[2px]">
-        <div className="mx-auto max-w-[1600px] px-4 py-20">
-          <SectionKicker>Sección 06 · Ecosistema</SectionKicker>
+      <section id="trading-league" className={`scroll-mt-14 ${SECTION_BORDER} ${BAND_DEEP}`}>
+        <div className={SECTION_INNER}>
+          <SectionKicker>Sección 06 · Trading League</SectionKicker>
+          <SectionTitle>Paper trading contra bots en torneos simulados</SectionTitle>
+          <SectionLead>
+            Inscríbete en ligas con capital virtual, compite contra oponentes simulados y
+            escala posiciones en el ranking. Sin riesgo real: entrenamiento de ejecución bajo
+            presión de mercado.
+          </SectionLead>
+
+          <div className="mt-10 grid gap-6 lg:grid-cols-12 lg:items-stretch">
+            <div className={`${cardClass} flex flex-col justify-between lg:col-span-4`}>
+              <div>
+                <Trophy className="h-6 w-6 text-bull" aria-hidden />
+                <h3 className="mt-4 text-xl font-semibold text-zinc-50">Lobby de competición</h3>
+                <p className="mt-3 text-sm leading-relaxed text-zinc-400">
+                  Torneos activos con reglas publicadas, capital inicial y leaderboard en vivo frente a bots
+                  de momentum, mean-reversion y breakout.
+                </p>
+                <ul className="mt-4 space-y-2 text-xs text-zinc-500">
+                  <li className="flex items-center gap-2">
+                    <Bot className="h-3.5 w-3.5 text-sky-400" aria-hidden />
+                    Oponentes simulados con estilos distintos
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <Zap className="h-3.5 w-3.5 text-amber-400" aria-hidden />
+                    Desafíos futuros con cuenta atrás
+                  </li>
+                </ul>
+              </div>
+              <Link
+                href="/league"
+                className="mt-8 inline-flex w-full items-center justify-center gap-2 rounded-md bg-gradient-to-r from-emerald-600 to-emerald-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:from-emerald-500 hover:to-emerald-400"
+              >
+                Entrar a Trading League
+                <ArrowRight className="h-4 w-4" aria-hidden />
+              </Link>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2 lg:col-span-8 lg:grid-cols-3">
+              {ACTIVE_TOURNAMENTS.map((t) => (
+                <Link
+                  key={t.id}
+                  href="/league"
+                  className={`${cardClass} flex min-h-[11rem] flex-col justify-between p-5`}
+                >
+                  <div>
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-bull">
+                      {t.status === "live" ? "En vivo" : "Inscripción"}
+                    </span>
+                    <h3 className="mt-2 text-base font-semibold text-zinc-100">{t.title}</h3>
+                    <p className="mt-1 line-clamp-2 text-xs text-zinc-500">{t.subtitle}</p>
+                  </div>
+                  <p className="mt-4 font-mono text-sm text-zinc-300">
+                    ${t.capital}{" "}
+                    <span className="text-zinc-600">· {t.durationDays}d</span>
+                  </p>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="academia-comunidad" className={`scroll-mt-14 ${BAND_MID}`}>
+        <div className={SECTION_INNER}>
+          <SectionKicker>Sección 07 · Ecosistema</SectionKicker>
           <SectionTitle>Academia, comunidad y marco institucional</SectionTitle>
           <SectionLead>
             Formación con gráfico simulado, foro operativo y zona privada. El

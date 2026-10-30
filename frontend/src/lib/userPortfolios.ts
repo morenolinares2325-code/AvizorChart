@@ -1,19 +1,69 @@
 export type PortfolioKind = "acciones" | "multiactivos";
 
+export type ListCategory =
+  | "acciones"
+  | "forex"
+  | "metales"
+  | "cripto"
+  | "indices"
+  | "energia"
+  | "mixto";
+
+export interface ListCategoryMeta {
+  id: ListCategory;
+  label: string;
+  hint: string;
+}
+
+export const LIST_CATEGORIES: readonly ListCategoryMeta[] = [
+  { id: "acciones", label: "Acciones", hint: "Equities US / EU" },
+  { id: "forex", label: "Forex", hint: "Pares FX mayor / menor" },
+  { id: "metales", label: "Metales", hint: "Oro, plata, PGM" },
+  { id: "cripto", label: "Cripto", hint: "Spot y majors" },
+  { id: "indices", label: "Índices", hint: "Índices y ETFs macro" },
+  { id: "energia", label: "Energía", hint: "Petróleo, gas, softs" },
+  { id: "mixto", label: "Mixto", hint: "Multiactivo libre" },
+] as const;
+
 export interface UserPortfolio {
   id: string;
   name: string;
   kind: PortfolioKind;
+  category: ListCategory;
   tickers: string[];
 }
 
 const KEY = "avizor.private.portfolios.v1";
 
 export const DEFAULT_PORTFOLIOS: UserPortfolio[] = [
-  { id: "core", name: "Cartera Core", kind: "acciones", tickers: ["NVDA", "AAPL", "MSFT", "TSLA"] },
-  { id: "watch", name: "Vigilancia", kind: "acciones", tickers: ["NVDA", "AMD", "AVGO", "META"] },
-  { id: "index", name: "Índices", kind: "multiactivos", tickers: ["SPY", "QQQ"] },
-  { id: "crypto", name: "Cripto", kind: "multiactivos", tickers: ["BTC-USD"] },
+  {
+    id: "core",
+    name: "Acciones Core",
+    kind: "acciones",
+    category: "acciones",
+    tickers: ["NVDA", "AAPL", "MSFT", "TSLA"],
+  },
+  {
+    id: "forex",
+    name: "Forex",
+    kind: "multiactivos",
+    category: "forex",
+    tickers: ["EURUSD", "GBPUSD", "USDJPY"],
+  },
+  {
+    id: "metal",
+    name: "Metales",
+    kind: "multiactivos",
+    category: "metales",
+    tickers: ["XAUUSD", "XAGUSD"],
+  },
+  {
+    id: "crypto",
+    name: "Cripto",
+    kind: "multiactivos",
+    category: "cripto",
+    tickers: ["BTC-USD", "ETH-USD"],
+  },
 ];
 
 export function loadUserPortfolios(): UserPortfolio[] {
@@ -41,11 +91,15 @@ export function saveUserPortfolios(portfolios: UserPortfolio[]): void {
   window.localStorage.setItem(KEY, JSON.stringify(portfolios));
 }
 
-export function newPortfolio(kind: PortfolioKind = "acciones"): UserPortfolio {
+export function newPortfolio(category: ListCategory = "acciones"): UserPortfolio {
+  const meta = LIST_CATEGORIES.find((item) => item.id === category);
+  const kind: PortfolioKind =
+    category === "acciones" ? "acciones" : "multiactivos";
   return {
     id: `p-${Date.now()}`,
-    name: kind === "acciones" ? "Nueva cartera de acciones" : "Nueva cartera multiactivos",
+    name: meta ? meta.label : "Nueva lista",
     kind,
+    category,
     tickers: [],
   };
 }
@@ -61,10 +115,21 @@ function normalizePortfolio(value: unknown): UserPortfolio | null {
   const tickers = Array.isArray(item.tickers)
     ? item.tickers.filter((ticker): ticker is string => typeof ticker === "string" && ticker.trim().length > 0)
     : [];
+  const kind = item.kind === "multiactivos" ? "multiactivos" : "acciones";
+  const category = normalizeCategory(item.category, kind);
   return {
     id: item.id,
     name: item.name,
-    kind: item.kind === "multiactivos" ? "multiactivos" : "acciones",
+    kind,
+    category,
     tickers: Array.from(new Set(tickers.map((ticker) => ticker.trim().toUpperCase()))),
   };
+}
+
+function normalizeCategory(raw: unknown, kind: PortfolioKind): ListCategory {
+  const ids = LIST_CATEGORIES.map((item) => item.id);
+  if (typeof raw === "string" && ids.includes(raw as ListCategory)) {
+    return raw as ListCategory;
+  }
+  return kind === "acciones" ? "acciones" : "mixto";
 }

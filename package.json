@@ -1,5 +1,11 @@
 {
-  "dependencies": {
-    "klinecharts": "^10.1.0"
+  "name": "avizorchart",
+  "private": true,
+  "scripts": {
+    "predev": "npm install --prefix frontend --no-audit --no-fund",
+    "dev": "npm run dev --prefix frontend",
+    "build": "npm run build --prefix frontend",
+    "start": "npm run start --prefix frontend",
+    "lint": "npm run lint --prefix frontend"
   }
 }

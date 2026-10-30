@@ -9,11 +9,9 @@ import { requestChartCapture } from "@/components/chart/chartCapture";
 import { requestChartCenter, requestChartRightPad } from "@/components/chart/chartScaleInteraction";
 import { ChartRightRail } from "@/components/chart/ChartRightRail";
 import { ChartToolbar } from "@/components/chart/ChartToolbar";
-import {
-  buildAgentBrief,
-  detectAutoPatterns,
-  type AutoPatternId,
-} from "@/components/chart/chartAutoPatterns";
+import { ChartAlertToasts } from "@/components/chart/ChartAlertToasts";
+import { useChartAlertEngine } from "@/components/chart/chartAlertEngine";
+import { buildAgentBrief } from "@/components/chart/chartAutoPatterns";
 import type { DrawGroupId, DrawToolId, UserDrawing } from "@/components/chart/chartDrawTools";
 import {
   RANGE_PRESETS,
@@ -28,7 +26,8 @@ import type { AutoSROptions } from "@/components/chart/ChartAutoSRMenu";
 import type { ChartProfile } from "@/components/chart/chartProfiles";
 import type { ChartPriceType } from "@/components/chart/chartPriceTypes";
 import type { BuiltIndicator } from "@/components/chart/chartIndicatorBuilder";
-import type { IndicatorSettingsMap, IndicatorStyle } from "@/components/chart/chartIndicatorSettings";
+import { mergeIndicatorPatch, type IndicatorSettingsMap, type IndicatorStyle } from "@/components/chart/chartIndicatorSettings";
+import { useIndicatorFavorites } from "@/components/chart/chartIndicatorFavorites";
 import {
   chromeVars,
   DEFAULT_CHART_THEME,
@@ -42,16 +41,24 @@ import {
   type ChartVisualTheme,
 } from "@/components/chart/chartVisualTheme";
 import { parseChartInterval, type CandlePayload, type ChartInterval } from "@/lib/marketApi";
+import { CUSTOM_INDICATORS_EVENT } from "@/lib/customIndicatorsLibrary";
+import {
+  enableBuilderScriptOnChart,
+  syncCustomIndicatorsToScriptLibrary,
+} from "@/lib/syncBuilderScriptsToChart";
+import { clearBuilderRuntimeSeries } from "@/lib/builderChartRuntime";
+import { getAvizorChart } from "@/lib/avizorChartBridge";
 import {
   dropPendingScript,
   loadPendingScripts,
-  loadSavedScripts,
+  markPendingScript,
   removeSavedScript,
-  plotsForScripts,
+  oakJobsForScripts,
   visualsForScripts,
   SCRIPTS_EVENT,
   type SavedScript,
 } from "@/lib/scriptLibrary";
+import { findChartSymbol } from "@/lib/chartUniverse";
 import { findAsset } from "@/lib/mockScreenerData";
 
 interface ChartSlot {
@@ -84,12 +91,6 @@ function asSplit(value: string | null): SplitMode {
   return 1;
 }
 
-function initialTheme(): ChartVisualTheme {
-  const scheme = loadChartScheme();
-  const stored = loadChartTheme();
-  return themeForSchemeSwitch(stored, scheme);
-}
-
 function emptySlot(id: string, ticker: string, interval: ChartInterval): ChartSlot {
   return {
     id,
@@ -99,8 +100,8 @@ function emptySlot(id: string, ticker: string, interval: ChartInterval): ChartSl
     indicatorSettings: {},
     builtIndicators: [],
     scriptIds: [],
-    theme: initialTheme(),
-    range: "1y",
+    theme: DEFAULT_CHART_THEME,
+    range: "10y",
     chartType: "candles",
   };
 }
@@ -148,10 +149,10 @@ export function MegaChartWorkspace() {
   const [locked, setLocked] = useState(false);
   const [rightTool, setRightTool] = useState<RightUtilId | null>(() => asDock(params.get("dock")));
   const [autoSR, setAutoSR] = useState<AutoSROptions>({ horizontal: false, diagonal: false });
-  const [autoPatterns, setAutoPatterns] = useState<Set<AutoPatternId>>(() => new Set());
   const [engineLabels, setEngineLabels] = useState<string[]>([]);
   const [watchlist, setWatchlist] = useState<WatchlistId>("core");
   const [scriptLibrary, setScriptLibrary] = useState<SavedScript[]>([]);
+  const { favorites, onToggleFavorite } = useIndicatorFavorites();
   const focusRef = useRef(0);
   focusRef.current = focus;
 
@@ -161,6 +162,14 @@ export function MegaChartWorkspace() {
   const theme = focused?.theme ?? DEFAULT_CHART_THEME;
   const scheme: ChartScheme = theme.scheme === "light" ? "light" : "dark";
   const indicators = useMemo(() => new Set(focused?.indicators ?? []), [focused?.indicators]);
+  const rangePeriod = RANGE_PRESETS.find((item) => item.id === (focused?.range ?? "10y"))?.period ?? "10y";
+  useChartAlertEngine({
+    ticker,
+    interval,
+    period: rangePeriod,
+    indicators: focused?.indicators ?? [],
+    settings: focused?.indicatorSettings ?? {},
+  });
 
   const applyScheme = useCallback((next: ChartScheme) => {
     saveChartScheme(next);
@@ -179,6 +188,11 @@ export function MegaChartWorkspace() {
   }, []);
 
   useEffect(() => {
+    const stored = themeForSchemeSwitch(loadChartTheme(), loadChartScheme());
+    setPanes((current) => current.map((pane) => ({ ...pane, theme: stored })));
+  }, []);
+
+  useEffect(() => {
     document.documentElement.dataset.avizorScheme = scheme;
     return () => {
       delete document.documentElement.dataset.avizorScheme;
@@ -187,7 +201,7 @@ export function MegaChartWorkspace() {
 
   useEffect(() => {
     function refresh() {
-      const library = loadSavedScripts();
+      const library = syncCustomIndicatorsToScriptLibrary();
       setScriptLibrary(library);
       const enable = loadPendingScripts();
       if (enable.length === 0) {
@@ -207,12 +221,14 @@ export function MegaChartWorkspace() {
     }
     refresh();
     window.addEventListener(SCRIPTS_EVENT, refresh);
+    window.addEventListener(CUSTOM_INDICATORS_EVENT, refresh);
     window.addEventListener("storage", refresh);
     window.addEventListener("focus", refresh);
     window.addEventListener("pageshow", refresh);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       window.removeEventListener(SCRIPTS_EVENT, refresh);
+      window.removeEventListener(CUSTOM_INDICATORS_EVENT, refresh);
       window.removeEventListener("storage", refresh);
       window.removeEventListener("focus", refresh);
       window.removeEventListener("pageshow", refresh);
@@ -257,22 +273,14 @@ export function MegaChartWorkspace() {
     );
   }
 
-  const assetName = useMemo(() => findAsset(ticker)?.name, [ticker]);
-  const patternHits = useMemo(
-    () => (quote && autoPatterns.size > 0 ? detectAutoPatterns(quote.values, autoPatterns) : []),
-    [autoPatterns, quote],
+  const assetName = useMemo(
+    () => findChartSymbol(ticker)?.name ?? findAsset(ticker)?.name,
+    [ticker],
   );
   const agentBrief = useMemo(
     () =>
-      quote
-        ? buildAgentBrief(
-            ticker,
-            quote.values,
-            quote.volumes,
-            [...patternHits.map((item) => item.label), ...engineLabels],
-          )
-        : null,
-    [engineLabels, patternHits, quote, ticker],
+      quote ? buildAgentBrief(ticker, quote.values, quote.volumes, engineLabels) : null,
+    [engineLabels, quote, ticker],
   );
 
   const gridClass =
@@ -285,7 +293,7 @@ export function MegaChartWorkspace() {
       style={
         {
           ...chromeVars(theme),
-          backgroundColor: scheme === "light" ? "rgba(255,255,255,0.92)" : "rgba(5,5,8,0.88)",
+          backgroundColor: scheme === "light" ? "rgba(255,255,255,0.92)" : "rgba(11,14,20,0.92)",
         } as CSSProperties
       }
     >
@@ -294,6 +302,8 @@ export function MegaChartWorkspace() {
         onTicker={(next) => patchFocus({ ticker: next, indicators: [] })}
         interval={interval}
         onInterval={(next) => patchFocus({ interval: next })}
+        range={focused?.range ?? "10y"}
+        onRange={(next) => patchFocus({ range: next })}
         chartType={focused?.chartType ?? "candles"}
         onChartType={(next) => setPanes((current) => current.map((pane) => ({ ...pane, chartType: next })))}
         indicators={indicators}
@@ -305,16 +315,30 @@ export function MegaChartWorkspace() {
           patchFocus({
             indicatorSettings: {
               ...(focused?.indicatorSettings ?? {}),
-              [id]: { ...(focused?.indicatorSettings?.[id] ?? {}), ...patch },
+              [id]: mergeIndicatorPatch(focused?.indicatorSettings?.[id], patch),
             },
           })
         }
         savedScripts={scriptLibrary}
         scriptIds={new Set(focused?.scriptIds ?? [])}
         onToggleScript={(id: string) => {
-          const next = toggleSet(new Set(focused?.scriptIds ?? []), id);
+          const library = syncCustomIndicatorsToScriptLibrary();
+          setScriptLibrary(library);
+          const prev = new Set(focused?.scriptIds ?? []);
+          const next = toggleSet(prev, id);
+          const enabling = !prev.has(id) && next.has(id);
           if (!next.has(id)) {
             dropPendingScript(id);
+            const chart = getAvizorChart()?.chart;
+            if (chart) {
+              clearBuilderRuntimeSeries(chart, id);
+            }
+          } else if (enabling) {
+            markPendingScript(id);
+            const script = library.find((item) => item.id === id);
+            if (script) {
+              enableBuilderScriptOnChart(script);
+            }
           }
           patchFocus({ scriptIds: Array.from(next) });
         }}
@@ -328,20 +352,18 @@ export function MegaChartWorkspace() {
             })),
           );
         }}
+        favorites={favorites}
+        onToggleFavorite={onToggleFavorite}
         quote={quote}
         assetName={assetName}
         autoSR={autoSR}
         onAutoSR={setAutoSR}
         agentBrief={agentBrief}
-        autoPatterns={autoPatterns}
-        onTogglePattern={(id) => setAutoPatterns((current) => toggleSet(current, id))}
         watchlist={watchlist}
         onWatchlist={setWatchlist}
         split={split}
         onSplit={applySplit}
         onUndock={() => undock("chart")}
-        theme={theme}
-        onTheme={(next) => patchFocus({ theme: normalizeChartTheme(next) })}
       />
 
       <div className="flex min-h-0 flex-1">
@@ -359,24 +381,30 @@ export function MegaChartWorkspace() {
           onRightPad={requestChartRightPad}
         />
 
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+          <ChartAlertToasts />
           <div className={`grid min-h-0 min-w-0 flex-1 ${gridClass}`}>
             {panes.map((pane, index) => (
               <ChartPane
                 key={pane.id}
                 ticker={pane.ticker}
                 interval={pane.interval}
-                period={RANGE_PRESETS.find((item) => item.id === pane.range)?.period ?? "1y"}
+                period={RANGE_PRESETS.find((item) => item.id === pane.range)?.period ?? "10y"}
                 indicators={pane.indicators}
                 indicatorSettings={pane.indicatorSettings}
-                builtIndicators={[
-                  ...pane.builtIndicators,
-                  ...plotsForScripts(scriptLibrary, pane.scriptIds ?? []),
-                ]}
+                builtIndicators={[...pane.builtIndicators]}
+                enabledBuilderScripts={scriptLibrary
+                  .filter((script) => (pane.scriptIds ?? []).includes(script.id))
+                  .map((script) => ({
+                    id: script.id,
+                    name: script.name,
+                    source: script.source,
+                    plots: script.plots,
+                  }))}
+                oakScripts={oakJobsForScripts(scriptLibrary, pane.scriptIds ?? [])}
                 builderVisuals={visualsForScripts(scriptLibrary, pane.scriptIds ?? [])}
                 drawings={drawings}
                 autoSR={autoSR}
-                autoPatterns={autoPatterns}
                 theme={pane.theme}
                 drawTool={drawTool}
                 magnet={magnet}
@@ -388,6 +416,48 @@ export function MegaChartWorkspace() {
                 onQuote={setQuote}
                 onEngineLabels={index === focus ? setEngineLabels : undefined}
                 chartType={pane.chartType ?? "candles"}
+                onToggleIndicator={
+                  index === focus
+                    ? (id) => patchFocus({ indicators: Array.from(toggleSet(new Set(pane.indicators), id)) })
+                    : undefined
+                }
+                onPatchIndicatorSettings={
+                  index === focus
+                    ? (id, patch) =>
+                        patchFocus({
+                          indicatorSettings: {
+                            ...pane.indicatorSettings,
+                            [id]: mergeIndicatorPatch(pane.indicatorSettings[id], patch),
+                          },
+                        })
+                    : undefined
+                }
+                activeScripts={scriptLibrary
+                  .filter((script) => (pane.scriptIds ?? []).includes(script.id))
+                  .map((script) => ({ id: script.id, name: script.name }))}
+                savedScripts={scriptLibrary.map((script) => ({ id: script.id, name: script.name }))}
+                onToggleScript={index === focus ? (id) => {
+                  const library = syncCustomIndicatorsToScriptLibrary();
+                  setScriptLibrary(library);
+                  const prev = new Set(pane.scriptIds ?? []);
+                  const next = toggleSet(prev, id);
+                  if (!next.has(id)) {
+                    dropPendingScript(id);
+                    const chart = getAvizorChart()?.chart;
+                    if (chart) {
+                      clearBuilderRuntimeSeries(chart, id);
+                    }
+                  } else {
+                    markPendingScript(id);
+                    const script = library.find((item) => item.id === id);
+                    if (script) {
+                      enableBuilderScriptOnChart(script);
+                    }
+                  }
+                  patchFocus({ scriptIds: Array.from(next) });
+                } : undefined}
+                favorites={favorites}
+                onToggleFavorite={index === focus ? onToggleFavorite : undefined}
               />
             ))}
           </div>
@@ -402,6 +472,8 @@ export function MegaChartWorkspace() {
             theme={theme}
             onTheme={(next) => patchFocus({ theme: normalizeChartTheme(next) })}
             indicators={indicators}
+            interval={interval}
+            quote={quote}
             indicatorSettings={focused?.indicatorSettings ?? {}}
             builtIndicators={focused?.builtIndicators ?? []}
             onApplyProfile={(profile: ChartProfile) =>

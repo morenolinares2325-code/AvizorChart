@@ -17,6 +17,11 @@ function strokeActive(current: number, width: number): boolean {
   return Math.abs(current - width) < 0.4;
 }
 
+function normalizeHex(color: string): string {
+  const raw = color.trim();
+  return /^#[0-9a-f]{6}$/i.test(raw) ? raw.toUpperCase() : "#FFFFFF";
+}
+
 export function ChartDrawPropsMenu({
   color,
   strokeWidth,
@@ -69,23 +74,39 @@ export function ChartDrawPropsMenu({
 
       <span className="h-6 w-px" style={{ background: light ? "#d4d4d8" : "#3f3f46" }} />
 
-      <div className="flex items-center gap-1.5" role="group" aria-label="Color">
-        {DRAW_PALETTE.map((item) => {
-          const on = color.trim().toUpperCase() === item.color.toUpperCase();
-          return (
-            <button
-              key={item.id}
-              type="button"
-              title={item.label}
-              onClick={() => onColor(item.color)}
-              className="h-6 w-6 rounded-full border-2"
-              style={{
-                background: item.color,
-                borderColor: on ? (light ? "#18181b" : "#ffffff") : light ? "#d4d4d8" : "#3f3f46",
-              }}
-            />
-          );
-        })}
+      <div className="flex flex-col gap-1.5" role="group" aria-label="Color">
+        <div className="grid grid-cols-8 gap-1">
+          {DRAW_PALETTE.map((item) => {
+            const on = normalizeHex(color) === item.color.toUpperCase();
+            return (
+              <button
+                key={item.id}
+                type="button"
+                title={item.label}
+                aria-label={`Color ${item.label}`}
+                onClick={() => onColor(item.color.toUpperCase())}
+                className="h-4 w-4 rounded-full border"
+                style={{
+                  background: item.color,
+                  borderColor: on ? (light ? "#18181b" : "#ffffff") : light ? "#d4d4d8" : "#3f3f46",
+                  boxShadow: on ? `0 0 0 2px ${light ? "#ffffff" : "#0A0A0F"}, 0 0 0 3px ${light ? "#18181b" : "#ffffff"}` : undefined,
+                }}
+              />
+            );
+          })}
+        </div>
+        <label
+          className="flex cursor-pointer items-center gap-1.5 font-mono text-[10px]"
+          title="Elegir cualquier color"
+        >
+          <input
+            type="color"
+            value={normalizeHex(color).toLowerCase()}
+            onChange={(event) => onColor(event.target.value.toUpperCase())}
+            className="h-5 w-7 cursor-pointer rounded border-0 bg-transparent p-0"
+          />
+          <span>Personalizado · {normalizeHex(color)}</span>
+        </label>
       </div>
 
       <span className="h-6 w-px" style={{ background: light ? "#d4d4d8" : "#3f3f46" }} />

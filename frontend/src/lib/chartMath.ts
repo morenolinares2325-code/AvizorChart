@@ -574,26 +574,75 @@ export interface AutoSRLevel {
   label: string;
 }
 
-export function detectAutoSR(values: OhlcBar[], volumes: number[], count = 8): AutoSRLevel[] {
+export interface AutoSRWindow {
+  start: number;
+  end: number;
+  /** Visible bars without padding (for pivot scaling). */
+  visible?: number;
+}
+
+function sliceWindow(values: OhlcBar[], volumes: number[], window?: AutoSRWindow) {
+  const n = values.length;
+  const start = Math.max(0, window?.start ?? 0);
+  const end = Math.min(n - 1, window?.end ?? n - 1);
+  if (end <= start) {
+    return { values, volumes, start: 0, end: n - 1, m: n };
+  }
+  return {
+    values: values.slice(start, end + 1),
+    volumes: volumes.slice(start, end + 1),
+    start,
+    end,
+    m: end - start + 1,
+  };
+}
+
+function referencePrice(values: OhlcBar[], m: number): number {
+  const closes = values.slice(0, m).map((bar) => bar[1]).filter((v) => Number.isFinite(v) && v > 0);
+  const last = Math.abs(values[m - 1]?.[1] ?? 0);
+  const med = closes.length ? median(closes) : last;
+  const { high, low } = swingRange(values, Math.min(m, 120));
+  const span = high - low;
+  return Math.max(med, last, span * 0.5, 1e-12);
+}
+
+function bandTolerance(values: OhlcBar[], m: number): number {
+  const { high, low } = swingRange(values, Math.min(m, 120));
+  const ref = referencePrice(values, m);
+  const span = Math.max(high - low, ref * 0.008);
+  return Math.max(span * 0.016, ref * 0.0018);
+}
+
+export function detectAutoSR(
+  values: OhlcBar[],
+  volumes: number[],
+  options?: { count?: number; window?: AutoSRWindow },
+): AutoSRLevel[] {
   const n = values.length;
   if (n < 24) {
     return [];
   }
-  const window = Math.max(3, Math.min(8, Math.round(n / 45)));
-  const avgVol = volumes.reduce((sum, value) => sum + value, 0) / Math.max(volumes.length, 1);
+  const { values: slice, volumes: volSlice, start, end, m } = sliceWindow(values, volumes, options?.window);
+  const visible = options?.window?.visible ?? m;
+  if (m < 20) {
+    return [];
+  }
+  const pivotWindow = Math.max(2, Math.min(14, Math.round(visible / 22)));
+  const levelCount = options?.count ?? Math.max(4, Math.min(10, Math.round(visible / 32)));
+  const avgVol = volSlice.reduce((sum, value) => sum + value, 0) / Math.max(volSlice.length, 1);
   const pivots: { price: number; weight: number; kind: "high" | "low" }[] = [];
 
-  for (let i = window; i < n - window; i += 1) {
-    const high = values[i][3];
-    const low = values[i][2];
-    const volW = 1 + (volumes[i] ?? 0) / (avgVol || 1);
+  for (let i = pivotWindow; i < m - pivotWindow; i += 1) {
+    const high = slice[i][3];
+    const low = slice[i][2];
+    const volW = 1 + (volSlice[i] ?? 0) / (avgVol || 1);
     let isHigh = true;
     let isLow = true;
-    for (let k = 1; k <= window; k += 1) {
-      if (values[i - k][3] >= high || values[i + k][3] >= high) {
+    for (let k = 1; k <= pivotWindow; k += 1) {
+      if (slice[i - k][3] >= high || slice[i + k][3] >= high) {
         isHigh = false;
       }
-      if (values[i - k][2] <= low || values[i + k][2] <= low) {
+      if (slice[i - k][2] <= low || slice[i + k][2] <= low) {
         isLow = false;
       }
     }
@@ -605,13 +654,16 @@ export function detectAutoSR(values: OhlcBar[], volumes: number[], count = 8): A
     }
   }
 
-  const last = values[n - 1][1];
-  for (const look of [20, 40, 80, 160]) {
-    const { high, low } = swingRange(values, look);
-    pivots.push({ price: high, weight: 2 + look / 40, kind: "high" });
-    pivots.push({ price: low, weight: 2 + look / 40, kind: "low" });
+  const last = slice[m - 1][1];
+  const swingLooks = [0.22, 0.42, 0.68, 1]
+    .map((ratio) => Math.max(12, Math.round(m * ratio)))
+    .filter((look, index, list) => index === 0 || look > list[index - 1]);
+  for (const look of swingLooks) {
+    const { high, low } = swingRange(slice, look);
+    pivots.push({ price: high, weight: 2 + look / 35, kind: "high" });
+    pivots.push({ price: low, weight: 2 + look / 35, kind: "low" });
   }
-  const tol = Math.abs(last) * 0.0045 || 0.05;
+  const tol = bandTolerance(slice, m);
   const clusters: { price: number; weight: number }[] = [];
   const ranked = [...pivots].sort((a, b) => b.weight - a.weight);
   for (const pivot of ranked) {
@@ -625,9 +677,13 @@ export function detectAutoSR(values: OhlcBar[], volumes: number[], count = 8): A
     }
   }
 
+  const { high: bandHigh, low: bandLow } = swingRange(slice, Math.min(m, 160));
+  const bandPad = (bandHigh - bandLow) * 0.12;
+
   return clusters
     .sort((a, b) => b.weight - a.weight)
-    .slice(0, count)
+    .filter((cluster) => cluster.price >= bandLow - bandPad && cluster.price <= bandHigh + bandPad)
+    .slice(0, levelCount)
     .map((cluster) => {
       const kind: AutoSRLevel["kind"] = cluster.price >= last ? "resistance" : "support";
       const price = Number(cluster.price.toFixed(2));
@@ -643,81 +699,408 @@ export function detectAutoSR(values: OhlcBar[], volumes: number[], count = 8): A
 export interface AutoSRDiagonal {
   kind: "support" | "resistance";
   label: string;
-  line: (number | null)[];
+  a: { i: number; price: number };
+  b: { i: number; price: number };
+  extendTo: number;
 }
 
-export function detectAutoDiagonals(values: OhlcBar[]): AutoSRDiagonal[] {
+export interface SwingPivot {
+  i: number;
+  price: number;
+  kind: "h" | "l";
+}
+
+function median(values: number[]): number {
+  if (values.length === 0) {
+    return 0;
+  }
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
+}
+
+function trueRanges(values: OhlcBar[]): number[] {
+  return values.map((bar, i) => {
+    if (i === 0) {
+      return bar[3] - bar[2];
+    }
+    const prev = values[i - 1][1];
+    return Math.max(bar[3] - bar[2], Math.abs(bar[3] - prev), Math.abs(bar[2] - prev));
+  });
+}
+
+function zigzagThreshold(values: OhlcBar[], k: number): number {
   const n = values.length;
-  if (n < 30) {
+  const tr = trueRanges(values);
+  const sample = tr.slice(-Math.min(n, Math.max(24, Math.round(n * 0.65))));
+  const atr = median(sample.filter((v) => Number.isFinite(v) && v > 0));
+  const ref = referencePrice(values, n);
+  const pct = ref * (0.001 + Math.min(0.012, 0.004 / Math.sqrt(Math.max(n / 80, 0.35))));
+  return Math.max(atr * k, pct);
+}
+
+/** Pivotes estructurales (zigzag) — umbral ATR + suelo relativo al precio (universal). */
+export function detectSwingPivots(values: OhlcBar[], k = 1.6): SwingPivot[] {
+  const n = values.length;
+  if (n < 8) {
     return [];
   }
-  const window = Math.max(3, Math.min(6, Math.round(n / 50)));
-  const highs: { i: number; price: number }[] = [];
-  const lows: { i: number; price: number }[] = [];
-  for (let i = window; i < n - 1; i += 1) {
-    let isHigh = true;
-    let isLow = true;
-    for (let k = 1; k <= window; k += 1) {
-      const left = i - k;
-      const right = Math.min(n - 1, i + k);
-      if (values[left][3] >= values[i][3] || values[right][3] >= values[i][3]) {
-        isHigh = false;
+  const thr = zigzagThreshold(values, k);
+  const pivots: SwingPivot[] = [];
+
+  let dir: -1 | 0 | 1 = 0;
+  let peakI = 0;
+  let peak = values[0][3];
+  let valleyI = 0;
+  let valley = values[0][2];
+
+  for (let i = 1; i < n; i += 1) {
+    const high = values[i][3];
+    const low = values[i][2];
+
+    if (dir >= 0) {
+      if (high >= peak) {
+        peak = high;
+        peakI = i;
       }
-      if (values[left][2] <= values[i][2] || values[right][2] <= values[i][2]) {
-        isLow = false;
+      if (peak - low >= thr && peakI !== valleyI) {
+        if (dir === 1 || pivots.length === 0) {
+          pivots.push({ i: peakI, price: peak, kind: "h" });
+        } else if (pivots[pivots.length - 1].kind !== "h") {
+          pivots.push({ i: peakI, price: peak, kind: "h" });
+        } else if (peak > pivots[pivots.length - 1].price) {
+          pivots[pivots.length - 1] = { i: peakI, price: peak, kind: "h" };
+        }
+        dir = -1;
+        valley = low;
+        valleyI = i;
+        continue;
       }
     }
-    if (isHigh) {
-      highs.push({ i, price: values[i][3] });
-    }
-    if (isLow) {
-      lows.push({ i, price: values[i][2] });
+
+    if (dir <= 0) {
+      if (low <= valley) {
+        valley = low;
+        valleyI = i;
+      }
+      if (high - valley >= thr && valleyI !== peakI) {
+        if (dir === -1 || pivots.length === 0) {
+          pivots.push({ i: valleyI, price: valley, kind: "l" });
+        } else if (pivots[pivots.length - 1].kind !== "l") {
+          pivots.push({ i: valleyI, price: valley, kind: "l" });
+        } else if (valley < pivots[pivots.length - 1].price) {
+          pivots[pivots.length - 1] = { i: valleyI, price: valley, kind: "l" };
+        }
+        dir = 1;
+        peak = high;
+        peakI = i;
+      }
     }
   }
 
-  function extend(a: { i: number; price: number }, b: { i: number; price: number }): (number | null)[] {
-    const line: (number | null)[] = values.map(() => null);
-    const dx = b.i - a.i || 1;
-    const slope = (b.price - a.price) / dx;
-    const from = Math.min(a.i, b.i);
-    for (let i = from; i < n; i += 1) {
-      line[i] = a.price + slope * (i - a.i);
+  const cleaned: SwingPivot[] = [];
+  for (const pivot of pivots) {
+    const prev = cleaned[cleaned.length - 1];
+    if (!prev) {
+      cleaned.push(pivot);
+      continue;
     }
-    return line;
+    if (prev.kind === pivot.kind) {
+      const keep = pivot.kind === "h" ? pivot.price >= prev.price : pivot.price <= prev.price;
+      if (keep) {
+        cleaned[cleaned.length - 1] = pivot;
+      }
+      continue;
+    }
+    if (pivot.i === prev.i) {
+      continue;
+    }
+    cleaned.push(pivot);
   }
+  return cleaned;
+}
+
+type PivotPoint = { i: number; price: number };
+
+function snapPivotToBar(values: OhlcBar[], pivot: SwingPivot): PivotPoint {
+  const bar = values[pivot.i];
+  if (!bar) {
+    return { i: pivot.i, price: pivot.price };
+  }
+  return {
+    i: pivot.i,
+    price: pivot.kind === "h" ? bar[3] : bar[2],
+  };
+}
+
+function adaptivePivotPool(pivots: PivotPoint[], visible: number): PivotPoint[] {
+  const cap = Math.max(10, Math.min(24, Math.round(visible / 8)));
+  return pivots.length > cap ? pivots.slice(-cap) : pivots;
+}
+
+function pickSwingTrendline(
+  pivots: PivotPoint[],
+  touchPool: PivotPoint[],
+  minSpan: number,
+  tol: number,
+  slopeFilter: "rising" | "falling" | "any",
+  poolLimit = 16,
+): [PivotPoint, PivotPoint] | null {
+  if (pivots.length < 2) {
+    return null;
+  }
+  const pool = pivots.length > poolLimit ? pivots.slice(-poolLimit) : pivots;
+  let best: [PivotPoint, PivotPoint] | null = null;
+  let bestScore = -1;
+  for (let a = 0; a < pool.length - 1; a += 1) {
+    for (let b = a + 1; b < pool.length; b += 1) {
+      const p0 = pool[a];
+      const p1 = pool[b];
+      if (p1.i <= p0.i) {
+        continue;
+      }
+      const span = p1.i - p0.i;
+      if (span < minSpan) {
+        continue;
+      }
+      const slope = (p1.price - p0.price) / span;
+      if (slopeFilter === "rising" && slope <= 0) {
+        continue;
+      }
+      if (slopeFilter === "falling" && slope >= 0) {
+        continue;
+      }
+      const intercept = p0.price - slope * p0.i;
+      let touches = 0;
+      for (const p of touchPool) {
+        const expected = intercept + slope * p.i;
+        if (Math.abs(p.price - expected) <= tol) {
+          touches += 1;
+        }
+      }
+      const score = touches * 24 + span * 1.4 + p1.i * 0.05;
+      if (score > bestScore) {
+        bestScore = score;
+        best = [p0, p1];
+      }
+    }
+  }
+  return best;
+}
+
+function pickSwingTrendlineAdaptive(
+  pivots: PivotPoint[],
+  touchPool: PivotPoint[],
+  baseMinSpan: number,
+  baseTol: number,
+  prefer: "rising" | "falling",
+  visible: number,
+): [PivotPoint, PivotPoint] | null {
+  const filters: Array<"rising" | "falling" | "any"> = [prefer, "any"];
+  const spanFactors = [1, 0.72, 0.5, 0.32];
+  const tolFactors = [1, 1.4, 1.9, 2.6];
+  const poolLimit = Math.max(12, Math.min(28, Math.round(visible / 6)));
+  for (const filter of filters) {
+    for (const spanFactor of spanFactors) {
+      for (const tolFactor of tolFactors) {
+        const hit = pickSwingTrendline(
+          pivots,
+          touchPool,
+          Math.max(3, Math.round(baseMinSpan * spanFactor)),
+          baseTol * tolFactor,
+          filter,
+          poolLimit,
+        );
+        if (hit) {
+          return hit;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function fractalSwingPivots(values: OhlcBar[], window: number, kind: "h" | "l"): PivotPoint[] {
+  const n = values.length;
+  const w = Math.max(2, Math.min(window, Math.floor(n / 5)));
+  const out: PivotPoint[] = [];
+  for (let i = w; i < n - w; i += 1) {
+    let ok = true;
+    for (let k = 1; k <= w; k += 1) {
+      if (kind === "h") {
+        if (values[i - k][3] >= values[i][3] || values[i + k][3] >= values[i][3]) {
+          ok = false;
+        }
+      } else if (values[i - k][2] <= values[i][2] || values[i + k][2] <= values[i][2]) {
+        ok = false;
+      }
+    }
+    if (ok) {
+      out.push({ i, price: kind === "h" ? values[i][3] : values[i][2] });
+    }
+  }
+  return out;
+}
+
+function mergePivotPoints(primary: PivotPoint[], extra: PivotPoint[]): PivotPoint[] {
+  const merged = [...primary];
+  for (const p of extra) {
+    const dup = merged.find((hit) => hit.i === p.i || Math.abs(hit.price - p.price) < 1e-9);
+    if (!dup) {
+      merged.push(p);
+    }
+  }
+  merged.sort((a, b) => a.i - b.i);
+  return merged;
+}
+
+function adaptiveSwingPivots(
+  slice: OhlcBar[],
+  visible: number,
+): { highs: PivotPoint[]; lows: PivotPoint[] } {
+  const m = slice.length;
+  const baseK = Math.max(0.95, Math.min(2.35, 1.15 + visible / 160));
+  const kLadder = [baseK, baseK * 0.82, baseK * 0.68, baseK * 0.55, 1.0, 0.82];
+  const need = Math.max(2, Math.min(5, Math.round(visible / 55)));
+  let swings: SwingPivot[] = [];
+  for (const k of kLadder) {
+    const next = detectSwingPivots(slice, k);
+    if (next.length > swings.length) {
+      swings = next;
+    }
+    const h = next.filter((p) => p.kind === "h").length;
+    const l = next.filter((p) => p.kind === "l").length;
+    if (h >= need && l >= need) {
+      swings = next;
+      break;
+    }
+  }
+  let highs = swings.filter((p) => p.kind === "h").map((p) => snapPivotToBar(slice, p));
+  let lows = swings.filter((p) => p.kind === "l").map((p) => snapPivotToBar(slice, p));
+  const fractalW = Math.max(2, Math.min(12, Math.round(visible / 26)));
+  if (highs.length < 2) {
+    highs = mergePivotPoints(highs, fractalSwingPivots(slice, fractalW, "h"));
+  }
+  if (lows.length < 2) {
+    lows = mergePivotPoints(lows, fractalSwingPivots(slice, fractalW, "l"));
+  }
+  if (highs.length < 2 || lows.length < 2) {
+    const softW = Math.max(2, fractalW - 1);
+    if (highs.length < 2) {
+      highs = mergePivotPoints(highs, fractalSwingPivots(slice, softW, "h"));
+    }
+    if (lows.length < 2) {
+      lows = mergePivotPoints(lows, fractalSwingPivots(slice, softW, "l"));
+    }
+  }
+  return { highs, lows };
+}
+
+function structuralFallbackPair(values: OhlcBar[], kind: "h" | "l"): [PivotPoint, PivotPoint] | null {
+  const n = values.length;
+  if (n < 6) {
+    return null;
+  }
+  const split = Math.max(3, Math.floor(n * 0.38));
+  const pick = (from: number, to: number): PivotPoint | null => {
+    let best: PivotPoint | null = null;
+    for (let i = from; i < to; i += 1) {
+      const price = kind === "h" ? values[i][3] : values[i][2];
+      if (!Number.isFinite(price)) {
+        continue;
+      }
+      if (!best) {
+        best = { i, price };
+        continue;
+      }
+      if (kind === "h" ? price >= best.price : price <= best.price) {
+        best = { i, price };
+      }
+    }
+    return best;
+  };
+  const a = pick(0, split);
+  const b = pick(split, n);
+  if (!a || !b || b.i <= a.i) {
+    return null;
+  }
+  return [a, b];
+}
+
+function lastTwoSwingPivots(pivots: PivotPoint[]): [PivotPoint, PivotPoint] | null {
+  if (pivots.length < 2) {
+    return null;
+  }
+  const a = pivots[pivots.length - 2];
+  const b = pivots[pivots.length - 1];
+  if (b.i <= a.i) {
+    return null;
+  }
+  return [a, b];
+}
+
+function pushDiagonal(
+  out: AutoSRDiagonal[],
+  kind: AutoSRDiagonal["kind"],
+  pair: [PivotPoint, PivotPoint],
+  start: number,
+  extendTo: number,
+  label: string,
+): void {
+  const p0 = pair[0].i <= pair[1].i ? pair[0] : pair[1];
+  const p1 = pair[0].i <= pair[1].i ? pair[1] : pair[0];
+  out.push({
+    kind,
+    label,
+    a: { i: p0.i + start, price: p0.price },
+    b: { i: p1.i + start, price: p1.price },
+    extendTo,
+  });
+}
+
+function resolveDiagonalPair(
+  pivots: PivotPoint[],
+  touchPool: PivotPoint[],
+  slice: OhlcBar[],
+  prefer: "rising" | "falling",
+  minSpan: number,
+  tol: number,
+  visible: number,
+  fractalKind: "h" | "l",
+): [PivotPoint, PivotPoint] | null {
+  const pool = adaptivePivotPool(pivots, visible);
+  const touch = touchPool.length > 0 ? touchPool : pool;
+  return (
+    pickSwingTrendlineAdaptive(pool, touch, minSpan, tol, prefer, visible) ??
+    lastTwoSwingPivots(pool) ??
+    structuralFallbackPair(slice, fractalKind)
+  );
+}
+
+export function detectAutoDiagonals(values: OhlcBar[], options?: { window?: AutoSRWindow }): AutoSRDiagonal[] {
+  const n = values.length;
+  if (n < 16) {
+    return [];
+  }
+  const { values: slice, start, m } = sliceWindow(values, values.map(() => 0), options?.window);
+  const visible = options?.window?.visible ?? m;
+  if (m < 12) {
+    return [];
+  }
+  const minSpan = Math.max(4, Math.round(visible * 0.09));
+  const tol = bandTolerance(slice, m);
+  const extendTo = n - 1;
+
+  const { highs, lows } = adaptiveSwingPivots(slice, visible);
 
   const out: AutoSRDiagonal[] = [];
-  if (highs.length >= 2) {
-    const a = highs[highs.length - 2];
-    const b = highs[highs.length - 1];
-    out.push({
-      kind: "resistance",
-      label: "Directriz resistencia",
-      line: extend(a, b),
-    });
+  const resist = resolveDiagonalPair(highs, highs, slice, "falling", minSpan, tol, visible, "h");
+  if (resist) {
+    pushDiagonal(out, "resistance", resist, start, extendTo, "Directriz resistencia");
   }
-  if (lows.length >= 2) {
-    const a = lows[lows.length - 2];
-    const b = lows[lows.length - 1];
-    out.push({
-      kind: "support",
-      label: "Directriz soporte",
-      line: extend(a, b),
-    });
-  }
-  if (highs.length >= 3) {
-    const a = highs[highs.length - 3];
-    const b = highs[highs.length - 2];
-    if (b.price < a.price) {
-      out.push({ kind: "resistance", label: "Directriz R2", line: extend(a, b) });
-    }
-  }
-  if (lows.length >= 3) {
-    const a = lows[lows.length - 3];
-    const b = lows[lows.length - 2];
-    if (b.price > a.price) {
-      out.push({ kind: "support", label: "Directriz S2", line: extend(a, b) });
-    }
+  const support = resolveDiagonalPair(lows, lows, slice, "rising", minSpan, tol, visible, "l");
+  if (support) {
+    pushDiagonal(out, "support", support, start, extendTo, "Directriz soporte");
   }
   return out;
 }

@@ -1,0 +1,140 @@
+"""Alias de tickers hacia el formato que entiende yfinance. Sin API keys."""
+
+from __future__ import annotations
+
+ALIASES: dict[str, str] = {
+    "SPX": "^GSPC",
+    "SP500": "^GSPC",
+    "US500": "^GSPC",
+    "NDX": "^NDX",
+    "NQ100": "^NDX",
+    "NASDAQ100": "^NDX",
+    "US100": "^NDX",
+    "DJI": "^DJI",
+    "DJIA": "^DJI",
+    "US30": "^DJI",
+    "IXIC": "^IXIC",
+    "NASDAQ": "^IXIC",
+    "COMP": "^IXIC",
+    "RUT": "^RUT",
+    "RUSSELL": "^RUT",
+    "US2000": "^RUT",
+    "VIX": "^VIX",
+    "DAX": "^GDAXI",
+    "GER40": "^GDAXI",
+    "NKY": "^N225",
+    "N225": "^N225",
+    "JPN225": "^N225",
+    "STOXX": "^STOXX50E",
+    "SX5E": "^STOXX50E",
+    "EU50": "^STOXX50E",
+    "FTSE": "^FTSE",
+    "UK100": "^FTSE",
+    "CAC": "^FCHI",
+    "FRA40": "^FCHI",
+    "IBEX": "^IBEX",
+    "HSI": "^HSI",
+    "ES": "ES=F",
+    "NQ": "NQ=F",
+    "YM": "YM=F",
+    "RTY": "RTY=F",
+    "GC": "GC=F",
+    "GOLD": "GC=F",
+    "XAU": "GC=F",
+    "XAUUSD": "GC=F",
+    "SI": "SI=F",
+    "SILVER": "SI=F",
+    "XAG": "SI=F",
+    "XAGUSD": "SI=F",
+    "HG": "HG=F",
+    "COPPER": "HG=F",
+    "PL": "PL=F",
+    "PLATINUM": "PL=F",
+    "PA": "PA=F",
+    "PALLADIUM": "PA=F",
+    "CL": "CL=F",
+    "WTI": "CL=F",
+    "OIL": "CL=F",
+    "USOIL": "CL=F",
+    "BZ": "BZ=F",
+    "BRENT": "BZ=F",
+    "UKOIL": "BZ=F",
+    "NG": "NG=F",
+    "NATGAS": "NG=F",
+    "BTC": "BTC-USD",
+    "ETH": "ETH-USD",
+    "SOL": "SOL-USD",
+    "XRP": "XRP-USD",
+    "ADA": "ADA-USD",
+    "AVAX": "AVAX-USD",
+    "DOGE": "DOGE-USD",
+    "DOT": "DOT-USD",
+    "LINK": "LINK-USD",
+    "BNB": "BNB-USD",
+    "LTC": "LTC-USD",
+    "BCH": "BCH-USD",
+    "UNI": "UNI-USD",
+    "ATOM": "ATOM-USD",
+    "NEAR": "NEAR-USD",
+    "APT": "APT-USD",
+    "ARB": "ARB-USD",
+    "OP": "OP-USD",
+    "SUI": "SUI-USD",
+    "SHIB": "SHIB-USD",
+    "TON": "TON-USD",
+    "TRX": "TRX-USD",
+    "MATIC": "MATIC-USD",
+    "POL": "POL-USD",
+}
+
+FOREX_PAIRS = {
+    "EURUSD",
+    "GBPUSD",
+    "USDJPY",
+    "AUDUSD",
+    "USDCAD",
+    "USDCHF",
+    "NZDUSD",
+    "EURGBP",
+    "EURJPY",
+    "GBPJPY",
+    "AUDJPY",
+    "EURCHF",
+    "EURAUD",
+    "EURCAD",
+    "GBPAUD",
+    "GBPCAD",
+    "AUDNZD",
+    "AUDCAD",
+    "AUDCHF",
+    "NZDJPY",
+    "CADJPY",
+    "CHFJPY",
+    "EURSEK",
+    "USDSEK",
+    "USDNOK",
+    "USDMXN",
+    "USDZAR",
+    "USDCNH",
+    "EURNOK",
+    "GBPCHF",
+    "USDTRY",
+}
+
+
+def resolve_yahoo_symbol(raw: str) -> str:
+    """Convierte SPX, EURUSD, BTC o GC al ticker que pide yfinance."""
+    ticker = raw.strip().upper().replace(" ", "")
+    ticker = ticker.replace(".", "-")
+    if ticker in {"S&P500", "S&P", "SPX500"}:
+        return "^GSPC"
+    mapped = ALIASES.get(ticker)
+    if mapped:
+        return mapped
+    if ticker in FOREX_PAIRS:
+        return f"{ticker}=X"
+    if len(ticker) == 6 and ticker.isalpha() and ticker[:3] != ticker[3:] and ticker.endswith(("USD", "EUR", "JPY", "GBP", "CHF", "AUD", "CAD", "NZD")):
+        return f"{ticker}=X"
+    if ticker.endswith("-USD") or ticker.endswith("=X") or ticker.endswith("=F") or ticker.startswith("^"):
+        return ticker
+    return ticker

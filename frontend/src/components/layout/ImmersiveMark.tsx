@@ -1,21 +1,28 @@
 "use client";
 
 import Image from "next/image";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 
 export function ImmersiveMark() {
-  const router = useRouter();
-  return (
-    <a
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  if (!mounted) {
+    return null;
+  }
+
+  return createPortal(
+    <Link
       href="/"
-      className="pointer-events-auto fixed left-0 top-0 z-[200] flex h-[52px] w-12 items-center justify-center"
+      prefetch
+      className="fixed left-0 top-0 z-[9999] flex h-[52px] w-12 items-center justify-center bg-[#050508]/80 hover:bg-[#050508]"
       aria-label="Volver al menú principal"
       title="Inicio"
-      onClick={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        router.push("/");
-      }}
     >
       <Image
         src="/brand/avizor-mark.png?v=3"
@@ -25,6 +32,7 @@ export function ImmersiveMark() {
         priority
         className="pointer-events-none h-8 w-auto object-contain brightness-0 invert opacity-95 hover:opacity-100"
       />
-    </a>
+    </Link>,
+    document.body,
   );
 }

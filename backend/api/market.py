@@ -3,7 +3,10 @@ from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query
 import pandas as pd
-import yfinance as yf
+
+from cache_layer import TTL_YF_CANDLES, cached_response
+from market_sources import load_yfinance_history
+from market_symbols import FOREX_PAIRS, resolve_yahoo_symbol
 
 router = APIRouter(prefix="/api/market", tags=["Mercado"])
 
@@ -25,7 +28,7 @@ PERIOD_BY_SOURCE = {
     "30m": "1mo",
     "90m": "1mo",
     "1h": "2y",
-    "1d": "5y",
+    "1d": "10y",
     "1wk": "max",
     "1mo": "max",
 }
@@ -58,7 +61,7 @@ ALLOWED_PERIODS = set(PERIOD_RANK)
 
 def _sanitize_ticker(raw: str) -> str:
     ticker = raw.strip().upper()
-    if not ticker or len(ticker) > 16:
+    if not ticker or len(ticker) > 32:
         raise HTTPException(status_code=400, detail="Ticker inválido.")
     allowed = set("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-^=_/")
     if any(char not in allowed for char in ticker):
@@ -80,6 +83,33 @@ def _flatten_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
     if "Volume" not in df.columns:
         df["Volume"] = 0
     return df.dropna(subset=required)
+
+
+def _is_forex_symbol(symbol: str) -> bool:
+    upper = symbol.strip().upper()
+    yahoo = resolve_yahoo_symbol(upper)
+    return yahoo.endswith("=X") or upper in FOREX_PAIRS
+
+
+def _repair_forex_ohlc(frame: pd.DataFrame) -> pd.DataFrame:
+    """Yahoo FX often reports Open≈Close. Rebuild Open from previous Close so Japanese candles have bodies."""
+    if frame.empty or len(frame) < 8:
+        return frame
+    out = frame.copy()
+    body = (out["Close"] - out["Open"]).abs()
+    span = (out["High"] - out["Low"]).abs()
+    valid = span > 0
+    if not bool(valid.any()):
+        return out
+    ratio = float(body[valid].sum() / span[valid].sum())
+    if ratio > 0.22:
+        return out
+    prev_close = out["Close"].shift(1)
+    thin = valid & (body < span * 0.2) & prev_close.notna()
+    out.loc[thin, "Open"] = prev_close[thin]
+    out["High"] = out[["High", "Open", "Close"]].max(axis=1)
+    out["Low"] = out[["Low", "Open", "Close"]].min(axis=1)
+    return out
 
 
 def _resolve_interval(raw: str) -> tuple[str, str, Optional[str], bool]:
@@ -109,7 +139,7 @@ def _resolve_interval(raw: str) -> tuple[str, str, Optional[str], bool]:
     if unit == "d":
         source = "1d"
         rule = None if amount == 1 else f"{amount}D"
-        period = "5y" if amount == 1 else "max"
+        period = "10y" if amount == 1 else "max"
         return source, period, rule, False
 
     total_minutes = amount * 60 if unit == "h" else amount
@@ -157,6 +187,7 @@ def _resample_ohlcv(frame: pd.DataFrame, rule: str) -> pd.DataFrame:
 
 
 @router.get("/candles")
+@cached_response(ttl=TTL_YF_CANDLES, bucket="yfinance_candles")
 def get_candles(
     ticker: str = Query(..., description="Símbolo Yahoo Finance, p.ej. NVDA o BTC-USD"),
     interval: str = Query("1d", description="1m, 5m, 15m, 30m, 1h, 4h, 12h, 1d, 1w o personalizado (45m, 2h…)"),
@@ -175,12 +206,14 @@ def get_candles(
     resolved_period = _clamp_period(source_interval, requested_period)
 
     try:
-        history = yf.Ticker(symbol).history(
-            period=resolved_period,
-            interval=source_interval,
-            auto_adjust=True,
-            actions=False,
-        )
+        history = load_yfinance_history(symbol, resolved_period, source_interval)
+    except LookupError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"No hay velas para {symbol} ({interval_key}/{resolved_period}). Comprueba el ticker.",
+        ) from exc
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(
             status_code=500,
@@ -198,6 +231,8 @@ def get_candles(
         if not isinstance(frame.index, pd.DatetimeIndex):
             frame.index = pd.to_datetime(frame.index)
         frame = _resample_ohlcv(frame, resample_rule)
+    if _is_forex_symbol(symbol):
+        frame = _repair_forex_ohlc(frame)
     if frame.empty:
         raise HTTPException(
             status_code=400,
@@ -255,9 +290,9 @@ def get_candles(
 
 
 @router.get("/history")
-def get_history(
+async def get_history(
     ticker: str = Query("NVDA", description="Símbolo bursátil"),
     period: Optional[str] = Query(None, description="Periodo yfinance"),
     interval: str = Query("1d", description="Intervalo temporal"),
 ):
-    return get_candles(ticker=ticker, interval=interval, period=period)
+    return await get_candles(ticker=ticker, interval=interval, period=period)

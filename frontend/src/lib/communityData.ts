@@ -1,4 +1,4 @@
-export type CommunityTab = "x" | "foro" | "embajadores" | "amigas";
+export type CommunityTab = "embajadores" | "webs" | "foros";
 
 export interface XPost {
   id: string;
@@ -40,6 +40,27 @@ export interface PartnerPage {
   kind: string;
   url: string;
   blurb: string;
+}
+
+/** Orden de bloques en Páginas amigas (Comunidad). */
+export const PARTNER_CATEGORY_ORDER = [
+  "Screeners y Análisis",
+  "Noticias y Datos",
+  "Flujo de Órdenes y Opciones",
+  "Formación",
+  "Español / Hispano",
+  "Herramientas Especializadas",
+] as const;
+
+export type PartnerCategory = (typeof PARTNER_CATEGORY_ORDER)[number];
+
+export function partnerPagesGrouped(): { category: PartnerCategory; pages: PartnerPage[] }[] {
+  return PARTNER_CATEGORY_ORDER.map((category) => ({
+    category,
+    pages: PARTNER_PAGES.filter((page) => page.kind === category).sort((a, b) =>
+      a.name.localeCompare(b.name, "es"),
+    ),
+  })).filter((group) => group.pages.length > 0);
 }
 
 export const X_POSTS: XPost[] = [
@@ -230,57 +251,400 @@ export const PARTNER_PAGES: PartnerPage[] = [
   {
     id: "p1",
     name: "TradingView",
-    kind: "Gráficos",
+    kind: "Screeners y Análisis",
     url: "https://www.tradingview.com",
     blurb: "Referencia de charting colaborativo y ideas públicas.",
   },
   {
     id: "p2",
     name: "BabyPips",
-    kind: "Formación FX",
+    kind: "Formación",
     url: "https://www.babypips.com",
     blurb: "School of Pipsology: base de forex para operadores nuevos.",
   },
   {
     id: "p3",
     name: "Investopedia",
-    kind: "Enciclopedia",
+    kind: "Formación",
     url: "https://www.investopedia.com",
     blurb: "Definiciones, estrategias y calendario económico.",
   },
   {
     id: "p4",
     name: "CME Group",
-    kind: "Futuros",
+    kind: "Herramientas Especializadas",
     url: "https://www.cmegroup.com",
     blurb: "Especificaciones de contratos, volumen y open interest.",
   },
   {
     id: "p5",
     name: "FXStreet",
-    kind: "Forex news",
+    kind: "Noticias y Datos",
     url: "https://www.fxstreet.com",
     blurb: "Cobertura intradía de divisas y macro.",
   },
   {
     id: "p6",
     name: "DailyFX",
-    kind: "Análisis",
+    kind: "Noticias y Datos",
     url: "https://www.dailyfx.com",
     blurb: "Sesgo técnico y fundamental de IG.",
   },
   {
     id: "p7",
     name: "Seeking Alpha",
-    kind: "Renta variable",
+    kind: "Noticias y Datos",
     url: "https://seekingalpha.com",
     blurb: "Tesis long/short y transcripts de earnings.",
   },
   {
     id: "p8",
     name: "StockCharts",
-    kind: "Técnico",
+    kind: "Screeners y Análisis",
     url: "https://stockcharts.com",
     blurb: "Market carpets, breadth y charting clásico.",
   },
+  {
+    id: "p9",
+    name: "Finviz",
+    kind: "Screeners y Análisis",
+    url: "https://finviz.com",
+    blurb: "Screener de acciones con mapa de calor y filtros avanzados.",
+  },
+  {
+    id: "p10",
+    name: "Koyfin",
+    kind: "Screeners y Análisis",
+    url: "https://www.koyfin.com",
+    blurb: "Alternativa gratuita a Bloomberg, dashboards macro.",
+  },
+  {
+    id: "p11",
+    name: "TIKR",
+    kind: "Screeners y Análisis",
+    url: "https://www.tikr.com",
+    blurb: "Análisis fundamental, estados financieros y comparativas.",
+  },
+  {
+    id: "p12",
+    name: "Macrotrends",
+    kind: "Screeners y Análisis",
+    url: "https://www.macrotrends.net",
+    blurb: "Gráficos históricos de ratios fundamentales a 20 años.",
+  },
+  {
+    id: "p13",
+    name: "TrendSpider",
+    kind: "Screeners y Análisis",
+    url: "https://trendspider.com",
+    blurb: "Análisis técnico automatizado con IA.",
+  },
+  {
+    id: "p14",
+    name: "Simply Wall St",
+    kind: "Screeners y Análisis",
+    url: "https://simplywall.st",
+    blurb: "Análisis fundamental visual e intuitivo.",
+  },
+  {
+    id: "p15",
+    name: "Bloomberg",
+    kind: "Noticias y Datos",
+    url: "https://www.bloomberg.com",
+    blurb: "Referente mundial de noticias financieras.",
+  },
+  {
+    id: "p16",
+    name: "Reuters",
+    kind: "Noticias y Datos",
+    url: "https://www.reuters.com",
+    blurb: "Agencia de noticias financieras con cobertura rápida.",
+  },
+  {
+    id: "p17",
+    name: "MarketWatch",
+    kind: "Noticias y Datos",
+    url: "https://www.marketwatch.com",
+    blurb: "Noticias y datos de mercados USA en tiempo real.",
+  },
+  {
+    id: "p18",
+    name: "Investing.com",
+    kind: "Noticias y Datos",
+    url: "https://www.investing.com",
+    blurb: "Cotizaciones globales y calendario económico.",
+  },
+  {
+    id: "p19",
+    name: "Benzinga",
+    kind: "Noticias y Datos",
+    url: "https://www.benzinga.com",
+    blurb: "Breaking news y earnings en tiempo real.",
+  },
+  {
+    id: "p20",
+    name: "The Motley Fool",
+    kind: "Noticias y Datos",
+    url: "https://www.fool.com",
+    blurb: "Ideas de inversión y análisis fundamental.",
+  },
+  {
+    id: "p21",
+    name: "Unusual Whales",
+    kind: "Flujo de Órdenes y Opciones",
+    url: "https://unusualwhales.com",
+    blurb: "Flujo de opciones, dark pool y compras del Congreso.",
+  },
+  {
+    id: "p22",
+    name: "MarketBeat",
+    kind: "Flujo de Órdenes y Opciones",
+    url: "https://www.marketbeat.com",
+    blurb: "Ratings de analistas, dividendos, splits e insiders.",
+  },
+  {
+    id: "p23",
+    name: "OpenInsider",
+    kind: "Flujo de Órdenes y Opciones",
+    url: "http://openinsider.com",
+    blurb: "Compras y ventas de insiders en tiempo real.",
+  },
+  {
+    id: "p24",
+    name: "Whale Wisdom",
+    kind: "Flujo de Órdenes y Opciones",
+    url: "https://whalewisdom.com",
+    blurb: "Seguimiento de fondos institucionales y 13F.",
+  },
+  {
+    id: "p25",
+    name: "Warrior Trading",
+    kind: "Formación",
+    url: "https://www.warriortrading.com",
+    blurb: "Day trading y escaneos pre-market.",
+  },
+  {
+    id: "p26",
+    name: "Rayner Teo",
+    kind: "Formación",
+    url: "https://www.tradingwithrayner.com",
+    blurb: "Price action y estrategias gratuitas.",
+  },
+  {
+    id: "p27",
+    name: "TradingStrategy.info",
+    kind: "Formación",
+    url: "https://tradingstrategy.info",
+    blurb: "Base de datos de estrategias backtestadas.",
+  },
+  {
+    id: "p28",
+    name: "Estrategias de Inversión",
+    kind: "Español / Hispano",
+    url: "https://www.estrategiasdeinversion.com",
+    blurb: "Análisis del mercado español.",
+  },
+  {
+    id: "p29",
+    name: "Rankia",
+    kind: "Español / Hispano",
+    url: "https://www.rankia.com",
+    blurb: "Foro y análisis en español, referencia hispana.",
+  },
+  {
+    id: "p30",
+    name: "OroyFinanzas",
+    kind: "Español / Hispano",
+    url: "https://www.oroyfinanzas.com",
+    blurb: "Especializado en oro y materias primas.",
+  },
+  {
+    id: "p31",
+    name: "Infobolsa",
+    kind: "Español / Hispano",
+    url: "https://www.infobolsa.es",
+    blurb: "Datos de la Bolsa de Madrid e IBEX 35.",
+  },
+  {
+    id: "p32",
+    name: "Bolsamania",
+    kind: "Español / Hispano",
+    url: "https://www.bolsamania.com",
+    blurb: "Noticias bursátiles españolas en tiempo real.",
+  },
+  {
+    id: "p33",
+    name: "Mataf",
+    kind: "Herramientas Especializadas",
+    url: "https://www.mataf.net",
+    blurb: "Volatilidad Forex, correlaciones e índice de divisas.",
+  },
+  {
+    id: "p34",
+    name: "Multpl",
+    kind: "Herramientas Especializadas",
+    url: "https://www.multpl.com",
+    blurb: "PER Shiller y ratios históricos del S&P 500.",
+  },
+  {
+    id: "p35",
+    name: "FRED",
+    kind: "Herramientas Especializadas",
+    url: "https://fred.stlouisfed.org",
+    blurb: "Base de datos macroeconómica de la Reserva Federal.",
+  },
+  {
+    id: "p36",
+    name: "SEC EDGAR",
+    kind: "Herramientas Especializadas",
+    url: "https://www.sec.gov/edgar",
+    blurb: "Documentos oficiales de empresas cotizadas en USA.",
+  },
+  {
+    id: "p37",
+    name: "Earnings Whispers",
+    kind: "Herramientas Especializadas",
+    url: "https://www.earningswhispers.com",
+    blurb: "Calendario de earnings con estimaciones whisper.",
+  },
+  {
+    id: "p38",
+    name: "ChartMill",
+    kind: "Herramientas Especializadas",
+    url: "https://www.chartmill.com",
+    blurb: "Screener técnico con análisis de sectores.",
+  },
 ];
+
+/** Foros externos (Comunidad → Foros). Misma forma que PartnerPage. */
+export const TRADING_FORUM_CATEGORY_ORDER = [
+  "Foros Internacionales",
+  "Reddit",
+  "Español",
+] as const;
+
+export type TradingForumCategory = (typeof TRADING_FORUM_CATEGORY_ORDER)[number];
+
+export const TRADING_FORUM_LINKS: PartnerPage[] = [
+  {
+    id: "f1",
+    name: "Elite Trader",
+    kind: "Foros Internacionales",
+    url: "https://www.elitetrader.com",
+    blurb: "Comunidad profesional de traders retail e institucionales.",
+  },
+  {
+    id: "f2",
+    name: "Trade2Win",
+    kind: "Foros Internacionales",
+    url: "https://www.trade2win.com",
+    blurb: "Foro UK: estrategia, psicología y mercados globales.",
+  },
+  {
+    id: "f3",
+    name: "StockTwits",
+    kind: "Foros Internacionales",
+    url: "https://www.stocktwits.com",
+    blurb: "Red social de tickers, ideas y sentimiento en tiempo real.",
+  },
+  {
+    id: "f4",
+    name: "BabyPips Forum",
+    kind: "Foros Internacionales",
+    url: "https://forums.babypips.com",
+    blurb: "Foro oficial de la comunidad forex de BabyPips.",
+  },
+  {
+    id: "f5",
+    name: "Futures.io",
+    kind: "Foros Internacionales",
+    url: "https://futures.io",
+    blurb: "Futuros, order flow, automatización y trading discrecional.",
+  },
+  {
+    id: "f6",
+    name: "MQL5 Forum",
+    kind: "Foros Internacionales",
+    url: "https://www.mql5.com/en/forum",
+    blurb: "Foro MetaTrader: EAs, indicadores y algoritmos.",
+  },
+  {
+    id: "f7",
+    name: "r/Trading",
+    kind: "Reddit",
+    url: "https://www.reddit.com/r/trading",
+    blurb: "Discusión general de mercados, métodos y herramientas.",
+  },
+  {
+    id: "f8",
+    name: "r/Daytrading",
+    kind: "Reddit",
+    url: "https://www.reddit.com/r/Daytrading",
+    blurb: "Intradía, setups, gestión de riesgo y journal.",
+  },
+  {
+    id: "f9",
+    name: "r/WallStreetBets",
+    kind: "Reddit",
+    url: "https://www.reddit.com/r/wallstreetbets",
+    blurb: "Sentimiento retail extremo, opciones y meme stocks.",
+  },
+  {
+    id: "f10",
+    name: "r/Stocks",
+    kind: "Reddit",
+    url: "https://www.reddit.com/r/stocks",
+    blurb: "Inversión y análisis de acciones USA.",
+  },
+  {
+    id: "f11",
+    name: "r/SwingTrading",
+    kind: "Reddit",
+    url: "https://www.reddit.com/r/swingtrading",
+    blurb: "Operativa multi-día, técnica y seguimiento de posiciones.",
+  },
+  {
+    id: "f12",
+    name: "r/Investing",
+    kind: "Reddit",
+    url: "https://www.reddit.com/r/investing",
+    blurb: "Largo plazo, valor, dividendos y macro.",
+  },
+  {
+    id: "f13",
+    name: "Rankia Foros",
+    kind: "Español",
+    url: "https://www.rankia.com/foros",
+    blurb: "Foro líder de finanzas personales y bolsa en español.",
+  },
+  {
+    id: "f14",
+    name: "Foro de Traders",
+    kind: "Español",
+    url: "https://www.forodetraders.com",
+    blurb: "Comunidad hispana de trading discrecional y formación.",
+  },
+  {
+    id: "f15",
+    name: "Infobolsa Foro",
+    kind: "Español",
+    url: "https://www.infobolsa.es/foro",
+    blurb: "Debate sobre IBEX 35 y valores cotizados en España.",
+  },
+  {
+    id: "f16",
+    name: "Estrategias de Inversión Foro",
+    kind: "Español",
+    url: "https://www.estrategiasdeinversion.com/foro",
+    blurb: "Foro de análisis y opinión del mercado español.",
+  },
+];
+
+export function tradingForumLinksGrouped(): { category: TradingForumCategory; pages: PartnerPage[] }[] {
+  return TRADING_FORUM_CATEGORY_ORDER.map((category) => ({
+    category,
+    pages: TRADING_FORUM_LINKS.filter((link) => link.kind === category).sort((a, b) =>
+      a.name.localeCompare(b.name, "es"),
+    ),
+  })).filter((group) => group.pages.length > 0);
+}

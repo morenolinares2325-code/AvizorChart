@@ -12,6 +12,18 @@ import {
 } from "@/lib/chartMath";
 
 export type BuilderSource = "close" | "open" | "high" | "low" | "hl2" | "hlc3" | "volume";
+export type PineRecipe =
+  | { kind: "src"; src: BuilderSource }
+  | { kind: "num"; value: number }
+  | { kind: "na" }
+  | { kind: "ref"; name: string }
+  | { kind: "ta"; fn: string; args: PineRecipe[] }
+  | { kind: "bin"; op: string; left: PineRecipe; right: PineRecipe }
+  | { kind: "un"; op: string; arg: PineRecipe }
+  | { kind: "index"; series: PineRecipe; offset: number }
+  | { kind: "field"; series: PineRecipe; name: string }
+  | { kind: "ternary"; cond: PineRecipe; yes: PineRecipe; no: PineRecipe };
+
 export type BuilderMethod =
   | "sma"
   | "ema"
@@ -20,6 +32,7 @@ export type BuilderMethod =
   | "stddev"
   | "atr"
   | "raw"
+  | "pine"
   | "bb_upper"
   | "bb_lower"
   | "macd"
@@ -61,6 +74,12 @@ export interface BuiltIndicator {
   fill?: string;
   group?: string;
   signal?: BuilderSignalSpec;
+  pine?: PineRecipe;
+  /** Expresión Pine original del plot (p. ej. ternarios, na, múltiples series). */
+  pineExpr?: string;
+  steps?: boolean;
+  /** Pine `hline()` — rendered as a dashed reference, not as a series. */
+  hline?: boolean;
 }
 
 export const BUILDER_SOURCES: { id: BuilderSource; label: string }[] = [
@@ -136,6 +155,8 @@ export function normalizeBuiltIndicators(raw: unknown): BuiltIndicator[] {
         fill: typeof item.fill === "string" ? item.fill : undefined,
         group: typeof item.group === "string" ? item.group : undefined,
         signal: asSignal(item.signal),
+        pine: asPine(item.pine),
+        steps: item.steps === true,
       };
     });
 }
@@ -164,7 +185,7 @@ export function computeBuiltSeries(
   try {
     return computeBuiltSeriesUnsafe(item, values, volumes);
   } catch (err) {
-    console.error("[Avizor][KLine] computeBuiltSeries", item.name, item.method, err);
+    console.error("[Avizor] computeBuiltSeries", item.name, item.method, err);
     return values.map(() => null);
   }
 }
@@ -202,6 +223,13 @@ function asSource(value: unknown): BuilderSource {
   return BUILDER_SOURCES.some((item) => item.id === value) ? (value as BuilderSource) : "close";
 }
 
+function asPine(raw: unknown): PineRecipe | undefined {
+  if (!raw || typeof raw !== "object") {
+    return undefined;
+  }
+  return raw as PineRecipe;
+}
+
 function asMethod(value: unknown): BuilderMethod {
   if (
     value === "signal_buy" ||
@@ -210,7 +238,8 @@ function asMethod(value: unknown): BuilderMethod {
     value === "bb_lower" ||
     value === "macd" ||
     value === "macd_signal" ||
-    value === "macd_hist"
+    value === "macd_hist" ||
+    value === "pine"
   ) {
     return value;
   }

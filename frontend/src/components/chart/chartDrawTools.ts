@@ -115,11 +115,22 @@ export interface UserDrawing {
 }
 
 export const DRAW_PALETTE = [
-  { id: "green", color: "#00FF66", label: "Verde Terminal" },
-  { id: "cyan", color: "#00E5FF", label: "Azul Neón" },
-  { id: "white", color: "#FFFFFF", label: "Blanco Puro" },
-  { id: "gold", color: "#FFD700", label: "Amarillo Oro" },
-  { id: "red", color: "#FF3366", label: "Rojo Alerta" },
+  { id: "white", color: "#FFFFFF", label: "Blanco" },
+  { id: "zinc-200", color: "#E4E4E7", label: "Gris claro" },
+  { id: "zinc-500", color: "#71717A", label: "Gris" },
+  { id: "zinc-900", color: "#18181B", label: "Negro" },
+  { id: "red", color: "#FF3366", label: "Rojo" },
+  { id: "orange", color: "#FB923C", label: "Naranja" },
+  { id: "gold", color: "#FFD700", label: "Oro" },
+  { id: "lime", color: "#A3E635", label: "Lima" },
+  { id: "green", color: "#00FF66", label: "Verde terminal" },
+  { id: "teal", color: "#2DD4BF", label: "Turquesa" },
+  { id: "cyan", color: "#00E5FF", label: "Cian" },
+  { id: "sky", color: "#38BDF8", label: "Celeste" },
+  { id: "blue", color: "#2962FF", label: "Azul" },
+  { id: "violet", color: "#8B5CF6", label: "Violeta" },
+  { id: "lilac", color: "#C4B5FD", label: "Lila" },
+  { id: "pink", color: "#F472B6", label: "Rosa" },
 ] as const;
 
 export const STROKE_PRESETS = [
@@ -300,18 +311,6 @@ export const DRAW_GROUPS: DrawGroupDef[] = [
         title: "previsión",
         tools: [
           {
-            id: "long_position",
-            label: "Caja BUY · entry / TP / SL",
-            hint: "Arrastra: entrada, stop y take profit. Luego mueve los handles",
-            capture: "drag",
-          },
-          {
-            id: "short_position",
-            label: "Caja SELL · entry / TP / SL",
-            hint: "Arrastra: entrada, stop y take profit. Luego mueve los handles",
-            capture: "drag",
-          },
-          {
             id: "position_forecast",
             label: "Previsión de la posición",
             hint: "Proyección del tramo operativo",
@@ -411,7 +410,27 @@ export const TOOL_COLOR: Record<string, string> = {
   forecast: "#00FF66",
 };
 
+/** Solo barra rápida del rail (Academia / lab); no aparece en el flyout Proyección. */
+const TRADE_BOX_TOOLS: DrawToolDef[] = [
+  {
+    id: "long_position",
+    label: "Caja BUY · entry / TP / SL",
+    hint: "ENTRY→STOP · handles SL/TP/ancho · arrastra la caja para mover",
+    capture: "drag",
+  },
+  {
+    id: "short_position",
+    label: "Caja SELL · entry / TP / SL",
+    hint: "ENTRY→STOP · handles SL/TP/ancho · arrastra la caja para mover",
+    capture: "drag",
+  },
+];
+
 export function findTool(id: DrawToolId): DrawToolDef | null {
+  const tradeBox = TRADE_BOX_TOOLS.find((tool) => tool.id === id);
+  if (tradeBox) {
+    return tradeBox;
+  }
   for (const group of DRAW_GROUPS) {
     for (const section of group.sections) {
       const found = section.tools.find((tool) => tool.id === id);
@@ -456,12 +475,22 @@ function hexRgb(color: string): [number, number, number] | null {
   ];
 }
 
-function luminance(color: string): number {
-  const rgb = hexRgb(color);
-  if (!rgb) {
-    return 0.5;
-  }
-  return (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255;
+function relativeLuminance(rgb: [number, number, number]): number {
+  const channel = (value: number) => {
+    const v = value / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(rgb[0]) + 0.7152 * channel(rgb[1]) + 0.0722 * channel(rgb[2]);
+}
+
+function contrastRatio(a: [number, number, number], b: [number, number, number]): number {
+  const la = relativeLuminance(a);
+  const lb = relativeLuminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+function toHex(rgb: [number, number, number]): string {
+  return `#${rgb.map((value) => value.toString(16).padStart(2, "0")).join("")}`.toUpperCase();
 }
 
 export function colorForTool(id: DrawToolId, _scheme: "dark" | "light" = "dark"): string {
@@ -474,46 +503,34 @@ export function colorForTool(id: DrawToolId, _scheme: "dark" | "light" = "dark")
   return TOOL_COLOR[groupForTool(id)] ?? "#38bdf8";
 }
 
+/**
+ * Color que se pinta en pantalla. Muestra el color elegido tal cual; solo lo
+ * aclara/oscurece lo mínimo (manteniendo el tono) si sobre el fondo del tema
+ * quedaría casi invisible.
+ */
 export function inkForScheme(color: string, scheme: "dark" | "light"): string {
-  const key = color.trim().toUpperCase();
-  if (scheme === "light") {
-    if (key === "#00FF66" || key === "#39FF14" || key === "#4ADE80") {
-      return "#166534";
+  const rgb = hexRgb(color);
+  if (!rgb) {
+    return color;
+  }
+  const bg: [number, number, number] = scheme === "light" ? [255, 255, 255] : [5, 5, 8];
+  const minContrast = 1.6;
+  if (contrastRatio(rgb, bg) >= minContrast) {
+    return color;
+  }
+  const target: [number, number, number] = scheme === "light" ? [0, 0, 0] : [255, 255, 255];
+  for (let step = 1; step <= 10; step += 1) {
+    const t = step / 10;
+    const mixed = rgb.map((value, index) => Math.round(value + (target[index] - value) * t)) as [
+      number,
+      number,
+      number,
+    ];
+    if (contrastRatio(mixed, bg) >= minContrast) {
+      return toHex(mixed);
     }
-    if (key === "#FF3366" || key === "#FF007F") {
-      return "#9f1239";
-    }
-    if (
-      key === "#FFFFFF" ||
-      key === "#00E5FF" ||
-      key === "#38BDF8" ||
-      key === "#FFD700" ||
-      key === "#C4B5FD" ||
-      key === "#E4E4E7" ||
-      key === "#FBBF24" ||
-      key === "#FB923C"
-    ) {
-      return "#18181b";
-    }
-    return luminance(color) > 0.72 ? "#18181b" : color;
   }
-  if (
-    key === "#18181B" ||
-    key === "#000000" ||
-    key === "#09090B" ||
-    key === "#050508" ||
-    key === "#0A0A0F" ||
-    key === "#111113"
-  ) {
-    return "#E4E4E7";
-  }
-  if (key === "#166534") {
-    return "#00FF66";
-  }
-  if (key === "#9F1239") {
-    return "#FF3366";
-  }
-  return luminance(color) < 0.16 ? "#E4E4E7" : color;
+  return scheme === "light" ? "#18181B" : "#E4E4E7";
 }
 
 export function isTradeBox(id: DrawToolId): boolean {

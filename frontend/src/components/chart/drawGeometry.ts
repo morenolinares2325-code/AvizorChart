@@ -503,6 +503,12 @@ export function renderDrawing(
     case "long_position":
     case "short_position":
     case "position_forecast": {
+      if (pts.length === 1) {
+        const e = pts[0];
+        parts.push(line({ x: e.x - 40, y: e.y }, { x: e.x + 120, y: e.y }));
+        parts.push(label({ x: e.x + 124, y: e.y }, `ENTRY${fmtPx(e.price)} · arrastra al stop`, 4));
+        break;
+      }
       if (pts.length < 2) {
         break;
       }
@@ -656,6 +662,10 @@ function fmtPx(value: number | undefined): string {
   return ` ${value >= 100 ? value.toFixed(2) : value.toFixed(4)}`;
 }
 
+export const TRADE_BOX_DEFAULT_SPAN = 12;
+export const TRADE_BOX_MIN_SPAN = 5;
+export const TRADE_BOX_MAX_SPAN = 42;
+
 export function tradeBoxLayout(drawing: UserDrawing): {
   entry: DrawPoint;
   sl: DrawPoint;
@@ -670,26 +680,32 @@ export function tradeBoxLayout(drawing: UserDrawing): {
   rrLabel: string;
 } {
   const [entry, slRaw] = drawing.points;
-  const long = drawing.tool !== "short_position";
   const sl = slRaw ?? entry;
-  const left = Math.min(entry.x, sl.x);
+  const left = Math.min(entry.x, sl.x, drawing.points[2]?.x ?? sl.x);
   const right = Math.max(entry.x, sl.x, drawing.points[2]?.x ?? sl.x);
-  const width = Math.max(36, right - left);
-  const riskY = sl.y - entry.y || (long ? 28 : -28);
-  const autoTp: DrawPoint = {
-    x: right,
-    y: entry.y - 2 * riskY,
-    cat: sl.cat,
-    price:
-      entry.price != null && sl.price != null
-        ? entry.price + 2 * (entry.price - sl.price)
-        : undefined,
-  };
-  const tp = drawing.points[2] ? { ...drawing.points[2], x: right } : autoTp;
-  const risk = entry.price != null && sl.price != null ? Math.abs(entry.price - sl.price) : Math.abs(riskY);
+  const width = Math.max(28, right - left);
+  const long = drawing.tool !== "short_position";
+  const autoTpPrice =
+    entry.price != null && sl.price != null
+      ? entry.price + (long ? 1 : -1) * 2 * Math.abs(entry.price - sl.price)
+      : undefined;
+  const tpStored = drawing.points[2];
+  const tp: DrawPoint = tpStored
+    ? { ...tpStored, x: right }
+    : {
+        x: right,
+        y: entry.y,
+        cat: sl.cat,
+        price: autoTpPrice,
+      };
+  const risk =
+    entry.price != null && sl.price != null ? Math.abs(entry.price - sl.price) : Math.abs(sl.y - entry.y);
   const reward =
     entry.price != null && tp.price != null ? Math.abs(tp.price - entry.price) : Math.abs(tp.y - entry.y);
   const rr = risk > 1e-9 ? reward / risk : 2;
+  const tpY = tp.y;
+  const slY = sl.y;
+  const entryY = entry.y;
   return {
     entry,
     sl: { ...sl, x: right },
@@ -697,10 +713,10 @@ export function tradeBoxLayout(drawing: UserDrawing): {
     left,
     right,
     width,
-    tpTop: Math.min(entry.y, tp.y),
-    tpHeight: Math.max(4, Math.abs(tp.y - entry.y)),
-    slTop: Math.min(entry.y, sl.y),
-    slHeight: Math.max(4, Math.abs(sl.y - entry.y)),
+    tpTop: Math.min(entryY, tpY),
+    tpHeight: Math.max(4, Math.abs(tpY - entryY)),
+    slTop: Math.min(entryY, slY),
+    slHeight: Math.max(4, Math.abs(slY - entryY)),
     rrLabel: `R ${rr.toFixed(1)}`,
   };
 }
@@ -716,49 +732,121 @@ export function tradeBoxHandles(drawing: UserDrawing): DrawPoint[] {
 }
 
 export function applyTradeBoxHandle(drawing: UserDrawing, handleIndex: number, point: DrawPoint): UserDrawing {
-  const box = tradeBoxLayout(drawing);
-  const entry = { ...box.entry };
-  const sl = { ...box.sl };
-  const tp = { ...box.tp };
+  const [entry0, sl0, tp0] = normalizeTradeBoxPoints(
+    drawing.points[0],
+    drawing.points[1] ?? drawing.points[0],
+    drawing.points[2] ?? drawing.points[1] ?? drawing.points[0],
+  );
+  const entry = { ...entry0 };
+  const sl = { ...sl0 };
+  const tp = { ...tp0 };
   if (handleIndex === 0) {
     entry.y = point.y;
     entry.price = point.price;
     entry.cat = point.cat ?? entry.cat;
-    entry.x = Math.min(point.x, box.right - 24);
   } else if (handleIndex === 1) {
     sl.y = point.y;
     sl.price = point.price;
-    sl.cat = point.cat ?? sl.cat;
-    sl.x = Math.max(point.x, box.left + 24);
   } else if (handleIndex === 2) {
     tp.y = point.y;
     tp.price = point.price;
-    tp.cat = point.cat ?? tp.cat;
-    tp.x = box.right;
   } else {
-    sl.x = Math.max(point.x, box.left + 24);
-    sl.cat = point.cat ?? sl.cat;
-    tp.x = sl.x;
-    tp.cat = sl.cat;
+    const leftCat = Math.round(entry.cat ?? 0);
+    let rightCat = Math.round(point.cat ?? sl.cat ?? leftCat + TRADE_BOX_DEFAULT_SPAN);
+    rightCat = Math.max(leftCat + TRADE_BOX_MIN_SPAN, Math.min(leftCat + TRADE_BOX_MAX_SPAN, rightCat));
+    sl.cat = rightCat;
+    tp.cat = rightCat;
   }
-  return { ...drawing, points: [entry, sl, tp] };
+  return { ...drawing, points: normalizeTradeBoxPoints(entry, sl, tp) };
+}
+
+export function normalizeTradeBoxPoints(
+  entry: DrawPoint,
+  sl: DrawPoint,
+  tp: DrawPoint,
+): [DrawPoint, DrawPoint, DrawPoint] {
+  const leftCat = Math.round(entry.cat ?? 0);
+  let rightCat = Math.round(Math.max(sl.cat ?? leftCat, tp.cat ?? leftCat));
+  const minRight = leftCat + TRADE_BOX_MIN_SPAN;
+  const maxRight = leftCat + TRADE_BOX_MAX_SPAN;
+  if (rightCat < minRight) {
+    rightCat = minRight;
+  }
+  if (rightCat > maxRight) {
+    rightCat = maxRight;
+  }
+  return [
+    { ...entry, cat: leftCat },
+    { ...sl, cat: rightCat },
+    { ...tp, cat: rightCat },
+  ];
+}
+
+export function translateTradeBox(drawing: UserDrawing, deltaCat: number, deltaPrice: number): UserDrawing {
+  const shift = (point: DrawPoint): DrawPoint => ({
+    ...point,
+    cat: (point.cat ?? 0) + deltaCat,
+    price: point.price != null && Number.isFinite(point.price) ? point.price + deltaPrice : point.price,
+  });
+  const entry = shift(drawing.points[0]);
+  const sl = shift(drawing.points[1] ?? drawing.points[0]);
+  const tp = shift(drawing.points[2] ?? drawing.points[1] ?? drawing.points[0]);
+  return { ...drawing, points: normalizeTradeBoxPoints(entry, sl, tp) };
 }
 
 export function completeTradeBox(entry: DrawPoint, cursor: DrawPoint, tool: DrawToolId): DrawPoint[] {
   const long = tool !== "short_position";
-  const risk = cursor.price != null && entry.price != null ? cursor.price - entry.price : 0;
+  const entryPrice = entry.price;
+  const leftCat = Math.round(entry.cat ?? cursor.cat ?? 0);
+  const rightCat = leftCat + TRADE_BOX_DEFAULT_SPAN;
+  let slPrice = cursor.price;
+  if (slPrice == null && entryPrice != null) {
+    const tick = Math.max(Math.abs(entryPrice) * 0.002, 0.01);
+    slPrice = long ? entryPrice - tick : entryPrice + tick;
+  }
+  if (entryPrice != null && slPrice != null) {
+    const wrongSide = long ? slPrice >= entryPrice : slPrice <= entryPrice;
+    if (wrongSide) {
+      const tick = Math.max(Math.abs(entryPrice) * 0.002, 0.01);
+      slPrice = long ? entryPrice - tick : entryPrice + tick;
+    }
+  }
+  const riskAbs =
+    entryPrice != null && slPrice != null ? Math.abs(entryPrice - slPrice) : Math.max(Math.abs(entryPrice ?? 1) * 0.002, 0.01);
   const tpPrice =
-    entry.price != null && cursor.price != null
-      ? entry.price + (long ? 1 : -1) * 2 * Math.abs(entry.price - cursor.price)
-      : undefined;
-  const riskY = cursor.y - entry.y || (long ? 28 : -28);
+    entryPrice != null ? entryPrice + (long ? 1 : -1) * 2 * riskAbs : undefined;
+  const sl: DrawPoint = {
+    x: cursor.x,
+    y: cursor.y,
+    cat: rightCat,
+    price: slPrice,
+  };
   const tp: DrawPoint = {
     x: cursor.x,
-    y: entry.y - 2 * riskY,
-    cat: cursor.cat,
-    price: tpPrice ?? (entry.price != null ? entry.price - 2 * (risk || 0) : undefined),
+    y: entry.y,
+    cat: rightCat,
+    price: tpPrice,
   };
-  return [entry, cursor, tp];
+  const entryAnchor: DrawPoint = {
+    ...entry,
+    cat: leftCat,
+    price: entryPrice ?? entry.price,
+  };
+  return normalizeTradeBoxPoints(entryAnchor, sl, tp);
+}
+
+export const TRADE_BOX_MIN_DRAG_PX = 12;
+
+export function tradeBoxReadyToCommit(drawing: { points: DrawPoint[] }): boolean {
+  if (drawing.points.length < 3) {
+    return false;
+  }
+  const [entry, sl] = drawing.points;
+  if (entry.price != null && sl.price != null && Number.isFinite(entry.price) && Number.isFinite(sl.price)) {
+    const min = Math.max(Math.abs(entry.price) * 0.00015, 0.0001);
+    return Math.abs(entry.price - sl.price) >= min;
+  }
+  return Math.hypot(sl.x - entry.x, sl.y - entry.y) >= TRADE_BOX_MIN_DRAG_PX;
 }
 
 export function hitTestDrawing(drawing: UserDrawing, point: DrawPoint, tol = 18): boolean {

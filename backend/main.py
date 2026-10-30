@@ -6,7 +6,6 @@ load_dotenv(Path(__file__).resolve().parent / ".env", override=True)
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 from fastapi.middleware.cors import CORSMiddleware
-import yfinance as yf
 import feedparser
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -332,15 +331,57 @@ from api.market import (
     router as market_router,
     _clamp_period,
     _flatten_ohlcv,
+    _is_forex_symbol,
+    _repair_forex_ohlc,
     _resolve_interval,
     _resample_ohlcv,
     _sanitize_ticker,
 )
+from cache_layer import TTL_FINNHUB_NEWS, TTL_YF_CANDLES, cache_stats, cached_response, peek_cache_status
+from market_sources import fetch_finnhub_news, load_yfinance_history
 from pattern_detection import detect_chart_patterns
 from api.academy import router as academy_router
+from api.indicators import router as indicators_router
+from api.alerts import router as alerts_router
 
 app.include_router(market_router)
 app.include_router(academy_router)
+app.include_router(indicators_router)
+app.include_router(alerts_router)
+
+
+class CacheHeaderMiddleware:
+    """Añade X-Cache en la misma tarea ASGI. BaseHTTPMiddleware no devuelve el ContextVar."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        from cache_layer import set_cache_status
+
+        set_cache_status(None)
+
+        async def send_with_cache(message):
+            if message["type"] == "http.response.start":
+                status = peek_cache_status()
+                if status in {"HIT", "MISS"}:
+                    headers = list(message.get("headers") or [])
+                    headers.append((b"x-cache", status.encode("ascii")))
+                    message = {**message, "headers": headers}
+            await send(message)
+
+        await self.app(scope, receive, send_with_cache)
+
+
+app.add_middleware(CacheHeaderMiddleware)
+
+
+@app.get("/cache/stats")
+def read_cache_stats():
+    return cache_stats()
 
 
 @app.get("/")
@@ -360,12 +401,49 @@ def read_root():
     }
 
 
+def _finnhub_articles(symbol: str) -> list[dict]:
+    import os
+
+    if not os.environ.get("FINNHUB_API_KEY", "").strip().strip('"').strip("'"):
+        return []
+    try:
+        rows = fetch_finnhub_news(symbol)
+    except Exception:
+        return []
+    articles = []
+    for item in rows[:30]:
+        if not isinstance(item, dict):
+            continue
+        stamp = item.get("datetime")
+        published = ""
+        if isinstance(stamp, (int, float)):
+            published = datetime.fromtimestamp(int(stamp), tz=timezone.utc).isoformat()
+        articles.append(
+            {
+                "id": str(item.get("id") or item.get("url") or item.get("headline")),
+                "source": str(item.get("source") or "Finnhub"),
+                "title": str(item.get("headline") or ""),
+                "summary": str(item.get("summary") or ""),
+                "url": str(item.get("url") or "#"),
+                "published": published,
+                "tickers": [symbol] if symbol else [],
+                "sentiment": "neutral",
+                "score": 0,
+                "impact": "medium",
+                "category": "general",
+            }
+        )
+    return articles
+
+
 @app.get("/api/market/news")
+@cached_response(ttl=TTL_FINNHUB_NEWS, bucket="finnhub_news")
 def get_free_market_news(
     source: Optional[str] = Query(None, description="Filtrar por fuente"),
     ticker: Optional[str] = Query(None, description="Filtrar por mención de ticker"),
 ):
-    articles = []
+    articles = _finnhub_articles((ticker or "").strip().upper())
+    seen: set[str] = {str(item.get("id")) for item in articles}
     if source:
         feeds_to_fetch = {
             key: url
@@ -375,7 +453,6 @@ def get_free_market_news(
     else:
         feeds_to_fetch = RSS_FEEDS
 
-    seen: set[str] = set()
     for source_name, url in feeds_to_fetch.items():
         try:
             feed = parse_rss(url)
@@ -418,6 +495,7 @@ def get_free_market_news(
 
 
 @app.get("/api/patterns/{ticker}")
+@cached_response(ttl=TTL_YF_CANDLES, bucket="yfinance_candles")
 def get_chart_patterns(
     ticker: str,
     period: Optional[str] = Query(None, description="Periodo yfinance alineado con el gráfico"),
@@ -435,12 +513,9 @@ def get_chart_patterns(
     resolved_period = _clamp_period(source_interval, requested_period)
 
     try:
-        history = yf.Ticker(symbol).history(
-            period=resolved_period,
-            interval=source_interval,
-            auto_adjust=True,
-            actions=False,
-        )
+        history = load_yfinance_history(symbol, resolved_period, source_interval)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=f"No se encontraron datos para {symbol}") from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Fallo al descargar {symbol}: {exc}") from exc
 
@@ -450,6 +525,8 @@ def get_chart_patterns(
     frame = _flatten_ohlcv(history)
     if resample_rule:
         frame = _resample_ohlcv(frame, resample_rule)
+    if _is_forex_symbol(symbol):
+        frame = _repair_forex_ohlc(frame)
     if frame.empty:
         raise HTTPException(status_code=404, detail=f"Sin OHLCV válido para {symbol}")
 
@@ -466,6 +543,18 @@ class BuilderTranspileBody(BaseModel):
     source: str = Field(..., min_length=1, description="Código Pine Script, MQL5, cTrader o TypeScript")
     name: Optional[str] = Field(None, description="Nombre sugerido del indicador")
     language: Optional[str] = Field(None, description="Pestaña de origen: pine, mql5, ctrader, typescript")
+
+
+class PineGroqBody(BaseModel):
+    source: str = Field(..., min_length=1, description="Pine Script de TradingView")
+    name: Optional[str] = Field(None, description="Nombre personalizado del indicador")
+
+
+class DevTechBody(BaseModel):
+    source: str = Field("", description="Pine actual del Builder")
+    name: Optional[str] = Field(None, description="Nombre del indicador")
+    issues: List[str] = Field(default_factory=list, description="Errores de oakscript")
+    question: Optional[str] = Field(None, description="Mensaje del usuario al Técnico")
 
 
 @app.post("/api/builder/transpile")
@@ -490,6 +579,45 @@ def builder_transpile(payload: BuilderTranspileBody):
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Fallo al convertir con el parser Python: {exc}") from exc
     return result
+
+
+@app.post("/api/builder/pine-groq")
+def builder_pine_groq(payload: PineGroqBody):
+    """Compila Pine Script con Groq llama-3.3-70b a plots para lightweight-charts."""
+    from parsers.pine_groq import compile_pine_with_groq
+
+    source = (payload.source or "").strip()
+    if not source:
+        raise HTTPException(status_code=400, detail="El Pine Script está vacío.")
+    try:
+        result = compile_pine_with_groq(source, payload.name or "")
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Fallo al compilar Pine con Groq: {exc}") from exc
+    return result
+
+
+@app.post("/api/builder/dev-tech")
+def builder_dev_tech(payload: DevTechBody):
+    """Técnico de Desarrollo (Nico): reescribe Pine vía Groq (mismo stack que los agentes)."""
+    from parsers.pine_groq import nico_rewrite_pine
+
+    source = (payload.source or "").strip()
+    question = (payload.question or "").strip()
+    if not source and not question:
+        raise HTTPException(status_code=400, detail="Pega un Pine o escribe qué indicador quieres.")
+    try:
+        return nico_rewrite_pine(
+            source,
+            payload.name or "",
+            payload.issues or [],
+            question,
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Fallo del Técnico de Desarrollo: {exc}") from exc
 
 
 if __name__ == "__main__":

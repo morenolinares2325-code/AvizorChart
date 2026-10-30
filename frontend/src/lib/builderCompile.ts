@@ -7,6 +7,8 @@ import {
   type BuilderSource,
 } from "@/components/chart/chartIndicatorBuilder";
 import type { BuilderEChartsPayload } from "@/lib/builderApi";
+import { applyConstantSubstitutions, extractScriptConstants } from "@/lib/builderScriptInputs";
+import { compilePineScript } from "@/lib/pineEngine";
 import { detectLanguage } from "@/lib/scriptAdapter";
 
 export interface CompileIssue {
@@ -46,39 +48,42 @@ const METHOD_ALIAS: Record<string, BuilderMethod> = {
 };
 
 export function compileBuilderTypeScript(source: string, nameHint = ""): CompileResult {
-  const issues = checkShape(source);
+  const constants = extractScriptConstants(source);
+  const body = applyConstantSubstitutions(source, constants);
+  const language = detectLanguage(body);
+  if (language === "pine" || /\bplot\s*\(/.test(body) || /\bta\.(ema|sma|rsi|supertrend)\s*\(/.test(body)) {
+    const pine = compilePineScript(body, nameHint);
+    if (pine.ok) {
+      return pine;
+    }
+    if (language === "pine") {
+      return pine;
+    }
+  }
+  const issues = checkShape(body);
   if (issues.length > 0) {
     return { ok: false, issues };
-  }
-  const language = detectLanguage(source);
-  if (language === "pine" || language === "mql5") {
-    return {
-      ok: false,
-      issues: [
-        {
-          message:
-            "Este código no es TypeScript de Avizor. Carga una plantilla maestra o pégalo solo si ya está en overlay()/signalBuy().",
-        },
-      ],
-    };
   }
 
   const name =
     nameHint.trim() ||
-    pickString(source, /export\s+const\s+name\s*=\s*("([^"]+)"|'([^']+)')/) ||
+    pickString(body, /export\s+const\s+name\s*=\s*("([^"]+)"|'([^']+)')/) ||
     "Indicador";
   const plots: BuiltIndicator[] = [];
-  plots.push(...parseSeriesCalls(source));
-  plots.push(...parseSignalCalls(source, "signalBuy", "buy"));
-  plots.push(...parseSignalCalls(source, "signalSell", "sell"));
+  plots.push(...parseSeriesCalls(body));
+  plots.push(...parseSignalCalls(body, "signalBuy", "buy"));
+  plots.push(...parseSignalCalls(body, "signalSell", "sell"));
 
   if (plots.length === 0) {
+    const mqlHint =
+      language === "mql5"
+        ? " Si pegaste MQL5, añade al menos una línea overlay(ema(close, 21), { title: \"…\", color: \"#00FF66\" }) o compila desde una plantilla Avizor."
+        : "";
     return {
       ok: false,
       issues: [
         {
-          message:
-            "No hay overlay(), pane(), signalBuy() ni signalSell() válidos. No se aplicó ninguna plantilla genérica.",
+          message: `No hay overlay(), pane(), signalBuy() ni signalSell() válidos.${mqlHint}`,
         },
       ],
     };
@@ -88,8 +93,8 @@ export function compileBuilderTypeScript(source: string, nameHint = ""): Compile
     ok: true,
     name,
     plots,
-    avizor: source,
-    echarts: echartsFromPlots(plots, source),
+    avizor: body,
+    echarts: echartsFromPlots(plots, body),
     issues: [],
   };
 }
@@ -142,7 +147,7 @@ function checkShape(source: string): CompileIssue[] {
 function parseSeriesCalls(source: string): BuiltIndicator[] {
   const plots: BuiltIndicator[] = [];
   const re =
-    /\b(overlay|pane)\s*\(\s*(ema|sma|rsi|atr|roc|stddev|bbUpper|bbLower|macdSignal|macdHist|macd|raw|close|open|high|low|hl2|hlc3|volume)\s*(?:\(\s*(close|open|high|low|hl2|hlc3|volume)\s*,\s*(\d+)\s*\))?\s*,\s*\{([^}]*)\}/gi;
+    /\b(overlay|pane)\s*\(\s*(ema|sma|rsi|atr|roc|stddev|bbUpper|bbLower|macdSignal|macdHist|macd|raw|close|open|high|low|hl2|hlc3|volume)\s*(?:\(\s*(close|open|high|low|hl2|hlc3|volume)\s*,\s*(\d+|[A-Za-z_$][\w$]*)\s*\))?\s*,\s*\{([^}]*)\}/gi;
   let hit: RegExpExecArray | null;
   while ((hit = re.exec(source))) {
     const pane: BuilderPane = hit[1] === "pane" ? "pane" : "overlay";

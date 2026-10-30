@@ -1,10 +1,9 @@
 "use client";
 
-import { dispose, init, type Chart } from "klinecharts";
+import { CandlestickSeries, ColorType, createChart, type IChartApi, type ISeriesApi } from "lightweight-charts";
 import { useEffect, useRef } from "react";
-import { toKLineData } from "@/components/chart/kline/data";
-import { klineStyles } from "@/components/chart/kline/styles";
-import { DEFAULT_CHART_THEME } from "@/components/chart/chartVisualTheme";
+import { priceFormatFromBars } from "@/components/chart/lw/scale";
+import { timestampForDate } from "@/components/chart/lw/time";
 import type { CandlePayload } from "@/lib/marketApi";
 
 const BULL = "#22c55e";
@@ -20,55 +19,89 @@ export function PracticeChart({
   side: "long" | "short" | "flat";
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const chartRef = useRef<Chart | null>(null);
+  const chartRef = useRef<IChartApi | null>(null);
+  const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
 
   useEffect(() => {
     const host = hostRef.current;
     if (!host) {
       return;
     }
-    const chart = init(host, { locale: "en-US", styles: klineStyles(DEFAULT_CHART_THEME, "candles") });
-    if (!chart) {
-      return;
-    }
-    chart.setZoomEnabled(true);
-    chart.setScrollEnabled(true);
-    chart.createIndicator("VOL", false, { id: "pane_vol", height: 64 });
+    const chart = createChart(host, {
+      autoSize: true,
+      layout: {
+        background: { type: ColorType.Solid, color: "transparent" },
+        textColor: "#a1a1aa",
+        attributionLogo: false,
+      },
+      grid: {
+        vertLines: { color: "#1F1F2E" },
+        horzLines: { color: "#1F1F2E" },
+      },
+    });
+    const series = chart.addSeries(CandlestickSeries, {
+      upColor: BULL,
+      downColor: BEAR,
+      borderVisible: false,
+      wickUpColor: BULL,
+      wickDownColor: BEAR,
+    });
     chartRef.current = chart;
+    seriesRef.current = series;
     return () => {
+      chart.remove();
       chartRef.current = null;
-      dispose(chart);
+      seriesRef.current = null;
     };
   }, []);
 
   useEffect(() => {
     const chart = chartRef.current;
-    if (!chart) {
+    const series = seriesRef.current;
+    if (!chart || !series) {
       return;
     }
-    chart.applyNewData(toKLineData(data, "candles"), false);
-    try {
-      chart.removeOverlay({ id: "practice-entry" });
-    } catch {
-      /* none */
-    }
-    if (entry && side !== "flat") {
-      chart.createOverlay(
+    let last = 0;
+    const bars = data.values.flatMap((bar, index) => {
+      const [open, close, low, high] = bar;
+      if (![open, close, low, high].every((value) => Number.isFinite(value))) {
+        return [];
+      }
+      let time = Math.floor(timestampForDate(data.dates[index] ?? "") / 1000);
+      if (!Number.isFinite(time) || time <= 0) {
+        time = last > 0 ? last + 1 : 1;
+      }
+      if (time <= last) {
+        time = last + 1;
+      }
+      last = time;
+      return [
         {
-          name: "priceLine",
-          id: "practice-entry",
-          lock: true,
-          points: [{ value: entry }],
-          extendData: side === "long" ? "Entrada LONG" : "Entrada SHORT",
-          styles: { line: { color: side === "long" ? BULL : BEAR, size: 1.4 } },
+          time: time as never,
+          open,
+          high: Math.max(high, open, close),
+          low: Math.min(low, open, close),
+          close,
         },
-        "candle_pane",
-      );
+      ];
+    });
+    series.setData(bars);
+    const priceFormat = priceFormatFromBars(bars);
+    series.applyOptions({ priceFormat });
+    chart.applyOptions({
+      localization: {
+        priceFormatter: (price: number) => (Number.isFinite(price) ? price.toFixed(priceFormat.precision) : ""),
+      },
+    });
+    if (entry && side !== "flat") {
+      series.createPriceLine({
+        price: entry,
+        color: side === "long" ? BULL : BEAR,
+        lineWidth: 2,
+        title: side === "long" ? "Entrada LONG" : "Entrada SHORT",
+      });
     }
-    const host = hostRef.current;
-    const width = host?.clientWidth || 640;
-    chart.setBarSpace(Math.max(5, Math.min(14, width / Math.min(Math.max(data.values.length, 1), 80))));
-    chart.scrollToRealTime();
+    chart.timeScale().fitContent();
   }, [data, entry, side]);
 
   return <div ref={hostRef} className="h-full w-full" />;

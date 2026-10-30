@@ -2,15 +2,17 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { Menu, UserRound, X } from "lucide-react";
 import { useState } from "react";
-import { PRIMARY_NAV } from "@/lib/navigation";
+import { isPrimaryNavActive, PRIMARY_NAV } from "@/lib/navigation";
 import { ConnectionBadge } from "@/components/layout/ConnectionBadge";
 import { MarketClock } from "@/components/layout/MarketClock";
 
 export function Navbar() {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const perfilTab = searchParams.get("tab");
   const [open, setOpen] = useState(false);
 
   return (
@@ -48,7 +50,7 @@ export function Navbar() {
 
         <ul className="hidden items-stretch lg:flex">
           {PRIMARY_NAV.map((item) => {
-            const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+            const active = isPrimaryNavActive(pathname, perfilTab, item);
             return (
               <li key={item.href} className="flex">
                 <Link
@@ -95,7 +97,7 @@ export function Navbar() {
         <div className="border-t border-zinc-800 bg-zinc-950 px-4 py-3 lg:hidden">
           <ul className="grid gap-1">
             {PRIMARY_NAV.map((item) => {
-              const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+              const active = isPrimaryNavActive(pathname, perfilTab, item);
               return (
                 <li key={item.href}>
                   <Link

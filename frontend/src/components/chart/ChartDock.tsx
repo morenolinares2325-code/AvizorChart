@@ -22,8 +22,10 @@ import {
   type CrosshairStyle,
 } from "@/components/chart/chartVisualTheme";
 import type { AgentBrief } from "@/components/chart/chartAutoPatterns";
-import { findAsset } from "@/lib/mockScreenerData";
+import { ChartAlertsPanel } from "@/components/chart/ChartAlertsPanel";
+import type { CandlePayload, ChartInterval } from "@/lib/marketApi";
 import { SectionLabel } from "@/components/chart/chartChrome";
+import { AssetRadarPanel } from "@/components/chart/AssetRadarPanel";
 import { NewsWorldTVContainer } from "@/components/news/NewsWorldTVContainer";
 
 function hexColor(value: string): string {
@@ -59,6 +61,8 @@ interface ChartDockProps {
   activeProfileId?: string;
   onUndock: () => void;
   agentBrief?: AgentBrief | null;
+  interval?: ChartInterval;
+  quote?: CandlePayload | null;
 }
 
 export function ChartDock({
@@ -75,13 +79,23 @@ export function ChartDock({
   activeProfileId,
   onUndock,
   agentBrief,
+  interval = "1d",
+  quote = null,
 }: ChartDockProps) {
   const title = labelFor(tab);
   const newsDesk = tab === "news";
   return (
     <aside
       data-chrome="panel"
-      className={`flex shrink-0 flex-col border-l border-[#1F1F2E] ${newsDesk ? "w-[min(44rem,46vw)] bg-transparent" : tab === "editor" || tab === "settings" ? "w-80 bg-[#0A0A0F]" : "w-72 bg-[#0A0A0F]"}`}
+      className={`flex shrink-0 flex-col border-l border-[#1F1F2E] ${
+        newsDesk
+          ? "w-[min(44rem,46vw)] bg-transparent"
+          : tab === "fundamentals"
+            ? "w-[min(32rem,42vw)] bg-[#0A0A0F]"
+            : tab === "editor" || tab === "settings" || tab === "alerts"
+              ? "w-80 bg-[#0A0A0F]"
+              : "w-72 bg-[#0A0A0F]"
+      }`}
     >
       <header className={`flex h-10 shrink-0 items-center justify-between border-b border-[#1F1F2E] pr-3 ${newsDesk ? "bg-black" : ""}`}>
         <SectionLabel>{title}</SectionLabel>
@@ -113,15 +127,15 @@ export function ChartDock({
           <WatchPane active={watchlist} ticker={ticker} onTicker={onTicker} />
         ) : null}
         {tab === "alerts" ? (
-          <p className="text-xs leading-relaxed text-zinc-400">
-            Alertas de precio sobre {ticker}. Sin ejecución real: umbrales locales del terminal.
-          </p>
+          <ChartAlertsPanel
+            ticker={ticker}
+            interval={interval}
+            indicators={indicators}
+            settings={indicatorSettings}
+            quote={quote}
+          />
         ) : null}
-        {tab === "fundamentals" ? (
-          <p className="text-xs leading-relaxed text-zinc-400">
-            {findAsset(ticker)?.name ?? ticker} · ficha fundamental resumida del universo Avizor.
-          </p>
-        ) : null}
+        {tab === "fundamentals" ? <AssetRadarPanel ticker={ticker} quote={quote} /> : null}
         {tab === "chat" ? (
           <p className="text-xs leading-relaxed text-zinc-400">
             Sala de analistas del activo. El Agente IA de la barra superior mantiene el briefing vivo.
@@ -143,7 +157,7 @@ function labelFor(tab: RightUtilId): string {
   if (tab === "profiles") return "Perfiles";
   if (tab === "watchlist") return "Carteras";
   if (tab === "alerts") return "Alertas";
-  if (tab === "fundamentals") return "Fundamentales";
+  if (tab === "fundamentals") return "Radar de activo";
   if (tab === "chat") return "Analistas";
   if (tab === "orders") return "Órdenes";
   return "Ajustes";

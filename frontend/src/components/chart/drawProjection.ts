@@ -1,4 +1,4 @@
-import type { ChartEngine } from "@/components/chart/kline/engine";
+import type { ChartEngine } from "@/components/chart/lw/engine";
 import type { DrawPoint } from "@/components/chart/chartDrawTools";
 import type { OhlcBar } from "@/lib/chartMath";
 

@@ -1,27 +1,31 @@
 "use client";
 
-import type { ChartEngine } from "@/components/chart/kline/engine";
 import { Loader2 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { captureChartPane, CHART_CAPTURE_EVENT } from "@/components/chart/chartCapture";
 import { ChartDrawOverlay } from "@/components/chart/ChartDrawOverlay";
+import { ChartVectorOverlay } from "@/components/chart/vector/ChartVectorOverlay";
+import type { ChartVectorLayerToggles } from "@/components/chart/vector/chartVectorTypes";
 import { detectAutoPatterns, type AutoPatternId } from "@/components/chart/chartAutoPatterns";
 import type { DrawToolId, UserDrawing } from "@/components/chart/chartDrawTools";
 import type { BuiltIndicator } from "@/components/chart/chartIndicatorBuilder";
 import type { BuilderEChartsPayload } from "@/lib/builderApi";
-import type { IndicatorSettingsMap } from "@/components/chart/chartIndicatorSettings";
+import { ChartActiveIndicators } from "@/components/chart/ChartActiveIndicators";
+import type { IndicatorSettingsMap, IndicatorStyle } from "@/components/chart/chartIndicatorSettings";
 import type { DrawingId, IndicatorId } from "@/components/chart/chartTypes";
 import type { AutoSROptions } from "@/components/chart/ChartAutoSRMenu";
 import type { ChartPriceType } from "@/components/chart/chartPriceTypes";
 import type { ChartVisualTheme } from "@/components/chart/chartVisualTheme";
+import { visibleLogicalBarWindow, type ChartEngine } from "@/components/chart/lw/engine";
+import type { TradeChartMarker, TradeGuideLevels } from "@/components/chart/lw/trade";
 import { detectAutoDiagonals, detectAutoSR } from "@/lib/chartMath";
 import { fetchCandles, fetchChartPatterns, type CandlePayload, type ChartInterval } from "@/lib/marketApi";
+import type { OakScriptJob } from "@/services/pineEngineService";
 import { buildChartPatternPrimitives, type ChartPatternPrimitives } from "@/lib/patternPrimitives";
-import type { TradeChartMarker, TradeGuideLevels } from "@/components/chart/kline/trade";
 
-const ChartCanvas = dynamic(
-  () => import("@/components/chart/kline/ChartCanvas").then((mod) => mod.ChartCanvas),
+const LwChartCanvas = dynamic(
+  () => import("@/components/chart/lw/ChartCanvas").then((mod) => mod.LwChartCanvas),
   { ssr: false },
 );
 
@@ -31,10 +35,11 @@ interface ChartPaneProps {
   indicators: IndicatorId[];
   indicatorSettings?: IndicatorSettingsMap;
   builtIndicators?: BuiltIndicator[];
+  oakScripts?: OakScriptJob[];
   builderVisuals?: BuilderEChartsPayload;
   drawings: Set<DrawingId>;
   autoSR: AutoSROptions;
-  autoPatterns: Set<AutoPatternId>;
+  autoPatterns?: Set<AutoPatternId>;
   theme: ChartVisualTheme;
   drawTool: DrawToolId;
   magnet: boolean;
@@ -50,6 +55,14 @@ interface ChartPaneProps {
   dataOverride?: CandlePayload | null;
   tradeGuide?: TradeGuideLevels | null;
   tradeMarkers?: TradeChartMarker[];
+  onToggleIndicator?: (id: IndicatorId) => void;
+  onPatchIndicatorSettings?: (id: IndicatorId, patch: Partial<IndicatorStyle>) => void;
+  activeScripts?: Array<{ id: string; name: string }>;
+  savedScripts?: Array<{ id: string; name: string }>;
+  onToggleScript?: (id: string) => void;
+  enabledBuilderScripts?: Array<{ id: string; name: string; source: string; plots?: BuiltIndicator[] }>;
+  favorites?: string[];
+  onToggleFavorite?: (id: string) => void;
 }
 
 export function ChartPane({
@@ -58,10 +71,11 @@ export function ChartPane({
   indicators,
   indicatorSettings = {},
   builtIndicators = [],
-  builderVisuals,
+  oakScripts = [],
+  builderVisuals: _builderVisuals,
   drawings,
   autoSR,
-  autoPatterns,
+  autoPatterns = new Set(),
   theme,
   drawTool,
   magnet,
@@ -77,11 +91,20 @@ export function ChartPane({
   dataOverride,
   tradeGuide = null,
   tradeMarkers = [],
+  onToggleIndicator,
+  onPatchIndicatorSettings,
+  activeScripts = [],
+  savedScripts = [],
+  onToggleScript,
+  enabledBuilderScripts = [],
+  favorites = [],
+  onToggleFavorite,
 }: ChartPaneProps) {
   const indicatorSet = useMemo(() => new Set(indicators), [indicators]);
   const [data, setData] = useState<CandlePayload | null>(null);
   const [enginePatterns, setEnginePatterns] = useState<ChartPatternPrimitives | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [retryToken, setRetryToken] = useState(0);
   const [loading, setLoading] = useState(true);
   const [chart, setChart] = useState<ChartEngine | null>(null);
   const [viewTick, setViewTick] = useState(0);
@@ -128,7 +151,7 @@ export function ChartPane({
         }
       });
     return () => controller.abort();
-  }, [ticker, interval, period, dataOverride]);
+  }, [ticker, interval, period, dataOverride, retryToken]);
 
   useEffect(() => {
     if (dataOverride !== undefined || autoPatterns.size === 0) {
@@ -169,17 +192,39 @@ export function ChartPane({
     }
   }, [chartData, focused, onQuote]);
 
+  const srWindow = useMemo(() => {
+    void viewTick;
+    if (!chartData?.values.length) {
+      return undefined;
+    }
+    const win = visibleLogicalBarWindow(chart, chartData.values.length);
+    return { start: win.start, end: win.end, visible: win.count };
+  }, [chart, chartData, viewTick]);
+
   const srLevels = useMemo(
-    () => (autoSR.horizontal && chartData ? detectAutoSR(chartData.values, chartData.volumes) : []),
-    [autoSR.horizontal, chartData],
+    () =>
+      autoSR.horizontal && chartData
+        ? detectAutoSR(chartData.values, chartData.volumes, { window: srWindow })
+        : [],
+    [autoSR.horizontal, chartData, srWindow],
   );
   const srDiagonals = useMemo(
-    () => (autoSR.diagonal && chartData ? detectAutoDiagonals(chartData.values) : []),
-    [autoSR.diagonal, chartData],
+    () =>
+      autoSR.diagonal && chartData ? detectAutoDiagonals(chartData.values, { window: srWindow }) : [],
+    [autoSR.diagonal, chartData, srWindow],
   );
   const patternHits = useMemo(
     () => (chartData && autoPatterns.size > 0 ? detectAutoPatterns(chartData.values, autoPatterns) : []),
     [autoPatterns, chartData],
+  );
+
+  const vectorLayerToggles = useMemo<ChartVectorLayerToggles>(
+    () => ({
+      diagonalSr: autoSR.diagonal,
+      patterns: autoPatterns.size > 0,
+      indicators: false,
+    }),
+    [autoPatterns.size, autoSR.diagonal],
   );
 
   useEffect(() => {
@@ -206,22 +251,46 @@ export function ChartPane({
       onMouseDown={onFocus}
     >
       {chartData ? (
-        <ChartCanvas
+        <LwChartCanvas
           data={chartData}
           indicators={indicatorSet}
           drawings={drawings}
           tradeGuide={tradeGuide}
           tradeMarkers={tradeMarkers}
           autoSR={srLevels}
-          autoDiagonals={srDiagonals}
-          autoPatterns={patternHits}
           theme={theme}
           indicatorSettings={indicatorSettings}
           builtIndicators={builtIndicators}
-          builderVisuals={builderVisuals}
+          enabledBuilderScripts={enabledBuilderScripts}
+          oakScripts={oakScripts}
           chartType={chartType}
           onInstance={setChart}
           onViewChange={onViewChange}
+        >
+          {onToggleIndicator && onToggleFavorite && onPatchIndicatorSettings ? (
+            <ChartActiveIndicators
+              indicators={indicators}
+              settings={indicatorSettings}
+              onToggleIndicator={onToggleIndicator}
+              onPatchSettings={onPatchIndicatorSettings}
+              scripts={activeScripts}
+              savedScripts={savedScripts}
+              onToggleScript={onToggleScript}
+              favorites={favorites}
+              onToggleFavorite={onToggleFavorite}
+            />
+          ) : null}
+        </LwChartCanvas>
+      ) : null}
+      {chartData ? (
+        <ChartVectorOverlay
+          chart={chart}
+          sourceBarCount={chartData.values.length}
+          scheme={theme.scheme}
+          layerToggles={vectorLayerToggles}
+          diagonals={srDiagonals}
+          patterns={patternHits}
+          viewTick={viewTick}
         />
       ) : null}
       <ChartDrawOverlay
@@ -245,8 +314,15 @@ export function ChartPane({
         </div>
       ) : null}
       {error && !loading ? (
-        <div className="absolute inset-0 z-10 flex items-center justify-center p-4">
-          <p className="max-w-sm text-center text-xs text-red-200">{error}</p>
+        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 p-4">
+          <p className="max-w-md text-center text-xs leading-relaxed text-red-200">{error}</p>
+          <button
+            type="button"
+            onClick={() => setRetryToken((value) => value + 1)}
+            className="pointer-events-auto rounded-md border border-[#00FF66]/40 bg-[#00FF66]/10 px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.12em] text-[#00FF66] hover:bg-[#00FF66]/20"
+          >
+            Reintentar
+          </button>
         </div>
       ) : null}
       <div className="pointer-events-none absolute left-2 top-2 z-10 rounded-md border border-white/[0.06] bg-[#0A0A0F]/82 px-2 py-0.5 font-mono text-[10px] font-semibold tracking-[0.12em] text-zinc-200">

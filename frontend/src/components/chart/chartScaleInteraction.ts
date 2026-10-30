@@ -7,4 +7,4 @@ export {
   CHART_CENTER_EVENT,
   CHART_RIGHT_PAD_EVENT,
   CHART_RIGHT_PAD_BARS,
-} from "@/components/chart/kline/scale";
+} from "@/components/chart/lw/scale";

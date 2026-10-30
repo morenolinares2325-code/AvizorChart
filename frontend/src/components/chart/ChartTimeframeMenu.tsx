@@ -2,7 +2,7 @@
 
 import { ChevronDown } from "lucide-react";
 import { SectionLabel } from "@/components/chart/chartChrome";
-import { INTERVALS } from "@/components/chart/chartTypes";
+import { INTERVALS, RANGE_PRESETS, type RangePresetId } from "@/components/chart/chartTypes";
 import type { ChartInterval } from "@/lib/marketApi";
 
 interface ChartTimeframeMenuProps {
@@ -10,6 +10,8 @@ interface ChartTimeframeMenuProps {
   onToggle: () => void;
   interval: ChartInterval;
   onInterval: (interval: ChartInterval) => void;
+  range: RangePresetId;
+  onRange: (range: RangePresetId) => void;
   customOpen: boolean;
   customDraft: string;
   customError: string | null;
@@ -23,6 +25,8 @@ export function ChartTimeframeMenu({
   onToggle,
   interval,
   onInterval,
+  range,
+  onRange,
   customOpen,
   customDraft,
   customError,
@@ -31,7 +35,8 @@ export function ChartTimeframeMenu({
   onCustomSubmit,
 }: ChartTimeframeMenuProps) {
   const preset = INTERVALS.find((item) => item.id === interval);
-  const label = preset?.label ?? interval;
+  const rangeLabel = RANGE_PRESETS.find((item) => item.id === range)?.label ?? range;
+  const label = `${preset?.label ?? interval} · ${rangeLabel === "Histórico" ? "MAX" : rangeLabel}`;
 
   return (
     <div className="relative shrink-0">
@@ -44,7 +49,24 @@ export function ChartTimeframeMenu({
         <ChevronDown className={`h-3 w-3 text-zinc-300 transition ${open ? "rotate-180" : ""}`} />
       </button>
       {open ? (
-        <div data-chrome="menu" className="absolute left-0 top-full z-[80] mt-1 w-40 rounded-lg border border-[#1F1F2E] bg-[#0A0A0F] py-1">
+        <div data-chrome="menu" className="absolute left-0 top-full z-[80] mt-1 w-52 rounded-lg border border-[#1F1F2E] bg-[#0A0A0F] py-1">
+          <SectionLabel>Histórico</SectionLabel>
+          <div className="grid grid-cols-5 gap-1 px-2 pb-2">
+            {RANGE_PRESETS.filter((item) => ["1y", "5y", "10y", "max"].includes(item.id)).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onRange(item.id)}
+                className={`rounded border px-1 py-1 font-mono text-[10px] ${
+                  range === item.id
+                    ? "border-[#00FF66]/50 text-[#00FF66]"
+                    : "border-[#1F1F2E] text-zinc-400 hover:text-white"
+                }`}
+              >
+                {item.label === "Histórico" ? "MAX" : item.label}
+              </button>
+            ))}
+          </div>
           <SectionLabel>Temporalidad</SectionLabel>
           {INTERVALS.map((item) => (
             <button

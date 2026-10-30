@@ -2,10 +2,12 @@
 
 import { AreaChart, BarChart3, CandlestickChart, ChevronDown, CircleDot, LineChart, Square } from "lucide-react";
 import { SectionLabel } from "@/components/chart/chartChrome";
+import { DOMENEC_LEGEND } from "@/components/chart/chartDomenec";
 import { CHART_PRICE_TYPES, type ChartPriceType } from "@/components/chart/chartPriceTypes";
 
 const TYPE_ICONS: Record<ChartPriceType, typeof CandlestickChart> = {
   candles: CandlestickChart,
+  domenec: CandlestickChart,
   heikin: CandlestickChart,
   line: LineChart,
   area: AreaChart,
@@ -42,7 +44,7 @@ export function ChartStyleMenu({ open, onToggle, chartType, onChartType }: Chart
       {open ? (
         <div
           data-chrome="menu"
-          className="absolute left-0 top-full z-[80] mt-1 w-[17rem] rounded-lg border border-[#1F1F2E] bg-[#0A0A0F] py-1"
+          className="absolute left-0 top-full z-[80] mt-1 max-h-[min(32rem,70vh)] w-[17.5rem] overflow-y-auto rounded-lg border border-[#1F1F2E] bg-[#0A0A0F] py-1"
         >
           <SectionLabel>Tipo de gráfico</SectionLabel>
           {CHART_PRICE_TYPES.map((item) => {
@@ -64,6 +66,19 @@ export function ChartStyleMenu({ open, onToggle, chartType, onChartType }: Chart
             </button>
             );
           })}
+          {chartType === "domenec" ? (
+            <div className="mt-1 border-t border-[#1F1F2E] px-3 py-2">
+              <p className="mb-1.5 font-mono text-[9px] uppercase tracking-[0.14em] text-zinc-500">Leyenda Domenec</p>
+              <ul className="grid grid-cols-1 gap-1">
+                {DOMENEC_LEGEND.map((item) => (
+                  <li key={item.color} className="flex items-center gap-2">
+                    <span className="h-2 w-2 shrink-0 rounded-[2px]" style={{ background: item.color }} />
+                    <span className="font-mono text-[10px] text-zinc-400">{item.label}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

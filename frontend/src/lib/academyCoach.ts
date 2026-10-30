@@ -1,4 +1,4 @@
-import { API_BASE } from "@/lib/marketApi";
+import { apiUrl } from "@/lib/marketApi";
 import { riskCash, START_BALANCE, type ClosedTrade, type OrderSide, type SizeUnit } from "@/lib/replayEngine";
 import {
   emptySenseiMemory,
@@ -119,7 +119,7 @@ export async function askCoach(
 ): Promise<{ reply: CoachReply; pick: SenseiPick }> {
   const pick = localCoach(req, memory);
   try {
-    const res = await fetch(`${API_BASE}/api/academy/coach`, {
+    const res = await fetch(apiUrl("/api/academy/coach"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

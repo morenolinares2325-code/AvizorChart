@@ -6,13 +6,10 @@ import { ChartLeftRail } from "@/components/chart/ChartLeftRail";
 import { ChartPane } from "@/components/chart/ChartPane";
 import { ChartToolbar } from "@/components/chart/ChartToolbar";
 import { requestChartCenter, requestChartRightPad } from "@/components/chart/chartScaleInteraction";
-import {
-  buildAgentBrief,
-  detectAutoPatterns,
-  type AutoPatternId,
-} from "@/components/chart/chartAutoPatterns";
+import { buildAgentBrief } from "@/components/chart/chartAutoPatterns";
 import type { DrawGroupId, DrawToolId, UserDrawing } from "@/components/chart/chartDrawTools";
-import type { IndicatorSettingsMap, IndicatorStyle } from "@/components/chart/chartIndicatorSettings";
+import { mergeIndicatorPatch, type IndicatorSettingsMap, type IndicatorStyle } from "@/components/chart/chartIndicatorSettings";
+import { useIndicatorFavorites } from "@/components/chart/chartIndicatorFavorites";
 import type { ChartPriceType } from "@/components/chart/chartPriceTypes";
 import {
   RANGE_PRESETS,
@@ -31,11 +28,12 @@ import {
   type ChartScheme,
   type ChartVisualTheme,
 } from "@/components/chart/chartVisualTheme";
-import type { TradeChartMarker } from "@/components/chart/kline/trade";
+import type { TradeChartMarker } from "@/components/chart/lw/trade";
 import { fetchCandles, type CandlePayload, type ChartInterval } from "@/lib/marketApi";
 import { findAsset } from "@/lib/mockScreenerData";
 import {
   loadSavedScripts,
+  oakJobsForScripts,
   plotsForScripts,
   removeSavedScript,
   dropPendingScript,
@@ -67,6 +65,7 @@ import {
 } from "@/lib/replayEngine";
 import { SessionResults } from "@/components/academy/SessionResults";
 import { SenseiBanner } from "@/components/academy/SenseiBanner";
+import { collapseTradeBoxDrawings, latestTradeBoxPlan } from "@/lib/tradeBoxPlan";
 import type { CSSProperties } from "react";
 
 const EMPTY_DRAWINGS = new Set<DrawingId>();
@@ -89,12 +88,13 @@ function fmtPx(value: number): string {
 export function ReplayLab() {
   const [ticker, setTicker] = useState("NVDA");
   const [interval, setInterval] = useState<ChartInterval>("1d");
-  const [range] = useState<RangePresetId>("1y");
+  const [range, setRange] = useState<RangePresetId>("5y");
   const [chartType, setChartType] = useState<ChartPriceType>("candles");
   const [indicators, setIndicators] = useState<IndicatorId[]>(LAB_INDICATORS);
   const [indicatorSettings, setIndicatorSettings] = useState<IndicatorSettingsMap>({});
   const [scriptIds, setScriptIds] = useState<string[]>([]);
   const [scriptLibrary, setScriptLibrary] = useState<SavedScript[]>([]);
+  const { favorites, onToggleFavorite } = useIndicatorFavorites();
   const [full, setFull] = useState<CandlePayload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cursor, setCursor] = useState(40);
@@ -109,12 +109,10 @@ export function ReplayLab() {
   const [unit, setUnit] = useState<SizeUnit>("shares");
   const [sl, setSl] = useState("");
   const [tp, setTp] = useState("");
-  const [thesisDraft, setThesisDraft] = useState("");
-  const [pendingThesisId, setPendingThesisId] = useState<string | null>(null);
-  const [chat, setChat] = useState<{ id: string; role: "prof" | "you"; text: string; tone?: SenseiTone }[]>([]);
   const [headline, setHeadline] = useState(
     "Hoy no busco héroes. Busco un plan, un stop y un size que no te rompa.",
   );
+  const [headlineTone, setHeadlineTone] = useState<SenseiTone>("advise");
   const [results, setResults] = useState(false);
   const [drawTool, setDrawTool] = useState<DrawToolId>("cursor");
   const [openGroup, setOpenGroup] = useState<DrawGroupId | null>(null);
@@ -122,16 +120,13 @@ export function ReplayLab() {
   const [locked, setLocked] = useState(false);
   const [userDrawings, setUserDrawings] = useState<UserDrawing[]>([]);
   const [autoSR, setAutoSR] = useState<AutoSROptions>({ horizontal: false, diagonal: false });
-  const [autoPatterns, setAutoPatterns] = useState<Set<AutoPatternId>>(() => new Set());
   const [watchlist, setWatchlist] = useState<WatchlistId>("core");
   const [theme, setTheme] = useState<ChartVisualTheme>(() =>
     normalizeChartTheme({ ...DEFAULT_CHART_THEME, scheme: "dark" }),
   );
   const positionRef = useRef(position);
   positionRef.current = position;
-  const thesisById = useRef<Record<string, string>>({});
   const memoryRef = useRef<SenseiMemory>(emptySenseiMemory());
-  const pendingRef = useRef<string | null>(null);
 
   const visible = useMemo(() => (full ? sliceCandles(full, cursor) : null), [cursor, full]);
   const last = visible?.last ?? 0;
@@ -139,22 +134,24 @@ export function ReplayLab() {
   const lastDate = visible?.dates[visible.dates.length - 1] ?? "";
   const floating = position ? signedPnl(position.side, position.entry, last, position.qty, position.unit) : 0;
   const equity = balance + floating;
-  const risk = last ? riskCash(last, sl ? Number(sl) : null, qty, unit) : null;
+  const boxPlan = useMemo(() => latestTradeBoxPlan(userDrawings), [userDrawings]);
+  const manualSl = sl.trim() ? Number(sl) : null;
+  const manualTp = tp.trim() ? Number(tp) : null;
+  const orderSl = position?.sl ?? (manualSl != null && Number.isFinite(manualSl) ? manualSl : null);
+  const orderTp = position?.tp ?? (manualTp != null && Number.isFinite(manualTp) ? manualTp : null);
+  const risk = last ? riskCash(last, orderSl, qty, unit) : null;
   const vol = visible ? atrPct(visible.values) : 0;
   const streak = losingStreak(trades.map((item) => item.pnl));
   const assetName = useMemo(() => findAsset(ticker)?.name, [ticker]);
   const indicatorSet = useMemo(() => new Set(indicators), [indicators]);
-  const patternHits = useMemo(
-    () => (visible && autoPatterns.size > 0 ? detectAutoPatterns(visible.values, autoPatterns) : []),
-    [autoPatterns, visible],
-  );
   const agentBrief = useMemo(
-    () =>
-      visible
-        ? buildAgentBrief(ticker, visible.values, visible.volumes, patternHits.map((item) => item.label))
-        : null,
-    [patternHits, ticker, visible],
+    () => (visible ? buildAgentBrief(ticker, visible.values, visible.volumes, []) : null),
+    [ticker, visible],
   );
+
+  const onLabDrawings = useCallback((next: UserDrawing[]) => {
+    setUserDrawings(collapseTradeBoxDrawings(next));
+  }, []);
 
   useEffect(() => {
     setScriptLibrary(loadSavedScripts());
@@ -187,7 +184,7 @@ export function ReplayLab() {
     const pick = { id: id ?? `line-${Date.now()}`, text, tone };
     memoryRef.current = rememberSensei(memoryRef.current, pick);
     setHeadline(text);
-    setChat((current) => [...current, { id: pick.id, role: "prof", text, tone }]);
+    setHeadlineTone(tone);
   }, []);
 
   const coachPayload = useCallback(
@@ -213,15 +210,13 @@ export function ReplayLab() {
 
   useEffect(() => {
     const id = window.setInterval(() => {
-      if (positionRef.current || pendingRef.current) {
+      if (positionRef.current) {
         return;
       }
-      const pick = idleSensei(
-        { ticker, interval, atrPct: vol, streak },
-        memoryRef.current,
-      );
+      const pick = idleSensei({ ticker, interval, atrPct: vol, streak }, memoryRef.current);
       memoryRef.current = rememberSensei(memoryRef.current, pick);
       setHeadline(pick.text);
+      setHeadlineTone(pick.tone);
     }, 13000);
     return () => window.clearInterval(id);
   }, [interval, streak, ticker, vol]);
@@ -229,7 +224,6 @@ export function ReplayLab() {
   const settle = useCallback(
     (open: OpenPosition, exit: number, reason: ExitReason, stamp: string) => {
       const pnl = signedPnl(open.side, open.entry, exit, open.qty, open.unit);
-      const thesis = thesisById.current[open.id] ?? "";
       const closed: ClosedTrade = {
         id: open.id,
         ticker,
@@ -244,16 +238,12 @@ export function ReplayLab() {
         reason,
         openedAt: open.openedAt,
         closedAt: stamp,
-        thesis,
+        thesis: "",
       };
       setTrades((current) => [closed, ...current]);
       setBalance((value) => value + pnl);
       setPosition(null);
-      setPendingThesisId((current) => {
-        const next = current === open.id ? null : current;
-        pendingRef.current = next;
-        return next;
-      });
+      setDrawTool("cursor");
       setMarkers((current) => [
         ...current,
         {
@@ -274,7 +264,7 @@ export function ReplayLab() {
           tp: open.tp,
           qty: open.qty,
           unit: open.unit,
-          thesis,
+          thesis: "",
           pnl,
           reason,
         }),
@@ -317,12 +307,17 @@ export function ReplayLab() {
     return () => window.clearInterval(id);
   }, [playing, speed, step]);
 
-  function openOrder(side: OrderSide) {
+  const openOrder = useCallback(
+    (side: OrderSide, levels?: { sl: number; tp: number }) => {
     if (!visible || position) {
       return;
     }
-    const stop = sl.trim() ? Number(sl) : null;
-    const take = tp.trim() ? Number(tp) : null;
+    const stop =
+      levels?.sl ??
+      (sl.trim() && Number.isFinite(Number(sl)) ? Number(sl) : null);
+    const take =
+      levels?.tp ??
+      (tp.trim() && Number.isFinite(Number(tp)) ? Number(tp) : null);
     if (stop != null && !Number.isFinite(stop)) {
       return;
     }
@@ -342,9 +337,6 @@ export function ReplayLab() {
       openedIndex: cursor,
     };
     setPosition(next);
-    setPendingThesisId(id);
-    pendingRef.current = id;
-    setThesisDraft("");
     setMarkers((current) => [
       ...current,
       {
@@ -378,47 +370,32 @@ export function ReplayLab() {
       }),
       memoryRef.current,
     ).then(({ reply, pick: aiPick }) => {
-      if (!pendingRef.current) {
-        return;
-      }
       memoryRef.current = rememberSensei(memoryRef.current, aiPick);
       setHeadline(reply.text);
-      setChat((current) => {
-        const lastProf = [...current].reverse().findIndex((item) => item.role === "prof");
-        if (lastProf < 0) {
-          return [...current, { id: aiPick.id, role: "prof", text: reply.text, tone: reply.tone }];
-        }
-        const index = current.length - 1 - lastProf;
-        return current.map((item, i) =>
-          i === index ? { ...item, id: aiPick.id, text: reply.text, tone: reply.tone } : item,
-        );
-      });
+      setHeadlineTone(reply.tone);
     });
-  }
+  },
+    [
+      visible,
+      position,
+      sl,
+      tp,
+      qty,
+      unit,
+      last,
+      lastDate,
+      cursor,
+      coachPayload,
+      speak,
+    ],
+  );
 
-  function sendReply() {
-    const text = thesisDraft.trim();
-    if (!text || !pendingThesisId || !position) {
+  function applyBoxPlanToInputs() {
+    if (!boxPlan) {
       return;
     }
-    setChat((current) => [...current, { id: `u-${Date.now()}`, role: "you", text }]);
-    setThesisDraft("");
-    thesisById.current[pendingThesisId] = text;
-    setPendingThesisId(null);
-    pendingRef.current = null;
-    void askCoach(
-      coachPayload({
-        kind: "entry",
-        side: position.side,
-        entry: position.entry,
-        sl: position.sl,
-        tp: position.tp,
-        qty: position.qty,
-        unit: position.unit,
-        thesis: text,
-      }),
-      memoryRef.current,
-    ).then(({ reply, pick }) => speak(reply.text, reply.tone, pick.id));
+    setSl(fmtPx(boxPlan.sl));
+    setTp(fmtPx(boxPlan.tp));
   }
 
   function closeManual() {
@@ -441,12 +418,14 @@ export function ReplayLab() {
     setPosition(null);
     setTrades([]);
     setMarkers([]);
-    setChat([]);
     setResults(false);
-    setPendingThesisId(null);
-    pendingRef.current = null;
     memoryRef.current = emptySenseiMemory();
+    setUserDrawings([]);
+    setSl("");
+    setTp("");
+    setDrawTool("cursor");
     setHeadline("Otra sesión. Mismo oficio: plan, stop, size. Sin teatro.");
+    setHeadlineTone("advise");
     if (full) {
       setCursor(Math.max(36, Math.floor(full.values.length * 0.42)));
     }
@@ -467,13 +446,7 @@ export function ReplayLab() {
       data-scheme={theme.scheme}
       style={chromeVars(theme) as CSSProperties}
     >
-      <SenseiBanner
-        headline={headline}
-        draft={thesisDraft}
-        onDraft={setThesisDraft}
-        onSend={sendReply}
-        unlocked={Boolean(pendingThesisId)}
-      />
+      <SenseiBanner headline={headline} headlineTone={headlineTone} />
 
       <ChartToolbar
         ticker={ticker}
@@ -483,6 +456,8 @@ export function ReplayLab() {
         }}
         interval={interval}
         onInterval={setInterval}
+        range={range}
+        onRange={setRange}
         chartType={chartType}
         onChartType={setChartType}
         indicators={indicatorSet}
@@ -502,13 +477,13 @@ export function ReplayLab() {
           setScriptLibrary(removeSavedScript(id));
           setScriptIds((current) => current.filter((item) => item !== id));
         }}
+        favorites={favorites}
+        onToggleFavorite={onToggleFavorite}
         quote={visible}
         assetName={assetName}
         autoSR={autoSR}
         onAutoSR={setAutoSR}
         agentBrief={agentBrief}
-        autoPatterns={autoPatterns}
-        onTogglePattern={(id) => setAutoPatterns((current) => toggleSet(current, id))}
         watchlist={watchlist}
         onWatchlist={setWatchlist}
         split={1}
@@ -543,22 +518,36 @@ export function ReplayLab() {
               indicators={indicators}
               indicatorSettings={indicatorSettings}
               builtIndicators={plotsForScripts(scriptLibrary, scriptIds)}
+              oakScripts={oakJobsForScripts(scriptLibrary, scriptIds)}
               builderVisuals={visualsForScripts(scriptLibrary, scriptIds)}
               drawings={EMPTY_DRAWINGS}
               autoSR={autoSR}
-              autoPatterns={autoPatterns}
               theme={theme}
               drawTool={drawTool}
               magnet={magnet}
               locked={locked}
               userDrawings={userDrawings}
-              onUserDrawings={setUserDrawings}
+              onUserDrawings={onLabDrawings}
               focused
               onFocus={() => undefined}
               dataOverride={visible}
               tradeGuide={tradeGuide}
               tradeMarkers={markers}
               chartType={chartType}
+              onToggleIndicator={(id) => setIndicators(Array.from(toggleSet(indicatorSet, id)))}
+              onPatchIndicatorSettings={(id, patch) =>
+                setIndicatorSettings((current) => ({
+                  ...current,
+                  [id]: mergeIndicatorPatch(current[id], patch),
+                }))
+              }
+              activeScripts={scriptLibrary
+                .filter((script) => scriptIds.includes(script.id))
+                .map((script) => ({ id: script.id, name: script.name }))}
+              savedScripts={scriptLibrary.map((script) => ({ id: script.id, name: script.name }))}
+              onToggleScript={(id) => setScriptIds(Array.from(toggleSet(new Set(scriptIds), id)))}
+              favorites={favorites}
+              onToggleFavorite={onToggleFavorite}
             />
           ) : (
             <div className="flex h-full items-center justify-center font-mono text-xs text-zinc-500">
@@ -588,6 +577,10 @@ export function ReplayLab() {
           </div>
 
           <div className="space-y-2 p-3">
+            <p className="font-mono text-[10px] leading-4 text-zinc-500">
+              Define <span className="text-zinc-300">tamaño, SL y TP</span> aquí y pulsa BUY o SELL. Las cajas del
+              rail son opcionales (solo referencia visual).
+            </p>
             <div className="grid grid-cols-2 gap-2">
               <label className="block font-mono text-[10px] text-zinc-500">
                 Tamaño
@@ -616,8 +609,8 @@ export function ReplayLab() {
                 <input
                   value={sl}
                   onChange={(event) => setSl(event.target.value)}
-                  placeholder="precio"
-                  className="mt-1 h-8 w-full rounded border border-[#1F1F2E] bg-[#050508] px-2 font-mono text-[12px] text-white"
+                  placeholder={last ? fmtPx(last * 0.98) : "precio"}
+                  className="mt-1 h-8 w-full rounded border border-[#EF5350]/35 bg-[#050508] px-2 font-mono text-[12px] text-white"
                 />
               </label>
               <label className="block font-mono text-[10px] text-zinc-500">
@@ -625,17 +618,26 @@ export function ReplayLab() {
                 <input
                   value={tp}
                   onChange={(event) => setTp(event.target.value)}
-                  placeholder="precio"
-                  className="mt-1 h-8 w-full rounded border border-[#1F1F2E] bg-[#050508] px-2 font-mono text-[12px] text-white"
+                  placeholder={last ? fmtPx(last * 1.04) : "precio"}
+                  className="mt-1 h-8 w-full rounded border border-[#26A69A]/35 bg-[#050508] px-2 font-mono text-[12px] text-white"
                 />
               </label>
             </div>
+            {boxPlan ? (
+              <button
+                type="button"
+                onClick={applyBoxPlanToInputs}
+                className="w-full rounded border border-[#1F1F2E] py-1.5 font-mono text-[10px] uppercase tracking-wide text-zinc-400 hover:border-[#00FF66]/35 hover:text-[#00FF66]"
+              >
+                Copiar SL/TP desde caja del gráfico
+              </button>
+            ) : null}
             {risk != null && last ? (
               <p className="font-mono text-[10px] text-zinc-500">
                 Riesgo ≈ {risk.toFixed(2)} ({((risk / START_BALANCE) * 100).toFixed(2)}%)
               </p>
             ) : (
-              <p className="font-mono text-[10px] text-amber-500/80">Sin SL el profesor te va a interrogar.</p>
+              <p className="font-mono text-[10px] text-amber-500/80">Sin SL el riesgo no se calcula; puedes operar igual.</p>
             )}
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -661,7 +663,7 @@ export function ReplayLab() {
               type="button"
               disabled={!position}
               onClick={closeManual}
-              className="w-full rounded-md border border-zinc-700 py-2 font-mono text-[11px] uppercase tracking-wide text-zinc-300 disabled:opacity-40"
+              className="w-full rounded-md bg-orange-500 py-2.5 font-mono text-[11px] font-bold uppercase tracking-wide text-black shadow-[0_0_16px_rgba(249,115,22,0.35)] hover:bg-orange-400 disabled:opacity-35 disabled:shadow-none"
             >
               Cerrar posición
             </button>
@@ -675,22 +677,22 @@ export function ReplayLab() {
         </aside>
       </div>
 
-      <div className="shrink-0 border-t border-[#1F1F2E] bg-[#0A0A0F]">
+      <div className="shrink-0 border-t border-orange-500/40 bg-gradient-to-r from-[#1a1208] via-[#141008] to-[#1a1208]">
         <button
           type="button"
           onClick={() => setBarOpen((value) => !value)}
-          className="flex h-7 w-full items-center justify-center gap-1 font-mono text-[10px] uppercase tracking-[0.16em] text-zinc-500 hover:text-zinc-300"
+          className="flex h-8 w-full items-center justify-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-orange-400 hover:text-orange-300"
         >
-          Replay
-          <ChevronDown className={`h-3 w-3 transition ${barOpen ? "rotate-180" : ""}`} />
+          Replay · avance de velas
+          <ChevronDown className={`h-3.5 w-3.5 transition ${barOpen ? "rotate-180" : ""}`} />
         </button>
         {barOpen ? (
-          <div className="flex h-12 items-center gap-2 px-3 pb-2">
+          <div className="flex h-12 items-center gap-2 border-t border-orange-500/20 px-3 pb-2 pt-1">
             <button
               type="button"
               onClick={() => setPlaying((value) => !value)}
               disabled={!full}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-[#1F1F2E] text-[#00FF66] disabled:opacity-40"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-orange-500/50 bg-orange-500/15 text-orange-300 disabled:opacity-40"
               title={playing ? "Pausa" : "Play"}
             >
               {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
@@ -699,26 +701,26 @@ export function ReplayLab() {
               type="button"
               onClick={step}
               disabled={!full || playing}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-[#1F1F2E] text-zinc-300 disabled:opacity-40"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-orange-500/35 bg-black/30 text-orange-200 disabled:opacity-40"
               title="Siguiente vela"
             >
               <SkipForward className="h-4 w-4" />
             </button>
-            <div className="flex rounded-md border border-[#1F1F2E] p-0.5">
+            <div className="flex rounded-md border border-orange-500/35 bg-black/25 p-0.5">
               {REPLAY_SPEEDS.map((item) => (
                 <button
                   key={item}
                   type="button"
                   onClick={() => setSpeed(item)}
                   className={`h-8 px-2 font-mono text-[11px] ${
-                    speed === item ? "rounded bg-[#00FF66]/15 text-[#00FF66]" : "text-zinc-500"
+                    speed === item ? "rounded bg-orange-500/25 text-orange-300" : "text-orange-200/55"
                   }`}
                 >
                   {item}x
                 </button>
               ))}
             </div>
-            <p className="hidden font-mono text-[11px] text-zinc-500 sm:block">
+            <p className="hidden font-mono text-[11px] text-orange-200/70 sm:block">
               Vela {visible?.count ?? 0}/{full?.values.length ?? 0}
             </p>
             <button

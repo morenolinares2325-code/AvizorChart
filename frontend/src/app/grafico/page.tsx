@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { MegaChartWorkspace } from "@/components/chart/MegaChartWorkspace";
+import { GraficoClient } from "@/app/grafico/GraficoClient";
 
 export default function GraficoPage() {
   return (
@@ -10,7 +10,7 @@ export default function GraficoPage() {
         </div>
       }
     >
-      <MegaChartWorkspace />
+      <GraficoClient />
     </Suspense>
   );
 }

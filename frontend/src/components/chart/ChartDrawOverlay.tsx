@@ -1,7 +1,7 @@
 "use client";
 
-import type { ChartEngine } from "@/components/chart/kline/engine";
-import { useEffect, useMemo, useRef, useState } from "react";
+import type { ChartEngine } from "@/components/chart/lw/engine";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChartDrawPropsMenu } from "@/components/chart/ChartDrawPropsMenu";
 import {
   colorForTool,
@@ -19,8 +19,10 @@ import {
   hitTestDrawing,
   renderDrawing,
   tradeBoxHandles,
+  tradeBoxReadyToCommit,
+  translateTradeBox,
 } from "@/components/chart/drawGeometry";
-import { beginPlotPan } from "@/components/chart/kline/scale";
+import { beginPlotPan } from "@/components/chart/chartScaleInteraction";
 import { pointerOnChart, projectPoint } from "@/components/chart/drawProjection";
 import type { OhlcBar } from "@/lib/chartMath";
 
@@ -35,6 +37,16 @@ interface ChartDrawOverlayProps {
   values?: OhlcBar[];
   dates?: string[];
   scheme?: "dark" | "light";
+}
+
+interface PaintInputs {
+  chart: ChartEngine | null;
+  drawings: UserDrawing[];
+  draft: UserDrawing | null;
+  selectedId: string | null;
+  size: { width: number; height: number };
+  dates?: string[];
+  scheme: "dark" | "light";
 }
 
 function newId(): string {
@@ -70,6 +82,34 @@ function projectDrawing(
   };
 }
 
+/** SVG de dibujos + handles, generado a partir de puntos ya proyectados al píxel actual. */
+function layerHtml(
+  live: UserDrawing[],
+  selectedId: string | null,
+  size: { width: number; height: number },
+  scheme: "dark" | "light",
+): string {
+  const bg = scheme === "light" ? "#ffffff" : "#050508";
+  let html = "";
+  for (const item of live) {
+    const opacity = selectedId && item.id !== selectedId ? 0.55 : 1;
+    html += `<g style="pointer-events:auto" opacity="${opacity}">${renderDrawing(
+      { ...item, color: inkForScheme(item.color, scheme) },
+      size,
+      bg,
+    )}</g>`;
+  }
+  const selected = selectedId ? live.find((item) => item.id === selectedId) : undefined;
+  if (selected) {
+    const anchors = isTradeBox(selected.tool) ? tradeBoxHandles(selected) : selected.points;
+    const light = scheme === "light";
+    for (const anchor of anchors) {
+      html += `<g style="pointer-events:auto"><circle cx="${anchor.x}" cy="${anchor.y}" r="14" fill="rgba(0,229,255,0.2)" /><circle cx="${anchor.x}" cy="${anchor.y}" r="6" fill="${light ? "#ffffff" : "#0A0A0F"}" stroke="${light ? "#18181b" : "#00E5FF"}" stroke-width="2" /></g>`;
+    }
+  }
+  return html;
+}
+
 export function ChartDrawOverlay({
   tool,
   magnet,
@@ -77,7 +117,6 @@ export function ChartDrawOverlay({
   drawings,
   onDrawings,
   chart,
-  viewTick,
   values,
   dates,
   scheme = "dark",
@@ -85,22 +124,68 @@ export function ChartDrawOverlay({
   const [draft, setDraft] = useState<UserDrawing | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [size, setSize] = useState({ width: 1000, height: 600 });
-  const [panTick, setPanTick] = useState(0);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const layerRef = useRef<SVGGElement>(null);
+  const paintSigRef = useRef("");
+  const paintInputsRef = useRef<PaintInputs>({
+    chart,
+    drawings,
+    draft,
+    selectedId,
+    size,
+    dates,
+    scheme,
+  });
   const draftRef = useRef<UserDrawing | null>(null);
   const drawingsRef = useRef(drawings);
   const dragRef = useRef(false);
   const handleDragRef = useRef<{ id: string; index: number } | null>(null);
+  const boxMoveRef = useRef<{ id: string; anchor: DrawPoint; base: DrawPoint[] } | null>(null);
   const panRef = useRef<ReturnType<typeof beginPlotPan>>(null);
+  const drawingsPushRaf = useRef(0);
+  const pendingDrawingsPush = useRef<UserDrawing[] | null>(null);
   const def = findTool(tool);
   const drawingMode = tool !== "cursor" && !locked;
-  const interactive = !locked;
   drawingsRef.current = drawings;
+
+  /**
+   * Repinta la capa SVG directamente en el DOM. Solo usa refs para que pueda
+   * llamarse desde eventos del gráfico y desde el bucle de frames sin esperar
+   * a un render de React (que es lo que causaba el retraso al mover el gráfico).
+   */
+  function paint() {
+    const layer = layerRef.current;
+    const input = paintInputsRef.current;
+    if (!layer) {
+      return;
+    }
+    const source = input.draft ? [...input.drawings, input.draft] : input.drawings;
+    const live = source.map((item) =>
+      projectDrawing(input.chart, item, input.size.width, input.size.height, input.dates),
+    );
+    const sig = JSON.stringify([
+      input.selectedId,
+      input.scheme,
+      input.size.width,
+      input.size.height,
+      live.map((item) => [item.id, item.tool, item.color, item.strokeWidth, item.label ?? "", item.complete, item.points.map((p) => [p.x, p.y])]),
+    ]);
+    if (sig === paintSigRef.current) {
+      return;
+    }
+    paintSigRef.current = sig;
+    layer.innerHTML = layerHtml(live, input.selectedId, input.size, input.scheme);
+  }
 
   function putDraft(next: UserDrawing | null) {
     draftRef.current = next;
     setDraft(next);
   }
+
+  useLayoutEffect(() => {
+    paintInputsRef.current = { chart, drawings, draft, selectedId, size, dates, scheme };
+    paint();
+  });
 
   useEffect(() => {
     putDraft(null);
@@ -124,12 +209,38 @@ export function ChartDrawOverlay({
     return () => observer.disconnect();
   }, []);
 
+  // Eventos del gráfico (zoom, scroll, pan nativo de LW): repintar en el mismo tick.
+  useEffect(() => {
+    if (!chart) {
+      return;
+    }
+    const timeScale = chart.raw.timeScale();
+    const onRange = () => paint();
+    timeScale.subscribeVisibleLogicalRangeChange(onRange);
+    return () => timeScale.unsubscribeVisibleLogicalRangeChange(onRange);
+    // paint solo usa refs; se re-suscribe únicamente al cambiar de gráfico.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chart]);
+
+  // Cambios que no emiten evento (escala de precio, arrastre vertical): comprobar cada frame.
+  useEffect(() => {
+    let frame = 0;
+    const loop = () => {
+      paint();
+      frame = window.requestAnimationFrame(loop);
+    };
+    frame = window.requestAnimationFrame(loop);
+    return () => window.cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") {
         putDraft(null);
         dragRef.current = false;
         handleDragRef.current = null;
+        boxMoveRef.current = null;
         setSelectedId(null);
       }
     }
@@ -141,12 +252,53 @@ export function ChartDrawOverlay({
     return pointerOnChart(chart, event.clientX, event.clientY, magnet, values, dates);
   }
 
+  function pushDrawings(next: UserDrawing[], immediate = false) {
+    drawingsRef.current = next;
+    pendingDrawingsPush.current = next;
+    paintInputsRef.current = { ...paintInputsRef.current, drawings: next };
+    paint();
+    if (immediate) {
+      if (drawingsPushRaf.current) {
+        window.cancelAnimationFrame(drawingsPushRaf.current);
+        drawingsPushRaf.current = 0;
+      }
+      pendingDrawingsPush.current = null;
+      onDrawings(next);
+      return;
+    }
+    if (drawingsPushRaf.current) {
+      return;
+    }
+    drawingsPushRaf.current = window.requestAnimationFrame(() => {
+      drawingsPushRaf.current = 0;
+      const pending = pendingDrawingsPush.current;
+      if (pending) {
+        pendingDrawingsPush.current = null;
+        onDrawings(pending);
+      }
+    });
+  }
+
   function commit(next: UserDrawing) {
+    if (!draftRef.current) {
+      return;
+    }
     const saved = { ...next, complete: true };
-    onDrawings([...drawingsRef.current, saved]);
     putDraft(null);
     dragRef.current = false;
+    pushDrawings([...drawingsRef.current, saved], true);
     setSelectedId(saved.id);
+  }
+
+  function tradeBoxEntryDraft(toolId: DrawToolId, point: DrawPoint): UserDrawing {
+    return {
+      id: newId(),
+      tool: toolId,
+      points: [point],
+      color: colorForTool(toolId, scheme),
+      strokeWidth: 2,
+      complete: false,
+    };
   }
 
   function patchSelected(partial: Partial<UserDrawing>) {
@@ -177,9 +329,7 @@ export function ChartDrawOverlay({
   function onPointerDown(event: React.PointerEvent<SVGSVGElement>) {
     if (event.button === 1 || event.button === 2 || event.altKey) {
       event.preventDefault();
-      const session = beginPlotPan(chart, event.clientX, event.clientY, {
-        onView: () => setPanTick((value) => value + 1),
-      });
+      const session = beginPlotPan(chart, event.clientX, event.clientY, { onView: paint });
       if (!session) {
         return;
       }
@@ -195,24 +345,24 @@ export function ChartDrawOverlay({
     if (!point) {
       return;
     }
-    const selected = drawingsRef.current.find((item) => item.id === selectedId);
-    const projectedSelected = selected ? projectDrawing(chart, selected, size.width, size.height, dates) : null;
-
-    if (projectedSelected && selected && !draftRef.current) {
-      const anchors = isTradeBox(selected.tool)
-        ? tradeBoxHandles(projectedSelected)
-        : projectedSelected.points;
-      const handleIndex = anchors.findIndex(
-        (anchor) => Math.hypot(anchor.x - point.x, anchor.y - point.y) <= 14,
-      );
-      if (handleIndex >= 0 && !locked) {
-        handleDragRef.current = { id: selected.id, index: handleIndex };
-        try {
-          event.currentTarget.setPointerCapture(event.pointerId);
-        } catch {
-          /* ignore */
+    if (!draftRef.current && !locked) {
+      for (const item of [...drawingsRef.current].reverse()) {
+        if (!isTradeBox(item.tool)) {
+          continue;
         }
-        return;
+        const projected = projectDrawing(chart, item, size.width, size.height, dates);
+        const anchors = tradeBoxHandles(projected);
+        const handleIndex = anchors.findIndex((anchor) => Math.hypot(anchor.x - point.x, anchor.y - point.y) <= 20);
+        if (handleIndex >= 0) {
+          setSelectedId(item.id);
+          handleDragRef.current = { id: item.id, index: handleIndex };
+          try {
+            event.currentTarget.setPointerCapture(event.pointerId);
+          } catch {
+            /* ignore */
+          }
+          return;
+        }
       }
     }
 
@@ -222,15 +372,25 @@ export function ChartDrawOverlay({
         .find((item) => hitTestDrawing(projectDrawing(chart, item, size.width, size.height, dates), point));
       if (hit) {
         setSelectedId(hit.id);
+        if (isTradeBox(hit.tool) && !locked) {
+          boxMoveRef.current = {
+            id: hit.id,
+            anchor: point,
+            base: hit.points.map((anchor) => ({ ...anchor })),
+          };
+          try {
+            event.currentTarget.setPointerCapture(event.pointerId);
+          } catch {
+            /* ignore */
+          }
+        }
         return;
       }
       setSelectedId(null);
     }
 
     if (tool === "cursor" || locked || !drawingMode || !def) {
-      const session = beginPlotPan(chart, event.clientX, event.clientY, {
-        onView: () => setPanTick((value) => value + 1),
-      });
+      const session = beginPlotPan(chart, event.clientX, event.clientY, { onView: paint });
       if (session) {
         panRef.current = session;
         try {
@@ -250,6 +410,11 @@ export function ChartDrawOverlay({
 
     if (def.capture === "freehand" || def.capture === "drag") {
       setSelectedId(null);
+      if (isTradeBox(tool)) {
+        dragRef.current = true;
+        putDraft(tradeBoxEntryDraft(tool, point));
+        return;
+      }
       dragRef.current = true;
       putDraft({
         id: newId(),
@@ -304,7 +469,7 @@ export function ChartDrawOverlay({
       return;
     }
     if (handle) {
-      onDrawings(
+      pushDrawings(
         drawingsRef.current.map((item) => {
           if (item.id !== handle.id) {
             return item;
@@ -318,21 +483,49 @@ export function ChartDrawOverlay({
       );
       return;
     }
+    const boxMove = boxMoveRef.current;
+    if (boxMove) {
+      const deltaCat = (point.cat ?? 0) - (boxMove.anchor.cat ?? 0);
+      const deltaPrice =
+        point.price != null && boxMove.anchor.price != null ? point.price - boxMove.anchor.price : 0;
+      pushDrawings(
+        drawingsRef.current.map((item) => {
+          if (item.id !== boxMove.id) {
+            return item;
+          }
+          return translateTradeBox(
+            { ...item, points: boxMove.base.map((anchor) => ({ ...anchor })) },
+            deltaCat,
+            deltaPrice,
+          );
+        }),
+      );
+      return;
+    }
     const current = draftRef.current;
-    if (!drawingMode || !current || !dragRef.current) {
+    if (!drawingMode || !current) {
       return;
     }
     if (def?.capture === "freehand") {
+      if (!dragRef.current) {
+        return;
+      }
       putDraft({ ...current, points: [...current.points, point] });
       return;
     }
     if (def?.capture === "drag") {
-      if (current.tool === "horizontal" || current.tool === "vertical") {
-        putDraft({ ...current, points: [point] });
+      if (isTradeBox(current.tool)) {
+        if (current.points.length >= 1) {
+          dragRef.current = true;
+          putDraft({ ...current, points: completeTradeBox(current.points[0], point, current.tool) });
+        }
         return;
       }
-      if (isTradeBox(current.tool)) {
-        putDraft({ ...current, points: completeTradeBox(current.points[0], point, current.tool) });
+      if (!dragRef.current) {
+        return;
+      }
+      if (current.tool === "horizontal" || current.tool === "vertical") {
+        putDraft({ ...current, points: [point] });
         return;
       }
       putDraft({ ...current, points: [current.points[0], point] });
@@ -347,6 +540,16 @@ export function ChartDrawOverlay({
     }
     if (handleDragRef.current) {
       handleDragRef.current = null;
+      if (pendingDrawingsPush.current) {
+        pushDrawings(pendingDrawingsPush.current, true);
+      }
+      return;
+    }
+    if (boxMoveRef.current) {
+      boxMoveRef.current = null;
+      if (pendingDrawingsPush.current) {
+        pushDrawings(pendingDrawingsPush.current, true);
+      }
       return;
     }
     const current = draftRef.current;
@@ -354,17 +557,21 @@ export function ChartDrawOverlay({
       return;
     }
     if (def.capture === "drag" || def.capture === "freehand") {
+      if (isTradeBox(current.tool)) {
+        dragRef.current = false;
+        if (tradeBoxReadyToCommit(current)) {
+          commit(current);
+        } else {
+          putDraft(null);
+        }
+        return;
+      }
       commit(current);
     }
   }
 
-  const live = useMemo(() => {
-    const source = draft ? [...drawings, draft] : drawings;
-    return source.map((item) => projectDrawing(chart, item, size.width, size.height, dates));
-  }, [chart, dates, draft, drawings, panTick, size.height, size.width, viewTick]);
-
   const hint = drawingMode && def ? def.hint : null;
-  const selected = live.find((item) => item.id === selectedId) ?? null;
+  const selectedDrawing = selectedId ? drawings.find((item) => item.id === selectedId) ?? null : null;
 
   return (
     <div
@@ -393,7 +600,7 @@ export function ChartDrawOverlay({
       <svg
         className="absolute inset-0 h-full w-full"
         style={{
-          pointerEvents: drawingMode || selectedId ? "auto" : "none",
+          pointerEvents: drawingMode || selectedId || drawings.some((item) => isTradeBox(item.tool)) ? "auto" : "none",
           cursor: cursorForTool(tool, locked),
         }}
         onPointerDown={onPointerDown}
@@ -416,46 +623,18 @@ export function ChartDrawOverlay({
             <path d="M 0 0 L 10 5 L 0 10 z" fill="context-stroke" />
           </marker>
         </defs>
-        {live.map((item) => (
-          <g
-            key={item.id}
-            style={{ pointerEvents: "auto" }}
-            opacity={selectedId && item.id !== selectedId ? 0.55 : 1}
-            dangerouslySetInnerHTML={{
-              __html: renderDrawing(
-                { ...item, color: inkForScheme(item.color, scheme) },
-                size,
-                scheme === "light" ? "#ffffff" : "#050508",
-              ),
-            }}
-          />
-        ))}
-        {selected
-          ? (isTradeBox(selected.tool) ? tradeBoxHandles(selected) : selected.points).map((anchor, index) => (
-              <g key={`h-${selected.id}-${index}`} style={{ pointerEvents: "auto" }}>
-                <circle cx={anchor.x} cy={anchor.y} r="11" fill="rgba(0,229,255,0.16)" />
-                <circle
-                  cx={anchor.x}
-                  cy={anchor.y}
-                  r="5.2"
-                  fill={scheme === "light" ? "#ffffff" : "#0A0A0F"}
-                  stroke={scheme === "light" ? "#18181b" : "#00E5FF"}
-                  strokeWidth="1.7"
-                />
-              </g>
-            ))
-          : null}
+        <g ref={layerRef} />
       </svg>
-      {selected && !locked && !draft ? (
+      {selectedDrawing && !locked && !draft ? (
         <ChartDrawPropsMenu
-          color={selected.color}
-          strokeWidth={selected.strokeWidth}
+          color={selectedDrawing.color}
+          strokeWidth={selectedDrawing.strokeWidth}
           scheme={scheme}
           onColor={(color) => patchSelected({ color })}
           onWidth={(strokeWidth) => patchSelected({ strokeWidth })}
           onDuplicate={duplicateSelected}
           onDelete={() => {
-            onDrawings(drawingsRef.current.filter((item) => item.id !== selected.id));
+            onDrawings(drawingsRef.current.filter((item) => item.id !== selectedDrawing.id));
             setSelectedId(null);
           }}
         />

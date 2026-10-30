@@ -3,7 +3,7 @@ import time
 from datetime import datetime
 import pandas as pd
 import requests
-import yfinance as yf
+from market_sources import fetch_finnhub_quote, load_yfinance_download, load_yfinance_info
 
 def parametros_descarga(timeframe: str):
     mapeo = {
@@ -28,7 +28,7 @@ def resamplear_a_xh(df_1h: pd.DataFrame, horas: int) -> pd.DataFrame:
 def descargar_ohlcv(ticker: str, timeframe: str = "1H"):
     periodo, intervalo, horas = parametros_descarga(timeframe)
     try:
-        df = yf.download(ticker, period=periodo, interval=intervalo, progress=False, auto_adjust=True)
+        df = load_yfinance_download(ticker, periodo, intervalo)
         if df is None or len(df) == 0:
             return None
         if isinstance(df.columns, pd.MultiIndex):
@@ -92,7 +92,13 @@ def obtener_universo_base():
 
 def obtener_fundamentales(ticker: str) -> dict:
     try:
-        info = yf.Ticker(ticker).info
+        info = load_yfinance_info(ticker)
+        try:
+            quote = fetch_finnhub_quote(ticker)
+            if quote.get("c"):
+                info["currentPrice"] = quote["c"]
+        except Exception:
+            pass
         g = lambda k, d=None: info.get(k, d)
         
         def ts_a_fecha(ts):

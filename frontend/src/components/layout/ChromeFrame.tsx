@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense } from "react";
 import { usePathname } from "next/navigation";
 import { ImmersiveMark } from "@/components/layout/ImmersiveMark";
 import { Navbar } from "@/components/layout/Navbar";
@@ -8,7 +9,7 @@ import { TickerCascadeBackdrop } from "@/components/layout/TickerCascadeBackdrop
 
 export function ChromeFrame({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const home = pathname === "/";
+  const home = pathname === "/" || pathname === "/league";
   const tvPopout = pathname.startsWith("/tv/popout");
 
   if (tvPopout) {
@@ -18,7 +19,9 @@ export function ChromeFrame({ children }: { children: React.ReactNode }) {
   if (home) {
     return (
       <>
-        <Navbar />
+        <Suspense fallback={null}>
+          <Navbar />
+        </Suspense>
         <main className="relative min-h-screen pt-14">
           <TickerCascadeBackdrop />
           <div className="relative z-[1]">{children}</div>

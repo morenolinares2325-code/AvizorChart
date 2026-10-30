@@ -8,7 +8,7 @@ import { ReplayLab } from "@/components/academy/ReplayLab";
 type AcademyTab = "theory" | "lab";
 
 export function AcademyWorkspace() {
-  const [tab, setTab] = useState<AcademyTab>("theory");
+  const [tab, setTab] = useState<AcademyTab>("lab");
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-transparent">
@@ -18,27 +18,27 @@ export function AcademyWorkspace() {
         <div className="flex h-8 rounded-md border border-[#1F1F2E] p-0.5">
           <button
             type="button"
-            onClick={() => setTab("theory")}
-            className={`inline-flex items-center gap-1.5 rounded px-3 font-mono text-[11px] ${
-              tab === "theory" ? "bg-[#00FF66]/15 text-[#00FF66]" : "text-zinc-500 hover:text-zinc-200"
-            }`}
-          >
-            <BookMarked className="h-3.5 w-3.5" />
-            Formación
-          </button>
-          <button
-            type="button"
             onClick={() => setTab("lab")}
             className={`inline-flex items-center gap-1.5 rounded px-3 font-mono text-[11px] ${
               tab === "lab" ? "bg-[#00FF66]/15 text-[#00FF66]" : "text-zinc-500 hover:text-zinc-200"
             }`}
           >
             <FlaskConical className="h-3.5 w-3.5" />
-            Replay Lab
+            Formación Directa
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("theory")}
+            className={`inline-flex items-center gap-1.5 rounded px-3 font-mono text-[11px] ${
+              tab === "theory" ? "bg-[#00FF66]/15 text-[#00FF66]" : "text-zinc-500 hover:text-zinc-200"
+            }`}
+          >
+            <BookMarked className="h-3.5 w-3.5" />
+            Temario Trading
           </button>
         </div>
         <p className="ml-auto hidden font-mono text-[10px] uppercase tracking-wider text-zinc-600 md:block">
-          Teoría · práctica · interrogatorio
+          Formación directa · temario · interrogatorio
         </p>
         </div>
       </header>

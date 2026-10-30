@@ -2,10 +2,13 @@ import type { BuiltIndicator } from "@/components/chart/chartIndicatorBuilder";
 import type { BuilderEChartsPayload } from "@/lib/builderApi";
 import type { ScriptLanguage } from "@/lib/scriptAdapter";
 
+export type ScriptEngine = "oakscript" | "native";
+
 export interface SavedScript {
   id: string;
   name: string;
   language: ScriptLanguage;
+  engine?: ScriptEngine;
   source: string;
   avizor: string;
   plots: BuiltIndicator[];
@@ -43,6 +46,7 @@ export function loadSavedScripts(): SavedScript[] {
           item.language === "pine"
             ? item.language
             : "typescript",
+        engine: item.engine === "oakscript" ? "oakscript" : "native",
         source: String(item.source ?? ""),
         avizor: String(item.avizor ?? ""),
         plots: Array.isArray(item.plots) ? (item.plots as BuiltIndicator[]) : [],
@@ -116,7 +120,7 @@ export function newScriptId(): string {
 export function plotsForScripts(library: SavedScript[], enabledIds: string[]): BuiltIndicator[] {
   return enabledIds.flatMap((id) => {
     const script = library.find((item) => item.id === id);
-    if (!script) {
+    if (!script || script.engine === "oakscript") {
       return [];
     }
     return script.plots.map((plot) => ({
@@ -124,6 +128,16 @@ export function plotsForScripts(library: SavedScript[], enabledIds: string[]): B
       id: `${id}_${plot.id}`,
       enabled: true,
     }));
+  });
+}
+
+export function oakJobsForScripts(library: SavedScript[], enabledIds: string[]): Array<{ id: string; name: string; source: string }> {
+  return enabledIds.flatMap((id) => {
+    const script = library.find((item) => item.id === id);
+    if (!script || script.engine !== "oakscript" || !script.source.trim()) {
+      return [];
+    }
+    return [{ id: script.id, name: script.name, source: script.source }];
   });
 }
 

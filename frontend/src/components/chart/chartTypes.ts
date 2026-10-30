@@ -1,60 +1,4 @@
-export const INDICATOR_GROUPS = [
-  {
-    id: "trend",
-    label: "Tendencia",
-    items: [
-      { id: "ema9", label: "EMA 9" },
-      { id: "ema20", label: "EMA 20" },
-      { id: "ema50", label: "EMA 50" },
-      { id: "ema100", label: "EMA 100" },
-      { id: "ema200", label: "EMA 200" },
-      { id: "sma20", label: "SMA 20" },
-      { id: "sma50", label: "SMA 50" },
-      { id: "sma200", label: "SMA 200" },
-      { id: "vwap", label: "VWAP" },
-      { id: "avwap", label: "Anchored VWAP" },
-      { id: "supertrend", label: "Supertrend" },
-      { id: "psar", label: "Parabolic SAR" },
-    ],
-  },
-  {
-    id: "osc",
-    label: "Osciladores",
-    items: [
-      { id: "rsi", label: "RSI (14)" },
-      { id: "macd", label: "MACD (12, 26, 9)" },
-      { id: "stoch", label: "Estocástico %K / %D" },
-      { id: "cci", label: "CCI" },
-      { id: "roc", label: "Momento / ROC" },
-      { id: "willr", label: "Williams %R" },
-      { id: "adx", label: "ADX / +DI / −DI" },
-      { id: "stoch_rsi", label: "Stochastic RSI" },
-    ],
-  },
-  {
-    id: "vol",
-    label: "Volatilidad",
-    items: [
-      { id: "bb", label: "Bandas de Bollinger (20, 2)" },
-      { id: "atr", label: "ATR 14" },
-      { id: "stddev", label: "Desviación estándar" },
-      { id: "keltner", label: "Keltner Channels" },
-      { id: "donchian", label: "Donchian Channels" },
-    ],
-  },
-  {
-    id: "flow",
-    label: "Volumen / Flujo",
-    items: [
-      { id: "vol_hist", label: "Volumen (histograma)" },
-      { id: "obv", label: "OBV" },
-      { id: "mfi", label: "MFI" },
-      { id: "cmf", label: "Chaikin Money Flow" },
-      { id: "ad_line", label: "Acumulación / Distribución" },
-      { id: "vol_pressure", label: "Volume Pressure" },
-    ],
-  },
-] as const;
+export { INDICATOR_GROUPS, type IndicatorId } from "@/components/chart/indicatorCatalog";
 
 export const DRAWING_TOOLS = [
   { id: "channel", label: "Canales" },
@@ -63,10 +7,9 @@ export const DRAWING_TOOLS = [
   { id: "fibonacci", label: "Fibonacci" },
 ] as const;
 
-export type IndicatorId = (typeof INDICATOR_GROUPS)[number]["items"][number]["id"];
 export type DrawingId = (typeof DRAWING_TOOLS)[number]["id"];
 
-export const QUICK_TICKERS = ["NVDA", "AAPL", "SPY", "QQQ", "MSFT", "TSLA", "BTC-USD"] as const;
+export const QUICK_TICKERS = ["NVDA", "AAPL", "MSFT", "SPX", "NDX", "SPY", "QQQ", "EURUSD", "BTC", "GC"] as const;
 
 export const INTERVALS = [
   { id: "1m", label: "1m" },
@@ -81,8 +24,13 @@ export const INTERVALS = [
 
 export const WATCHLISTS = [
   { id: "core", name: "Cartera Core", tickers: ["NVDA", "AAPL", "MSFT", "TSLA"] },
-  { id: "index", name: "Índices", tickers: ["SPY", "QQQ"] },
-  { id: "crypto", name: "Cripto", tickers: ["BTC-USD"] },
+  { id: "nq100", name: "Nasdaq 100", tickers: ["QQQ", "NVDA", "AAPL", "MSFT", "AMZN", "META", "AVGO", "GOOGL", "TSLA", "NFLX"] },
+  { id: "sp500", name: "S&P 500", tickers: ["SPY", "SPX", "AAPL", "MSFT", "NVDA", "AMZN", "BRK-B", "JPM", "LLY", "UNH"] },
+  { id: "nyse", name: "NYSE", tickers: ["JPM", "JNJ", "XOM", "WMT", "V", "MA", "UNH", "HD", "PG", "KO"] },
+  { id: "index", name: "Índices", tickers: ["SPX", "NDX", "DJI", "DAX", "NKY", "VIX", "SPY", "QQQ"] },
+  { id: "metal", name: "Metales", tickers: ["GC", "SI", "HG", "PL", "GLD"] },
+  { id: "forex", name: "Forex", tickers: ["EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "USDCHF"] },
+  { id: "crypto", name: "Cripto", tickers: ["BTC", "ETH", "SOL", "XRP", "BNB"] },
   { id: "watch", name: "Lista de vigilancia", tickers: ["NVDA", "AMD", "AVGO", "META"] },
 ] as const;
 
@@ -97,6 +45,7 @@ export const RANGE_PRESETS = [
   { id: "ytd", label: "YTD", period: "ytd" },
   { id: "1y", label: "1A", period: "1y" },
   { id: "5y", label: "5A", period: "5y" },
+  { id: "10y", label: "10A", period: "10y" },
   { id: "max", label: "Histórico", period: "max" },
 ] as const;
 
@@ -108,7 +57,7 @@ export const RIGHT_UTIL_TOOLS = [
   { id: "editor", label: "Editor de gráfico" },
   { id: "profiles", label: "Perfiles de gráfico" },
   { id: "alerts", label: "Alertas" },
-  { id: "fundamentals", label: "Datos fundamentales" },
+  { id: "fundamentals", label: "Radar de activo" },
   { id: "chat", label: "Chat de analistas" },
   { id: "orders", label: "Historial de órdenes" },
   { id: "settings", label: "Configuración" },

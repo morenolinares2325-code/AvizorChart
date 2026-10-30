@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { BookOpen, Clock, GraduationCap, PlayCircle } from "lucide-react";
+import { BookOpen, Clock, GraduationCap } from "lucide-react";
 import { ACADEMY_MODULES, type AcademyLesson } from "@/lib/academyCurriculum";
 import { ACADEMY_FILES, downloadAcademyFile } from "@/lib/academyLibrary";
 
@@ -33,7 +33,9 @@ export function FormationDesk() {
       <aside className="min-h-0 overflow-y-auto p-2 lg:border-r lg:border-[#1F1F2E]">
         <div className="rounded-lg border border-[#1F1F2E] bg-black px-3 py-3">
           <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-zinc-500">Plan de estudios</p>
-          <p className="mt-1 text-sm text-zinc-300">7 bloques · teoría operativa, no folklore.</p>
+          <p className="mt-1 text-sm text-zinc-300">
+            7 bloques · lectura guiada (sin vídeos embebidos, carga rápida).
+          </p>
         </div>
         <div className="mt-2 space-y-2">
           {ACADEMY_MODULES.map((mod) => (
@@ -102,24 +104,9 @@ export function FormationDesk() {
                 {lesson.minutes} min · {lesson.summary}
               </p>
             </div>
-            {lesson.youtubeId ? (
-              <div className="overflow-hidden rounded-lg border border-[#1F1F2E] bg-black">
-                <div className="flex items-center gap-2 border-b border-[#1F1F2E] bg-black px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider text-zinc-500">
-                  <PlayCircle className="h-3.5 w-3.5 text-[#00FF66]" />
-                  Videoteca complementaria
-                </div>
-                <iframe
-                  title={lesson.title}
-                  src={`https://www.youtube-nocookie.com/embed/${lesson.youtubeId}`}
-                  className="aspect-video w-full bg-black"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
-                />
-              </div>
-            ) : null}
-            <div className="space-y-2 rounded-lg border border-[#1F1F2E] bg-black p-4 text-[15px] leading-7 text-zinc-300">
-              {lesson.body.split("\n\n").map((para) => (
-                <p key={para.slice(0, 24)} className="whitespace-pre-wrap">
+            <div className="space-y-4 rounded-lg border border-[#1F1F2E] bg-black p-4 text-[15px] leading-7 text-zinc-300">
+              {lesson.body.split("\n\n").map((para, i) => (
+                <p key={`${lesson.id}-${i}`} className="whitespace-pre-wrap">
                   {para}
                 </p>
               ))}

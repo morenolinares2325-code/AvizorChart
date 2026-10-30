@@ -1,4 +1,4 @@
-import { atrSeries, type OhlcBar } from "@/lib/chartMath";
+import { atrSeries, detectSwingPivots, type OhlcBar } from "@/lib/chartMath";
 
 export const AUTO_PATTERN_GROUPS = [
   {
@@ -138,25 +138,6 @@ function fibIn(value: number, lo: number, hi: number): boolean {
   return value >= lo * 0.9 && value <= hi * 1.1;
 }
 
-function median(values: number[]): number {
-  if (values.length === 0) {
-    return 0;
-  }
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
-}
-
-function trueRanges(values: OhlcBar[]): number[] {
-  return values.map((bar, i) => {
-    if (i === 0) {
-      return bar[3] - bar[2];
-    }
-    const prev = values[i - 1][1];
-    return Math.max(bar[3] - bar[2], Math.abs(bar[3] - prev), Math.abs(bar[2] - prev));
-  });
-}
-
 function interpolate(n: number, points: { i: number; price: number }[]): (number | null)[] {
   const line = empty(n);
   const ordered = [...points].sort((a, b) => a.i - b.i);
@@ -263,10 +244,16 @@ export function sanitizePatternOverlays(hits: PatternOverlay[], n: number): Patt
   const cleaned: PatternOverlay[] = [];
   let dropped = 0;
   for (const hit of hits) {
+    if (!hit || typeof hit !== "object" || !Array.isArray(hit.line)) {
+      dropped += 1;
+      continue;
+    }
     const nodes = (hit.nodes ?? [])
+      .filter((node): node is PatternNode => node != null && typeof node.i === "number")
       .map((node) => ({ i: clampIndex(node.i, n), price: node.price }))
       .filter((node) => finitePrice(node.price));
     const marks = (hit.marks ?? [])
+      .filter((mark): mark is PatternMark => mark != null && typeof mark.index === "number")
       .map((mark) => ({
         index: clampIndex(mark.index, n),
         price: mark.price,
@@ -274,6 +261,7 @@ export function sanitizePatternOverlays(hits: PatternOverlay[], n: number): Patt
       }))
       .filter((mark) => finitePrice(mark.price) && mark.label);
     const areas = (hit.areas ?? [])
+      .filter((area): area is PatternArea => area != null && typeof area.start === "number" && typeof area.end === "number")
       .map((area) => ({
         start: clampIndex(area.start, n),
         end: clampIndex(area.end, n),
@@ -387,91 +375,9 @@ function clampIndex(i: number, n: number): number {
   return Math.min(n - 1, Math.max(0, Math.round(i)));
 }
 
-/**
- * ZigZag de pivotes reales: confirma un peak/valley solo cuando el precio
- * revierte al menos `k` veces el ATR mediano (o 0.8% del precio).
- */
+/** @deprecated alias — implementación en chartMath.detectSwingPivots */
 export function detectZigZag(values: OhlcBar[], k = 1.6): Pivot[] {
-  const n = values.length;
-  if (n < 8) {
-    return [];
-  }
-  const tr = trueRanges(values);
-  const last = values[n - 1][1];
-  const thr = Math.max(median(tr.slice(-Math.min(n, 80))) * k, Math.abs(last) * 0.008);
-  const pivots: Pivot[] = [];
-
-  let dir: -1 | 0 | 1 = 0;
-  let peakI = 0;
-  let peak = values[0][3];
-  let valleyI = 0;
-  let valley = values[0][2];
-
-  for (let i = 1; i < n; i += 1) {
-    const high = values[i][3];
-    const low = values[i][2];
-
-    if (dir >= 0) {
-      if (high >= peak) {
-        peak = high;
-        peakI = i;
-      }
-      if (peak - low >= thr && peakI !== valleyI) {
-        if (dir === 1 || pivots.length === 0) {
-          pivots.push({ i: peakI, price: peak, kind: "h" });
-        } else if (pivots[pivots.length - 1].kind !== "h") {
-          pivots.push({ i: peakI, price: peak, kind: "h" });
-        } else if (peak > pivots[pivots.length - 1].price) {
-          pivots[pivots.length - 1] = { i: peakI, price: peak, kind: "h" };
-        }
-        dir = -1;
-        valley = low;
-        valleyI = i;
-        continue;
-      }
-    }
-
-    if (dir <= 0) {
-      if (low <= valley) {
-        valley = low;
-        valleyI = i;
-      }
-      if (high - valley >= thr && valleyI !== peakI) {
-        if (dir === -1 || pivots.length === 0) {
-          pivots.push({ i: valleyI, price: valley, kind: "l" });
-        } else if (pivots[pivots.length - 1].kind !== "l") {
-          pivots.push({ i: valleyI, price: valley, kind: "l" });
-        } else if (valley < pivots[pivots.length - 1].price) {
-          pivots[pivots.length - 1] = { i: valleyI, price: valley, kind: "l" };
-        }
-        dir = 1;
-        peak = high;
-        peakI = i;
-      }
-    }
-  }
-
-  const cleaned: Pivot[] = [];
-  for (const pivot of pivots) {
-    const prev = cleaned[cleaned.length - 1];
-    if (!prev) {
-      cleaned.push(pivot);
-      continue;
-    }
-    if (prev.kind === pivot.kind) {
-      const keep =
-        pivot.kind === "h" ? pivot.price >= prev.price : pivot.price <= prev.price;
-      if (keep) {
-        cleaned[cleaned.length - 1] = pivot;
-      }
-      continue;
-    }
-    if (pivot.i === prev.i) {
-      continue;
-    }
-    cleaned.push(pivot);
-  }
-  return cleaned;
+  return detectSwingPivots(values, k);
 }
 
 function overlay(

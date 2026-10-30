@@ -1,4 +1,4 @@
 "use client";
 
-export { ChartCanvas } from "@/components/chart/kline/ChartCanvas";
-export type { TradeChartMarker, TradeGuideLevels } from "@/components/chart/kline/trade";
+export { LwChartCanvas as ChartCanvas, LwChartCanvas } from "@/components/chart/lw/ChartCanvas";
+export type { TradeChartMarker, TradeGuideLevels } from "@/components/chart/lw/trade";

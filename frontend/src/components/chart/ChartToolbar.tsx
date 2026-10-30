@@ -1,31 +1,31 @@
 "use client";
 
-import { Bell, Braces, Moon, Search, Sun } from "lucide-react";
+import { Braces, Moon, Search, Sun } from "lucide-react";
 import Link from "next/link";
 import { ChartLayoutMenu } from "@/components/chart/ChartLayoutMenu";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChartAgentDesk } from "@/components/chart/ChartAgentDesk";
 import { ChartAutoSRMenu, type AutoSROptions } from "@/components/chart/ChartAutoSRMenu";
 import { ChartIndicatorsMenu } from "@/components/chart/ChartIndicatorsMenu";
-import { ChartPatternsMenu } from "@/components/chart/ChartPatternsMenu";
-import { ChartPaletteMenu } from "@/components/chart/ChartPaletteMenu";
 import { ChartStyleMenu } from "@/components/chart/ChartStyleMenu";
 import { ChartTimeframeMenu } from "@/components/chart/ChartTimeframeMenu";
 import type { ChartPriceType } from "@/components/chart/chartPriceTypes";
 import { ChartWatchlistsMenu } from "@/components/chart/ChartWatchlistsMenu";
-import type { AgentBrief, AutoPatternId } from "@/components/chart/chartAutoPatterns";
+import type { AgentBrief } from "@/components/chart/chartAutoPatterns";
 import type { SavedScript } from "@/lib/scriptLibrary";
 import type { IndicatorSettingsMap, IndicatorStyle } from "@/components/chart/chartIndicatorSettings";
-import { INTERVALS, QUICK_TICKERS, type IndicatorId, type SplitMode, type WatchlistId } from "@/components/chart/chartTypes";
-import { searchUniverse } from "@/lib/mockScreenerData";
+import { INTERVALS, type IndicatorId, type RangePresetId, type SplitMode, type WatchlistId } from "@/components/chart/chartTypes";
+import { groupLabel, searchChartUniverse } from "@/lib/chartUniverse";
 import { parseChartInterval, type CandlePayload, type ChartInterval } from "@/lib/marketApi";
-import type { ChartScheme, ChartVisualTheme } from "@/components/chart/chartVisualTheme";
+import type { ChartScheme } from "@/components/chart/chartVisualTheme";
 
 interface ChartToolbarProps {
   ticker: string;
   onTicker: (ticker: string) => void;
   interval: ChartInterval;
   onInterval: (interval: ChartInterval) => void;
+  range: RangePresetId;
+  onRange: (range: RangePresetId) => void;
   chartType: ChartPriceType;
   onChartType: (type: ChartPriceType) => void;
   indicators: Set<IndicatorId>;
@@ -36,13 +36,13 @@ interface ChartToolbarProps {
   scriptIds: Set<string>;
   onToggleScript: (id: string) => void;
   onRemoveScript: (id: string) => void;
+  favorites?: string[];
+  onToggleFavorite?: (id: string) => void;
   quote: CandlePayload | null;
   assetName?: string;
   autoSR: AutoSROptions;
   onAutoSR: (next: AutoSROptions) => void;
   agentBrief: AgentBrief | null;
-  autoPatterns: Set<AutoPatternId>;
-  onTogglePattern: (id: AutoPatternId) => void;
   watchlist: WatchlistId;
   onWatchlist: (id: WatchlistId) => void;
   split: SplitMode;
@@ -51,8 +51,6 @@ interface ChartToolbarProps {
   labMode?: boolean;
   scheme?: ChartScheme;
   onScheme?: (scheme: ChartScheme) => void;
-  theme?: ChartVisualTheme;
-  onTheme?: (next: ChartVisualTheme) => void;
 }
 
 function fmt(n: number): string {
@@ -71,6 +69,8 @@ export function ChartToolbar({
   onTicker,
   interval,
   onInterval,
+  range,
+  onRange,
   chartType,
   onChartType,
   indicators,
@@ -81,13 +81,13 @@ export function ChartToolbar({
   scriptIds,
   onToggleScript,
   onRemoveScript,
+  favorites = [],
+  onToggleFavorite,
   quote,
   assetName,
   autoSR,
   onAutoSR,
   agentBrief,
-  autoPatterns,
-  onTogglePattern,
   watchlist,
   onWatchlist,
   split,
@@ -96,24 +96,19 @@ export function ChartToolbar({
   labMode = false,
   scheme = "dark",
   onScheme,
-  theme,
-  onTheme,
 }: ChartToolbarProps) {
   const [query, setQuery] = useState(ticker);
   const [openSuggest, setOpenSuggest] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [patternsOpen, setPatternsOpen] = useState(false);
   const [agentOpen, setAgentOpen] = useState(false);
   const [tfOpen, setTfOpen] = useState(false);
   const [styleOpen, setStyleOpen] = useState(false);
-  const [paletteOpen, setPaletteOpen] = useState(false);
   const [srOpen, setSrOpen] = useState(false);
   const [listsOpen, setListsOpen] = useState(false);
   const [splitOpen, setSplitOpen] = useState(false);
   const [customOpen, setCustomOpen] = useState(false);
   const [customDraft, setCustomDraft] = useState("");
   const [customError, setCustomError] = useState<string | null>(null);
-  const [alertOn, setAlertOn] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
 
   const bar = useMemo(() => {
@@ -140,11 +135,9 @@ export function ChartToolbar({
       if (!boxRef.current?.contains(event.target as Node)) {
         setOpenSuggest(false);
         setMenuOpen(false);
-        setPatternsOpen(false);
         setAgentOpen(false);
         setTfOpen(false);
         setStyleOpen(false);
-        setPaletteOpen(false);
         setSrOpen(false);
         setListsOpen(false);
         setSplitOpen(false);
@@ -155,18 +148,7 @@ export function ChartToolbar({
     return () => document.removeEventListener("mousedown", onDoc);
   }, []);
 
-  const suggestions = useMemo(() => {
-    const fromUniverse = searchUniverse(query);
-    const extras = QUICK_TICKERS.filter(
-      (item) =>
-        item.toLowerCase().includes(query.trim().toLowerCase()) &&
-        !fromUniverse.some((asset) => asset.ticker === item),
-    ).map((item) => ({ ticker: item, name: item }));
-    return [...fromUniverse.map((asset) => ({ ticker: asset.ticker, name: asset.name })), ...extras].slice(
-      0,
-      8,
-    );
-  }, [query]);
+  const suggestions = useMemo(() => searchChartUniverse(query), [query]);
 
   function submitTicker(next: string) {
     const clean = next.trim().toUpperCase();
@@ -200,21 +182,24 @@ export function ChartToolbar({
             setOpenSuggest(true);
           }}
           onFocus={() => setOpenSuggest(true)}
-          className="h-8 w-[4.6rem] rounded border border-[#1F1F2E] bg-[#0A0A0F] pl-7 pr-1.5 font-mono text-xs font-semibold text-white outline-none focus:border-[#00FF66]/40"
-          placeholder="AAOI"
+          className="h-8 w-[8.5rem] rounded border border-[#1F1F2E] bg-[#0A0A0F] pl-7 pr-1.5 font-mono text-xs font-semibold text-white outline-none focus:border-[#00FF66]/40"
+          placeholder="NVDA, EURUSD…"
           aria-label="Ticker"
         />
         {openSuggest && suggestions.length > 0 ? (
-          <ul data-chrome="menu" className="absolute z-30 mt-1 w-56 overflow-hidden rounded border border-[#1F1F2E] bg-[#0A0A0F] shadow-lg">
+          <ul data-chrome="menu" className="absolute z-30 mt-1 w-72 overflow-hidden rounded border border-[#1F1F2E] bg-[#0A0A0F] shadow-lg">
             {suggestions.map((item) => (
-              <li key={item.ticker}>
+              <li key={`${item.group}-${item.ticker}`}>
                 <button
                   type="button"
                   onClick={() => submitTicker(item.ticker)}
-                  className="flex w-full items-center justify-between px-2 py-1.5 text-left text-xs hover:bg-[#1F1F2E]"
+                  className="flex w-full items-center justify-between gap-2 px-2 py-1.5 text-left text-xs hover:bg-[#1F1F2E]"
                 >
                   <span className="font-mono text-white">{item.ticker}</span>
-                  <span className="truncate pl-2 text-[10px] text-zinc-500">{item.name}</span>
+                  <span className="min-w-0 truncate text-[10px] text-zinc-500">{item.name}</span>
+                  <span className="shrink-0 font-mono text-[9px] uppercase tracking-wide text-zinc-600">
+                    {groupLabel(item.group)}
+                  </span>
                 </button>
               </li>
             ))}
@@ -247,18 +232,21 @@ export function ChartToolbar({
         onToggle={() => {
           setTfOpen((value) => !value);
           setMenuOpen(false);
-          setPatternsOpen(false);
           setAgentOpen(false);
           setSrOpen(false);
           setListsOpen(false);
           setStyleOpen(false);
-          setPaletteOpen(false);
         }}
         interval={interval}
         onInterval={(next) => {
           onInterval(next);
           setTfOpen(false);
           setCustomOpen(false);
+        }}
+        range={range}
+        onRange={(next) => {
+          onRange(next);
+          setTfOpen(false);
         }}
         customOpen={customOpen}
         customDraft={customDraft}
@@ -289,10 +277,8 @@ export function ChartToolbar({
         open={styleOpen}
         onToggle={() => {
           setStyleOpen((value) => !value);
-          setPaletteOpen(false);
           setTfOpen(false);
           setMenuOpen(false);
-          setPatternsOpen(false);
           setAgentOpen(false);
           setSrOpen(false);
           setListsOpen(false);
@@ -301,58 +287,20 @@ export function ChartToolbar({
         onChartType={(next) => {
           onChartType(next);
           setStyleOpen(false);
-          setPaletteOpen(false);
         }}
       />
-
-      {theme && onTheme ? (
-        <ChartPaletteMenu
-          open={paletteOpen}
-          onToggle={() => {
-            setPaletteOpen((value) => !value);
-            setStyleOpen(false);
-            setTfOpen(false);
-            setMenuOpen(false);
-            setPatternsOpen(false);
-            setAgentOpen(false);
-            setSrOpen(false);
-            setListsOpen(false);
-            setSplitOpen(false);
-          }}
-          theme={theme}
-          onTheme={onTheme}
-        />
-      ) : null}
 
       <div className="min-w-0 flex-1" />
-
-      <ChartPatternsMenu
-        open={patternsOpen}
-        onToggle={() => {
-          setPatternsOpen((value) => !value);
-          setMenuOpen(false);
-          setAgentOpen(false);
-          setTfOpen(false);
-          setSrOpen(false);
-          setListsOpen(false);
-          setStyleOpen(false);
-          setPaletteOpen(false);
-        }}
-        enabled={autoPatterns}
-        onTogglePattern={onTogglePattern}
-      />
 
       <ChartIndicatorsMenu
         open={menuOpen}
         onToggle={() => {
           setMenuOpen((value) => !value);
-          setPatternsOpen(false);
           setAgentOpen(false);
           setTfOpen(false);
           setSrOpen(false);
           setListsOpen(false);
           setStyleOpen(false);
-          setPaletteOpen(false);
         }}
         indicators={indicators}
         onToggleIndicator={onToggleIndicator}
@@ -362,6 +310,8 @@ export function ChartToolbar({
         scriptIds={scriptIds}
         onToggleScript={onToggleScript}
         onRemoveScript={onRemoveScript}
+        favorites={favorites}
+        onToggleFavorite={onToggleFavorite}
       />
 
       {labMode ? (
@@ -404,11 +354,9 @@ export function ChartToolbar({
           setSrOpen((value) => !value);
           setTfOpen(false);
           setMenuOpen(false);
-          setPatternsOpen(false);
           setAgentOpen(false);
           setListsOpen(false);
           setStyleOpen(false);
-          setPaletteOpen(false);
         }}
         value={autoSR}
         onChange={onAutoSR}
@@ -421,12 +369,10 @@ export function ChartToolbar({
             setSplitOpen((value) => !value);
             setTfOpen(false);
             setMenuOpen(false);
-            setPatternsOpen(false);
             setAgentOpen(false);
             setSrOpen(false);
             setListsOpen(false);
             setStyleOpen(false);
-          setPaletteOpen(false);
           }}
           split={split}
           onSplit={(mode) => {
@@ -443,11 +389,9 @@ export function ChartToolbar({
           setListsOpen((value) => !value);
           setTfOpen(false);
           setMenuOpen(false);
-          setPatternsOpen(false);
           setAgentOpen(false);
           setSrOpen(false);
           setStyleOpen(false);
-          setPaletteOpen(false);
         }}
         activeList={watchlist}
         ticker={ticker}
@@ -456,17 +400,6 @@ export function ChartToolbar({
       />
       {labMode ? null : (
         <>
-          <button
-            type="button"
-            onClick={() => setAlertOn((value) => !value)}
-            className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-1.5 font-mono text-[11px] tracking-tight hover:bg-white/[0.04] ${
-              alertOn ? "text-amber-300" : "text-zinc-400 hover:text-white"
-            }`}
-          >
-            <Bell className="h-3.5 w-3.5" />
-            <span className="hidden xl:inline">Alerta</span>
-          </button>
-
           {last > 0 ? (
             <div className="hidden shrink-0 items-center gap-0.5 xl:flex">
               <button
@@ -490,13 +423,11 @@ export function ChartToolbar({
             open={agentOpen}
             onToggle={() => {
               setAgentOpen((value) => !value);
-              setPatternsOpen(false);
               setMenuOpen(false);
               setTfOpen(false);
               setSrOpen(false);
               setListsOpen(false);
               setStyleOpen(false);
-          setPaletteOpen(false);
             }}
             brief={agentBrief}
           />

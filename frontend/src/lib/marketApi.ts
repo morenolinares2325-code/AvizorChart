@@ -14,7 +14,71 @@ export interface CandlePayload {
   count: number;
 }
 
-export const API_BASE = "http://127.0.0.1:8000";
+const SERVER_API_BASE = process.env.AVIZOR_API_URL ?? "http://127.0.0.1:8000";
+
+/** En el navegador usamos same-origin (rewrites de Next → FastAPI). En SSR, URL directa al backend. */
+export function resolveApiBase(): string {
+  if (typeof window === "undefined") {
+    return SERVER_API_BASE;
+  }
+  return "";
+}
+
+export const API_BASE = resolveApiBase();
+
+export const BACKEND_UNAVAILABLE_MSG =
+  "No hay conexión con el motor de mercado. Arranca FastAPI en el puerto 8000 (carpeta backend: uvicorn main:app --reload) y pulsa Reintentar.";
+
+export function apiUrl(path: string): string {
+  const base = resolveApiBase();
+  const normalized = path.startsWith("/") ? path : `/${path}`;
+  return `${base}${normalized}`;
+}
+
+const FETCH_RETRY_ATTEMPTS = 3;
+const FETCH_RETRY_BASE_MS = 400;
+
+function isAbortError(err: unknown): boolean {
+  return err instanceof DOMException && err.name === "AbortError";
+}
+
+export function normalizeMarketFetchError(err: unknown): Error {
+  if (isAbortError(err)) {
+    return err instanceof Error ? err : new Error("AbortError");
+  }
+  if (err instanceof Error) {
+    const msg = err.message.toLowerCase();
+    if (msg === "failed to fetch" || msg.includes("networkerror") || msg.includes("load failed")) {
+      return new Error(BACKEND_UNAVAILABLE_MSG);
+    }
+    return err;
+  }
+  return new Error(BACKEND_UNAVAILABLE_MSG);
+}
+
+async function fetchWithRetry(url: string, signal?: AbortSignal): Promise<Response> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < FETCH_RETRY_ATTEMPTS; attempt += 1) {
+    if (signal?.aborted) {
+      throw new DOMException("Aborted", "AbortError");
+    }
+    try {
+      const res = await fetch(url, { signal, cache: "no-store" });
+      return res;
+    } catch (err) {
+      lastError = err;
+      if (isAbortError(err)) {
+        throw err;
+      }
+      if (attempt < FETCH_RETRY_ATTEMPTS - 1) {
+        await new Promise((resolve) => {
+          setTimeout(resolve, FETCH_RETRY_BASE_MS * (attempt + 1));
+        });
+      }
+    }
+  }
+  throw normalizeMarketFetchError(lastError);
+}
 
 const INTERVAL_PATTERN = /^(\d+)(s|m|h|d|w)$/;
 
@@ -90,7 +154,7 @@ export function periodForInterval(interval: ChartInterval): string {
     return "2y";
   }
   if (unit === "d") {
-    return amount === 1 ? "5y" : "max";
+    return amount === 1 ? "10y" : "max";
   }
   return "max";
 }
@@ -259,21 +323,22 @@ export async function fetchCandles(
   const period = periodOverride
     ? clampPeriodForInterval(apiInterval, periodOverride)
     : periodForInterval(apiInterval);
-  const url = `http://127.0.0.1:8000/api/market/history?ticker=${encodeURIComponent(ticker)}&period=${encodeURIComponent(period)}&interval=${encodeURIComponent(apiInterval)}`;
+  const url = `${apiUrl("/api/market/history")}?ticker=${encodeURIComponent(ticker)}&period=${encodeURIComponent(period)}&interval=${encodeURIComponent(apiInterval)}`;
 
   try {
-    const res = await fetch(url, { signal });
+    const res = await fetchWithRetry(url, signal);
     if (!res.ok) {
       throw new Error(`Error HTTP: ${res.status} - ${res.statusText}`);
     }
     const json: unknown = await res.json();
     return parseHistoryPayload(json, interval);
   } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") {
+    if (isAbortError(err)) {
       throw err;
     }
-    console.error("Fallo al conectar con el backend de FastAPI:", err);
-    throw err instanceof Error ? err : new Error("Fallo al conectar con el backend de FastAPI.");
+    const normalized = normalizeMarketFetchError(err);
+    console.error("Fallo al conectar con el backend de FastAPI:", normalized.message);
+    throw normalized;
   }
 }
 
@@ -287,8 +352,16 @@ export async function fetchChartPatterns(
   const period = periodOverride
     ? clampPeriodForInterval(apiInterval, periodOverride)
     : periodForInterval(apiInterval);
-  const url = `${API_BASE}/api/patterns/${encodeURIComponent(ticker)}?period=${encodeURIComponent(period)}&interval=${encodeURIComponent(apiInterval)}`;
-  const res = await fetch(url, { signal });
+  const url = `${apiUrl(`/api/patterns/${encodeURIComponent(ticker)}`)}?period=${encodeURIComponent(period)}&interval=${encodeURIComponent(apiInterval)}`;
+  let res: Response;
+  try {
+    res = await fetchWithRetry(url, signal);
+  } catch (err) {
+    if (isAbortError(err)) {
+      throw err;
+    }
+    throw normalizeMarketFetchError(err);
+  }
   if (!res.ok) {
     throw new Error(`Patrones HTTP ${res.status}`);
   }

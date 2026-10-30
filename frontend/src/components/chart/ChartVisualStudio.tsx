@@ -35,7 +35,7 @@ export function ChartVisualStudio({ theme, onTheme }: ChartVisualStudioProps) {
   return (
     <div className="space-y-2">
       <p className="text-[11px] leading-relaxed text-zinc-400">
-        Control visual del canvas. Cada cambio se aplica al instante sobre KLineChart y se guarda en este navegador.
+        Control visual del canvas. Cada cambio se aplica al instante sobre lightweight-charts y se guarda en este navegador.
       </p>
 
       <Fold

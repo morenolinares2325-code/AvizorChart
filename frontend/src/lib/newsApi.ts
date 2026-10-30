@@ -1,4 +1,4 @@
-import { API_BASE } from "@/lib/marketApi";
+import { apiUrl } from "@/lib/marketApi";
 
 export type NewsSource = "CNBC" | "Yahoo Finance" | "MarketWatch" | "Investing";
 export type NewsSentiment = "Bullish" | "Bearish" | "Neutral";
@@ -153,7 +153,7 @@ function normalizeArticle(raw: Record<string, unknown>, index: number): NewsArti
 }
 
 export async function fetchMarketNews(): Promise<NewsArticle[]> {
-  const response = await fetch(`${API_BASE}/api/market/news`);
+  const response = await fetch(apiUrl("/api/market/news"));
   if (!response.ok) {
     let detail = `Error ${response.status}`;
     try {
