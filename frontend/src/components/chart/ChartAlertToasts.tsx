@@ -34,17 +34,17 @@ export function ChartAlertToasts() {
           <div
             key={toast.id}
             className={`pointer-events-auto rounded-md border px-3 py-2 shadow-[0_12px_32px_rgba(0,0,0,0.45)] ${
-              buy ? "border-[#00FF66]/40 bg-[#0A0A0F]/95" : "border-red-400/40 bg-[#0A0A0F]/95"
+              buy ? "border-[#C8CCF0]/40 bg-[#3a3a5c]/95" : "border-red-400/40 bg-[#3a3a5c]/95"
             }`}
           >
             <div className="flex items-start gap-2">
               {buy ? (
-                <TrendingUp className="mt-0.5 h-4 w-4 text-[#00FF66]" strokeWidth={1.75} />
+                <TrendingUp className="mt-0.5 h-4 w-4 text-[#C8CCF0]" strokeWidth={1.75} />
               ) : (
                 <TrendingDown className="mt-0.5 h-4 w-4 text-red-400" strokeWidth={1.75} />
               )}
               <div className="min-w-0 flex-1">
-                <p className={`font-mono text-[11px] font-semibold ${buy ? "text-[#00FF66]" : "text-red-300"}`}>
+                <p className={`font-mono text-[11px] font-semibold ${buy ? "text-[#C8CCF0]" : "text-red-300"}`}>
                   {toast.title}
                 </p>
                 <p className="mt-0.5 font-mono text-[10px] leading-4 text-zinc-300">{toast.message}</p>

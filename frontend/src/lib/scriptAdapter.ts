@@ -19,7 +19,7 @@ export interface AdaptResult {
 
 const PINE_COLORS: Record<string, string> = {
   green: "#22c55e",
-  lime: "#00FF66",
+  lime: "#C8CCF0",
   red: "#ef4444",
   maroon: "#FF073A",
   blue: "#38bdf8",
@@ -32,7 +32,7 @@ const PINE_COLORS: Record<string, string> = {
   white: "#e4e4e7",
   gray: "#71717a",
   silver: "#a1a1aa",
-  black: "#09090b",
+  black: "#2e2e48",
 };
 
 export function detectLanguage(source: string): ScriptLanguage {
@@ -215,7 +215,7 @@ function parseAvizor(source: string, nameHint: string): Omit<AdaptResult, "langu
       source: src,
       method,
       period,
-      color: match[5] || "#00FF66",
+      color: match[5] || "#C8CCF0",
       width: match[6] ? Number(match[6]) : 1.4,
       pane: match[1] === "pane" ? "pane" : "overlay",
     });
@@ -384,7 +384,7 @@ function adaptMql(source: string, nameHint: string, notes: string[]): Omit<Adapt
           `// Reescribe el indicador en TypeScript, por ejemplo:`,
           `import { overlay, atr, close } from "@avizor/chart";`,
           `export const name = ${JSON.stringify(title)};`,
-          `overlay(atr(close, 14), { color: "#00FF66", width: 1.4, title: "ATR" });`,
+          `overlay(atr(close, 14), { color: "#C8CCF0", width: 1.4, title: "ATR" });`,
         ].join("\n"),
         plots,
       };
@@ -716,7 +716,7 @@ function parseColor(raw: string): string | null {
 }
 
 function nextColor(index: number): string {
-  const palette = ["#00FF66", "#00E5FF", "#DFFF00", "#BF00FF", "#FF007F", "#38bdf8"];
+  const palette = ["#C8CCF0", "#00E5FF", "#DFFF00", "#BF00FF", "#FF007F", "#38bdf8"];
   return palette[index % palette.length];
 }
 

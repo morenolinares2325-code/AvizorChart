@@ -48,15 +48,15 @@ export function NewsLiveTv({ compact = false }: { compact?: boolean }) {
   const docked = playing && size === "standard";
 
   return (
-    <section className={compact ? "" : "border-b border-[#00FF66]/20 p-2"}>
+    <section className={compact ? "" : "border-b border-[#C8CCF0]/20 p-2"}>
       <header className="mb-2 flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
-          <Radio className="h-3.5 w-3.5 shrink-0 text-[#00FF66]" aria-hidden />
+          <Radio className="h-3.5 w-3.5 shrink-0 text-[#C8CCF0]" aria-hidden />
           <p className="truncate font-mono text-[10px] uppercase tracking-[0.16em] text-zinc-400">
             TV financiera · 10 señales
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-0.5 rounded-md border border-[#00FF66]/25 bg-[#0A0A0F] p-0.5">
+        <div className="flex shrink-0 items-center gap-0.5 rounded-md border border-[#C8CCF0]/25 bg-[#3a3a5c] p-0.5">
           {SIZE_BUTTONS.map((item) => {
             const active = size === item.id;
             return (
@@ -67,7 +67,7 @@ export function NewsLiveTv({ compact = false }: { compact?: boolean }) {
                 onClick={() => setSize(item.id)}
                 className={`inline-flex items-center gap-1 rounded px-1.5 py-1 font-mono text-[10px] transition ${
                   active
-                    ? "bg-[#00FF66]/15 text-[#00FF66]"
+                    ? "bg-[#C8CCF0]/15 text-[#C8CCF0]"
                     : "text-zinc-500 hover:text-zinc-200"
                 }`}
               >
@@ -84,7 +84,7 @@ export function NewsLiveTv({ compact = false }: { compact?: boolean }) {
       <select
         value={channel}
         onChange={(event) => setChannel(event.target.value as typeof channel)}
-        className="mb-1.5 h-8 w-full rounded border border-[#00FF66]/25 bg-black px-2 font-mono text-[11px] text-zinc-100 outline-none focus:border-[#00FF66]/60"
+        className="mb-1.5 h-8 w-full rounded border border-[#C8CCF0]/25 bg-black px-2 font-mono text-[11px] text-zinc-100 outline-none focus:border-[#C8CCF0]/60"
       >
         {LIVE_CHANNELS.map((item, index) => (
           <option key={item.id} value={item.id}>
@@ -101,8 +101,8 @@ export function NewsLiveTv({ compact = false }: { compact?: boolean }) {
             onClick={() => setChannel(item.id)}
             className={`rounded border px-1.5 py-0.5 font-mono text-[10px] transition ${
               channel === item.id
-                ? "border-[#00FF66]/40 bg-black text-[#00FF66]"
-                : "border-[#1F1F2E] bg-black text-zinc-500 hover:border-zinc-600 hover:text-zinc-200"
+                ? "border-[#C8CCF0]/40 bg-black text-[#C8CCF0]"
+                : "border-[#38384a] bg-black text-zinc-500 hover:border-zinc-600 hover:text-zinc-200"
             }`}
           >
             {item.label}
@@ -127,11 +127,11 @@ export function NewsLiveTv({ compact = false }: { compact?: boolean }) {
       </div>
 
       {docked ? (
-        <div className="mt-2 aspect-video overflow-hidden rounded border border-[#00FF66]/25 bg-black">
+        <div className="mt-2 aspect-video overflow-hidden rounded border border-[#C8CCF0]/25 bg-black">
           <LiveIframe channel={current} frameKey={`${channel}-dock`} />
         </div>
       ) : (
-        <p className="mt-2 rounded border border-dashed border-[#00FF66]/20 bg-black px-2 py-6 text-center font-mono text-[10px] uppercase tracking-widest text-zinc-500">
+        <p className="mt-2 rounded border border-dashed border-[#C8CCF0]/20 bg-black px-2 py-6 text-center font-mono text-[10px] uppercase tracking-widest text-zinc-500">
           {!playing
             ? "Señal en pausa"
             : size === "mini"
@@ -150,9 +150,9 @@ export function NewsFloatingTv() {
     return null;
   }
   return (
-    <div className="fixed bottom-4 left-4 z-[60] w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-lg border border-[#00FF66]/35 bg-[#0A0A0F] shadow-[0_0_40px_rgba(0,255,102,0.12)]">
-      <div className="flex items-center justify-between gap-2 border-b border-[#00FF66]/20 px-2 py-1">
-        <span className="truncate font-mono text-[10px] uppercase tracking-wider text-[#00FF66]">
+    <div className="fixed bottom-4 left-4 z-[60] w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-lg border border-[#C8CCF0]/35 bg-[#3a3a5c] shadow-[0_0_40px_rgba(0,255,102,0.12)]">
+      <div className="flex items-center justify-between gap-2 border-b border-[#C8CCF0]/20 px-2 py-1">
+        <span className="truncate font-mono text-[10px] uppercase tracking-wider text-[#C8CCF0]">
           Mini · {current.title}
         </span>
         <div className="flex gap-1">
@@ -211,20 +211,20 @@ export function NewsTheaterTv() {
   }
 
   return (
-    <div className="fixed inset-x-0 bottom-0 top-14 z-[70] bg-[#0A0A0F]/95 p-3 backdrop-blur-sm">
+    <div className="fixed inset-x-0 bottom-0 top-14 z-[70] bg-[#3a3a5c]/95 p-3 backdrop-blur-sm">
       <div
         ref={stageRef}
-        className="flex h-full flex-col overflow-hidden rounded-lg border border-[#00FF66]/30 bg-black"
+        className="flex h-full flex-col overflow-hidden rounded-lg border border-[#C8CCF0]/30 bg-black"
       >
-        <div className="flex items-center justify-between gap-2 border-b border-[#00FF66]/20 bg-[#0A0A0F] px-3 py-2">
-          <p className="truncate font-mono text-xs uppercase tracking-[0.14em] text-[#00FF66]">
+        <div className="flex items-center justify-between gap-2 border-b border-[#C8CCF0]/20 bg-[#3a3a5c] px-3 py-2">
+          <p className="truncate font-mono text-xs uppercase tracking-[0.14em] text-[#C8CCF0]">
             Teatro · {current.title} · {current.region}
           </p>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setSize("mini")}
-              className="inline-flex items-center gap-1 rounded border border-[#00FF66]/25 px-2 py-1 font-mono text-[10px] text-zinc-300 hover:text-white"
+              className="inline-flex items-center gap-1 rounded border border-[#C8CCF0]/25 px-2 py-1 font-mono text-[10px] text-zinc-300 hover:text-white"
             >
               <Minimize2 className="h-3 w-3" />
               Mini
@@ -232,7 +232,7 @@ export function NewsTheaterTv() {
             <button
               type="button"
               onClick={() => setSize("standard")}
-              className="inline-flex items-center gap-1 rounded border border-[#00FF66]/25 px-2 py-1 font-mono text-[10px] text-zinc-300 hover:text-white"
+              className="inline-flex items-center gap-1 rounded border border-[#C8CCF0]/25 px-2 py-1 font-mono text-[10px] text-zinc-300 hover:text-white"
             >
               <RectangleHorizontal className="h-3 w-3" />
               Estándar

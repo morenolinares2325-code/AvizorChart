@@ -17,7 +17,7 @@ interface AssetAnalyticCardProps {
 
 function signalStyles(signal: MesaSignalSide): string {
   if (signal === "BUY") {
-    return "bg-emerald-500/15 text-emerald-400 ring-emerald-500/35";
+    return "bg-accent-500/15 text-accent-400 ring-accent-500/35";
   }
   if (signal === "SELL") {
     return "bg-red-500/15 text-red-400 ring-red-500/35";
@@ -27,7 +27,7 @@ function signalStyles(signal: MesaSignalSide): string {
 
 export function AssetAnalyticCard({ ticker, view, onOpenChart }: AssetAnalyticCardProps) {
   const snap = mesaDeskSnapshot(ticker);
-  const changeTone = snap.changePct >= 0 ? "text-emerald-400" : "text-red-400";
+  const changeTone = snap.changePct >= 0 ? "text-accent-400" : "text-red-400";
 
   return (
     <article
@@ -88,7 +88,7 @@ export function AssetAnalyticCard({ ticker, view, onOpenChart }: AssetAnalyticCa
           </div>
           <div className="rounded-lg border border-slate-800/90 bg-[#0A0E17] px-3 py-2">
             <p className="font-mono text-[9px] uppercase tracking-wide text-zinc-600">Target Mesa</p>
-            <p className="mt-1 font-mono text-lg font-semibold text-[#00FF66]">{formatDeskPrice(snap.target)}</p>
+            <p className="mt-1 font-mono text-lg font-semibold text-[#C8CCF0]">{formatDeskPrice(snap.target)}</p>
           </div>
         </div>
       ) : null}
@@ -106,7 +106,7 @@ export function AssetAnalyticCard({ ticker, view, onOpenChart }: AssetAnalyticCa
           event.stopPropagation();
           onOpenChart(snap.ticker);
         }}
-        className="mt-4 inline-flex h-9 items-center justify-center gap-2 rounded-md border border-[#00FF66]/25 bg-[#00FF66]/10 font-mono text-[10px] font-semibold uppercase tracking-wide text-[#00FF66] opacity-90 transition group-hover:opacity-100 hover:bg-[#00FF66]/15"
+        className="mt-4 inline-flex h-9 items-center justify-center gap-2 rounded-md border border-[#C8CCF0]/25 bg-[#C8CCF0]/10 font-mono text-[10px] font-semibold uppercase tracking-wide text-[#C8CCF0] opacity-90 transition group-hover:opacity-100 hover:bg-[#C8CCF0]/15"
       >
         <LineChart className="h-3.5 w-3.5" />
         Mega Gráfico

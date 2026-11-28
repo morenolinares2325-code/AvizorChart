@@ -12,9 +12,11 @@ import { AddSelect, Field, ModuleCard, inputClass } from "@/components/screener/
 interface TechnicalCatalogProps {
   filters: ScreenerFilters;
   patch: (partial: Partial<ScreenerFilters>) => void;
+  /** En panel horizontal conviene rejilla de tarjetas. */
+  layout?: "stack" | "grid";
 }
 
-export function TechnicalCatalog({ filters, patch }: TechnicalCatalogProps) {
+export function TechnicalCatalog({ filters, patch, layout = "stack" }: TechnicalCatalogProps) {
   function add(kind: TechnicalKind) {
     patch({ technicals: [...filters.technicals, createTechnical(kind)] });
   }
@@ -29,21 +31,25 @@ export function TechnicalCatalog({ filters, patch }: TechnicalCatalogProps) {
     patch({ technicals: filters.technicals.filter((item) => item.id !== id) });
   }
 
+  const listClass = layout === "grid" ? "grid gap-3 sm:grid-cols-2 xl:grid-cols-3" : "space-y-2";
+
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       <AddSelect
-        label="+ Añadir Indicador Técnico"
+        label="+ Añadir indicador técnico"
         options={TECHNICAL_CATALOG.map((item) => ({ value: item.kind, label: item.label }))}
         onPick={(value) => add(value as TechnicalKind)}
       />
-      {filters.technicals.map((module) => (
-        <TechnicalEditor
-          key={module.id}
-          module={module}
-          onChange={(next) => update(module.id, next)}
-          onRemove={() => remove(module.id)}
-        />
-      ))}
+      <div className={listClass}>
+        {filters.technicals.map((module) => (
+          <TechnicalEditor
+            key={module.id}
+            module={module}
+            onChange={(next) => update(module.id, next)}
+            onRemove={() => remove(module.id)}
+          />
+        ))}
+      </div>
     </div>
   );
 }
@@ -150,41 +156,63 @@ function TechnicalEditor({
   }
 
   if (module.kind === "ma-cross") {
+    const ref = module.reference ?? "slow";
+    const needsPct =
+      module.condition === "proximity" ||
+      module.condition === "touch-or-breakout" ||
+      module.condition === "price-above" ||
+      module.condition === "price-below";
+    const needsBars =
+      module.condition === "cross-bars" || module.condition === "touch-or-breakout";
+
     return (
       <ModuleCard title={title} onRemove={onRemove}>
-        <Field label="Tipo">
-          <select
-            className={inputClass}
-            value={module.type}
-            onChange={(event) =>
-              onChange({ ...module, type: event.target.value as "EMA" | "SMA" })
-            }
-          >
-            <option value="EMA">EMA</option>
-            <option value="SMA">SMA</option>
-          </select>
-        </Field>
         <div className="grid grid-cols-2 gap-2">
-          <Field label="Rápido">
+          <Field label="Tipo">
             <select
               className={inputClass}
-              value={module.fast}
-              onChange={(event) => onChange({ ...module, fast: Number(event.target.value) })}
+              value={module.type}
+              onChange={(event) =>
+                onChange({ ...module, type: event.target.value as "EMA" | "SMA" })
+              }
             >
-              <option value={9}>9</option>
-              <option value={20}>20</option>
+              <option value="EMA">EMA</option>
+              <option value="SMA">SMA</option>
             </select>
           </Field>
-          <Field label="Lento">
+          <Field label="Media ref.">
             <select
               className={inputClass}
+              value={ref}
+              onChange={(event) =>
+                onChange({ ...module, reference: event.target.value as "fast" | "slow" })
+              }
+            >
+              <option value="fast">Rápida</option>
+              <option value="slow">Lenta</option>
+            </select>
+          </Field>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="Periodo rápido">
+            <input
+              className={inputClass}
+              type="number"
+              min={2}
+              max={500}
+              value={module.fast}
+              onChange={(event) => onChange({ ...module, fast: Number(event.target.value) })}
+            />
+          </Field>
+          <Field label="Periodo lento">
+            <input
+              className={inputClass}
+              type="number"
+              min={2}
+              max={500}
               value={module.slow}
               onChange={(event) => onChange({ ...module, slow: Number(event.target.value) })}
-            >
-              <option value={21}>21</option>
-              <option value={50}>50</option>
-              <option value={200}>200</option>
-            </select>
+            />
           </Field>
         </div>
         <Field label="Condición">
@@ -195,29 +223,95 @@ function TechnicalEditor({
               onChange({ ...module, condition: event.target.value as typeof module.condition })
             }
           >
-            <option value="cross-bars">Cruce reciente &lt; X velas</option>
-            <option value="proximity">Proximidad &lt; X%</option>
+            <option value="proximity">Proximidad entre medias &lt; X%</option>
+            <option value="cross-bars">Cruce confirmado (≤ X velas)</option>
+            <option value="price-above">Precio sobre la media ref.</option>
+            <option value="price-below">Precio bajo la media ref.</option>
+            <option value="touch-or-breakout">Toque / ruptura (proximidad o nivel)</option>
           </select>
         </Field>
-        {module.condition === "cross-bars" ? (
-          <Field label="Velas">
+        {needsBars ? (
+          <Field label="Máx. velas desde cruce">
             <input
               className={inputClass}
               type="number"
+              min={0}
+              max={50}
               value={module.bars}
               onChange={(event) => onChange({ ...module, bars: Number(event.target.value) })}
             />
           </Field>
-        ) : (
-          <Field label="Proximidad %">
+        ) : null}
+        {needsPct ? (
+          <Field label="Umbral % (proximidad / ruptura)">
             <input
               className={inputClass}
               type="number"
               step="0.1"
+              min={0.1}
               value={module.proximityPct}
               onChange={(event) =>
                 onChange({ ...module, proximityPct: Number(event.target.value) })
               }
+            />
+          </Field>
+        ) : null}
+      </ModuleCard>
+    );
+  }
+
+  if (module.kind === "bollinger") {
+    return (
+      <ModuleCard title={title} onRemove={onRemove}>
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="Longitud">
+            <input
+              className={inputClass}
+              type="number"
+              min={5}
+              max={200}
+              value={module.length}
+              onChange={(event) => onChange({ ...module, length: Number(event.target.value) })}
+            />
+          </Field>
+          <Field label="Desviación σ">
+            <input
+              className={inputClass}
+              type="number"
+              step="0.1"
+              min={0.5}
+              max={4}
+              value={module.deviation}
+              onChange={(event) => onChange({ ...module, deviation: Number(event.target.value) })}
+            />
+          </Field>
+        </div>
+        <Field label="Condición">
+          <select
+            className={inputClass}
+            value={module.condition}
+            onChange={(event) =>
+              onChange({ ...module, condition: event.target.value as typeof module.condition })
+            }
+          >
+            <option value="squeeze">Compresión (squeeze)</option>
+            <option value="expansion">Expansión post-squeeze</option>
+            <option value="near-upper">Cerca banda superior</option>
+            <option value="near-lower">Cerca banda inferior</option>
+            <option value="mid">En la media (± X%)</option>
+          </select>
+        </Field>
+        {(module.condition === "near-upper" ||
+          module.condition === "near-lower" ||
+          module.condition === "mid") && (
+          <Field label="Distancia / banda (%)">
+            <input
+              className={inputClass}
+              type="number"
+              step="0.1"
+              min={0.1}
+              value={module.bandPct}
+              onChange={(event) => onChange({ ...module, bandPct: Number(event.target.value) })}
             />
           </Field>
         )}
@@ -389,7 +483,7 @@ function TechnicalEditor({
             onChange={(event) =>
               onChange({ ...module, requireAccumulation: event.target.checked })
             }
-            className="accent-emerald-500"
+            className="accent-accent-500"
           />
           Flujo institucional acumulador
         </label>

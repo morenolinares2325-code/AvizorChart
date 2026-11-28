@@ -124,7 +124,7 @@ export function emptyBuiltIndicator(): BuiltIndicator {
     source: "close",
     method: "ema",
     period: 21,
-    color: "#00FF66",
+    color: "#C8CCF0",
     width: 1.4,
     pane: "overlay",
   };

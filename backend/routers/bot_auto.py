@@ -1,0 +1,509 @@
+"""
+backend/routers/bot_auto.py
+══════════════════════════════════════════════════════════════════════════════
+Bot Autónomo — Mesa de Analistas como motor de decisión.
+
+ARQUITECTURA:
+  Usuario activa un ticker en modo auto → tabla auto_bots
+  Worker background → cada ciclo analiza tickers activos con procesar_analisis_ticker
+  Si señal fuerte (score ≥ 65 o ≥ 3/4 señales concordantes) → crea señal MT5 real
+  Si señal media (score ≥ 50) → crea señal visual_only (alerta sin ejecución)
+  Si posición abierta + señal inversa → señal de cierre automática
+
+REGLA FUNDAMENTAL:
+  La decisión la toma el análisis técnico de la Mesa (procesar_analisis_ticker).
+  El EA solo ejecuta mecánicamente lo que el sistema decide.
+══════════════════════════════════════════════════════════════════════════════
+"""
+
+from __future__ import annotations
+
+import logging
+import sqlite3
+import threading
+import time
+import uuid
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Generator, List, Optional
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
+logger = logging.getLogger(__name__)
+
+# ── Constantes ────────────────────────────────────────────────────────────────
+DB_PATH = Path(__file__).resolve().parent.parent / "data" / "mt5_bridge.db"
+DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+
+# Umbrales de señal
+SCORE_FUERTE    = 65   # score ≥ 65  → ejecución automática
+SCORE_MEDIO     = 50   # score ≥ 50  → alerta visual
+SENALES_FUERTES = 3    # ≥ 3 de 4 indicadores concordando → ejecución automática
+
+# Intervalo de ciclo del worker (segundos)
+WORKER_INTERVAL = 60   # cada minuto comprueba si toca analizar algún bot
+
+# Timeframe → intervalo de ciclo en segundos
+TIMEFRAME_CYCLE: dict[str, int] = {
+    "3H":  3 * 3600,
+    "4H":  4 * 3600,
+    "1D":  24 * 3600,
+    "1W":  7 * 24 * 3600,
+}
+
+router = APIRouter(prefix="/api/bot", tags=["Bot Autónomo"])
+
+# ── Helpers BD ────────────────────────────────────────────────────────────────
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+@contextmanager
+def _db() -> Generator[sqlite3.Connection, None, None]:
+    conn = sqlite3.connect(str(DB_PATH), check_same_thread=False, timeout=10)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _init_db() -> None:
+    with _db() as conn:
+        conn.executescript("""
+        CREATE TABLE IF NOT EXISTS auto_bots (
+            id              TEXT PRIMARY KEY,
+            ticker          TEXT NOT NULL,
+            timeframe       TEXT NOT NULL DEFAULT '4H',
+            status          TEXT NOT NULL DEFAULT 'active',   -- active | paused | stopped
+            risk_pct        REAL NOT NULL DEFAULT 1.0,
+            lot_size        REAL,
+            magic           INTEGER NOT NULL DEFAULT 20250101,
+            last_analysis   TEXT,
+            last_signal_id  TEXT,
+            last_direction  TEXT,                             -- BUY | SELL | None (última dirección ejecutada)
+            cycles          INTEGER NOT NULL DEFAULT 0,
+            signals_sent    INTEGER NOT NULL DEFAULT 0,
+            created_at      TEXT NOT NULL,
+            updated_at      TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS bot_logs (
+            id          TEXT PRIMARY KEY,
+            bot_id      TEXT NOT NULL,
+            ticker      TEXT NOT NULL,
+            event       TEXT NOT NULL,   -- analysis | signal_auto | signal_visual | signal_close | error | paused
+            detail      TEXT,
+            score       REAL,
+            accion      TEXT,
+            signal_id   TEXT,
+            created_at  TEXT NOT NULL
+        );
+        """)
+
+
+_init_db()
+
+
+# ── Schemas ───────────────────────────────────────────────────────────────────
+class BotCreate(BaseModel):
+    ticker:     str
+    timeframe:  str = Field("4H", description="3H | 4H | 1D | 1W")
+    risk_pct:   float = Field(1.0, description="% de balance a arriesgar por operación")
+    lot_size:   Optional[float] = Field(None, description="Lotes fijos (None = calculado por riesgo)")
+    magic:      int = 20250101
+
+
+class BotUpdate(BaseModel):
+    status:   Optional[str] = None   # active | paused | stopped
+    risk_pct: Optional[float] = None
+    lot_size: Optional[float] = None
+
+
+# ── Endpoints ─────────────────────────────────────────────────────────────────
+@router.post("/activate")
+async def activar_bot(body: BotCreate) -> dict:
+    """Activa el bot autónomo para un ticker."""
+    ticker = body.ticker.upper().strip()
+    if not ticker:
+        raise HTTPException(400, "ticker requerido")
+    timeframe = body.timeframe.upper().strip()
+    if timeframe not in TIMEFRAME_CYCLE:
+        raise HTTPException(400, f"timeframe debe ser uno de: {list(TIMEFRAME_CYCLE.keys())}")
+
+    bot_id = str(uuid.uuid4())
+    now    = _now()
+    with _db() as conn:
+        # Verificar si ya existe un bot activo para ese ticker
+        existing = conn.execute(
+            "SELECT id, status FROM auto_bots WHERE ticker = ? AND status != 'stopped'",
+            (ticker,)
+        ).fetchone()
+        if existing:
+            # Reactivar si estaba pausado
+            conn.execute(
+                "UPDATE auto_bots SET status='active', timeframe=?, risk_pct=?, lot_size=?, updated_at=? WHERE id=?",
+                (timeframe, body.risk_pct, body.lot_size, now, existing["id"])
+            )
+            return {"ok": True, "bot_id": existing["id"], "action": "reactivated"}
+
+        conn.execute(
+            """INSERT INTO auto_bots
+               (id, ticker, timeframe, status, risk_pct, lot_size, magic, created_at, updated_at)
+               VALUES (?,?,?,?,?,?,?,?,?)""",
+            (bot_id, ticker, timeframe, "active", body.risk_pct, body.lot_size, body.magic, now, now)
+        )
+        _log(conn, bot_id, ticker, "analysis", f"Bot activado para {ticker} · {timeframe}")
+
+    return {"ok": True, "bot_id": bot_id, "action": "created"}
+
+
+@router.get("/list")
+async def listar_bots() -> dict:
+    """Lista todos los bots (activos, pausados y detenidos recientes)."""
+    with _db() as conn:
+        rows = conn.execute(
+            "SELECT * FROM auto_bots ORDER BY created_at DESC"
+        ).fetchall()
+    return {"bots": [dict(r) for r in rows]}
+
+
+@router.patch("/{bot_id}")
+async def actualizar_bot(bot_id: str, body: BotUpdate) -> dict:
+    with _db() as conn:
+        row = conn.execute("SELECT id FROM auto_bots WHERE id = ?", (bot_id,)).fetchone()
+        if not row:
+            raise HTTPException(404, "Bot no encontrado")
+        updates: dict = {"updated_at": _now()}
+        if body.status is not None:
+            updates["status"] = body.status
+        if body.risk_pct is not None:
+            updates["risk_pct"] = body.risk_pct
+        if body.lot_size is not None:
+            updates["lot_size"] = body.lot_size
+        set_clause = ", ".join(f"{k}=?" for k in updates)
+        conn.execute(
+            f"UPDATE auto_bots SET {set_clause} WHERE id=?",
+            [*updates.values(), bot_id]
+        )
+    return {"ok": True, "bot_id": bot_id}
+
+
+@router.delete("/{bot_id}")
+async def detener_bot(bot_id: str) -> dict:
+    with _db() as conn:
+        conn.execute(
+            "UPDATE auto_bots SET status='stopped', updated_at=? WHERE id=?",
+            (_now(), bot_id)
+        )
+    return {"ok": True, "bot_id": bot_id, "status": "stopped"}
+
+
+@router.get("/{bot_id}/logs")
+async def logs_bot(bot_id: str, limit: int = 50) -> dict:
+    with _db() as conn:
+        rows = conn.execute(
+            "SELECT * FROM bot_logs WHERE bot_id=? ORDER BY created_at DESC LIMIT ?",
+            (bot_id, limit)
+        ).fetchall()
+    return {"logs": [dict(r) for r in rows]}
+
+
+@router.post("/{bot_id}/force-run")
+async def forzar_ciclo(bot_id: str) -> dict:
+    """Fuerza un ciclo de análisis inmediato (útil para testing)."""
+    with _db() as conn:
+        row = conn.execute("SELECT * FROM auto_bots WHERE id=?", (bot_id,)).fetchone()
+        if not row:
+            raise HTTPException(404, "Bot no encontrado")
+        bot = dict(row)
+    result = _run_bot_cycle(bot)
+    return {"ok": True, "bot_id": bot_id, "result": result}
+
+
+# ── Worker background ─────────────────────────────────────────────────────────
+def _log(conn: sqlite3.Connection, bot_id: str, ticker: str, event: str,
+         detail: str = "", score: float | None = None,
+         accion: str | None = None, signal_id: str | None = None) -> None:
+    conn.execute(
+        """INSERT INTO bot_logs (id, bot_id, ticker, event, detail, score, accion, signal_id, created_at)
+           VALUES (?,?,?,?,?,?,?,?,?)""",
+        (str(uuid.uuid4()), bot_id, ticker, event, detail, score, accion, signal_id, _now())
+    )
+
+
+def _create_mt5_signal(ticker: str, accion: str, tecnico: dict,
+                       risk_pct: float, lot_size: float | None,
+                       magic: int, tipo: str, rationale: str) -> str | None:
+    """Inserta una señal MT5 directamente en la BD (mismo esquema que routers/mt5.py)."""
+    try:
+        direction = "buy" if accion in ("BUY", "COMPRA") else "sell"
+        entry_price = tecnico.get("entrada") or tecnico.get("precio")
+        sl = tecnico.get("sl")
+        tp = tecnico.get("tp1")
+        lots = lot_size or tecnico.get("lot_size") or 0.01
+        status = "pending" if tipo != "visual" else "visual_only"
+        signal_id = str(uuid.uuid4())
+
+        with _db() as conn:
+            conn.execute(
+                """INSERT INTO signals
+                   (id, tipo, ticker, direction, entry_price, stop_loss, take_profit,
+                    risk_pct, lot_size, timeframe, rationale, status, source, magic, created_at)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    signal_id, tipo, ticker, direction, entry_price, sl, tp,
+                    risk_pct, lots, tecnico.get("timeframe", "4H"), rationale,
+                    status, "bot_auto", magic, _now()
+                )
+            )
+        return signal_id
+    except Exception as exc:
+        logger.error("[BotAuto] Error creando señal MT5: %s", exc)
+        return None
+
+
+def _notify_signal(ticker: str, accion: str, tecnico: dict, rationale: str) -> None:
+    """
+    Envía notificación de señal por Telegram y Email de forma no bloqueante.
+    Se llama siempre que el bot genera una señal (auto o visual).
+    """
+    import threading, json, os
+    from pathlib import Path
+
+    DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+
+    def _send():
+        entry = tecnico.get("entrada") or tecnico.get("precio") or 0.0
+        tp    = tecnico.get("tp1")
+        sl    = tecnico.get("sl")
+        note  = rationale
+
+        # ── Telegram ──────────────────────────────────────────────────────────
+        try:
+            tg_cfg_file = DATA_DIR / "telegram_config.json"
+            tg = json.loads(tg_cfg_file.read_text()) if tg_cfg_file.exists() else {}
+            token = tg.get("token", "")
+            chat_id = tg.get("chat_id", "")
+            if token and chat_id:
+                import httpx, asyncio
+                emoji = "🟢" if accion == "BUY" else "🔴"
+                lines = [
+                    f"<b>Ticker:</b>  {ticker.upper()}",
+                    f"<b>{emoji} {accion}  (auto)</b>",
+                    f"<b>Entry:</b>   {float(entry):,.4f}",
+                ]
+                if tp:  lines.append(f"<b>TP:</b>      {float(tp):,.4f}")
+                if sl:  lines.append(f"<b>SL:</b>      {float(sl):,.4f}")
+                lines += ["", note, "", "<i>AvizorChart.dev · Bot Auto</i>"]
+                async def _tg():
+                    async with httpx.AsyncClient(timeout=10) as c:
+                        await c.post(
+                            f"https://api.telegram.org/bot{token}/sendMessage",
+                            json={"chat_id": chat_id, "text": "\n".join(lines), "parse_mode": "HTML"},
+                        )
+                try:
+                    asyncio.run(_tg())
+                except Exception:
+                    pass
+        except Exception as e:
+            logger.warning("[BotAuto] Telegram notify error: %s", e)
+
+        # ── Email ─────────────────────────────────────────────────────────────
+        try:
+            em_cfg_file = DATA_DIR / "email_config.json"
+            subs_file   = DATA_DIR / "email_subscribers.json"
+            em_cfg  = json.loads(em_cfg_file.read_text()) if em_cfg_file.exists() else {}
+            subs    = json.loads(subs_file.read_text()) if subs_file.exists() else []
+            recipients = [s["email"] for s in subs if s.get("active", True)]
+            if em_cfg.get("host") and em_cfg.get("user") and em_cfg.get("password") and recipients:
+                from routers.email_router import _send_smtp, _html_signal
+                action = accion.upper()
+                emoji2 = "🟢" if action == "BUY" else "🔴"
+                subject = f"{emoji2} {action} {ticker.upper()} @ {float(entry):,.4f} — AvizorChart"
+                html = _html_signal(action, ticker, float(entry), float(tp) if tp else None,
+                                     float(sl) if sl else None, note)
+                _send_smtp(em_cfg, recipients, subject, html)
+                logger.info("[BotAuto] Email señal enviado a %d suscriptores", len(recipients))
+        except Exception as e:
+            logger.warning("[BotAuto] Email notify error: %s", e)
+
+    threading.Thread(target=_send, daemon=True).start()
+
+
+def _run_bot_cycle(bot: dict) -> dict:
+    """Ejecuta un ciclo de análisis para un bot. Retorna resultado."""
+    ticker    = bot["ticker"]
+    bot_id    = bot["id"]
+    timeframe = bot.get("timeframe", "4H")
+    risk_pct  = bot.get("risk_pct", 1.0)
+    lot_size  = bot.get("lot_size")
+    magic     = bot.get("magic", 20250101)
+    last_dir  = bot.get("last_direction")  # última dirección ejecutada (para detectar reversión)
+
+    try:
+        # Importar aquí para evitar circulares en el arranque
+        from api.screener import procesar_analisis_ticker
+
+        tecnico = procesar_analisis_ticker(ticker, timeframe=timeframe)
+        if not tecnico:
+            with _db() as conn:
+                _log(conn, bot_id, ticker, "error", f"Sin datos técnicos para {ticker}/{timeframe}")
+                conn.execute("UPDATE auto_bots SET cycles=cycles+1, updated_at=? WHERE id=?", (_now(), bot_id))
+            return {"status": "no_data"}
+
+        accion      = tecnico.get("accion", "BUY")     # BUY | SELL
+        score       = float(tecnico.get("score", 0))
+        s_bull      = int(tecnico.get("senales_bull", 0))
+        s_bear      = int(tecnico.get("senales_bear", 0))
+        concordantes = s_bull if accion == "BUY" else s_bear
+
+        result_event = "analysis"
+        signal_id    = None
+
+        # ── Detectar reversión (si hay posición abierta en dirección opuesta) ──
+        if last_dir and (
+            (last_dir == "BUY"  and accion == "SELL" and (score >= SCORE_FUERTE or concordantes >= SENALES_FUERTES)) or
+            (last_dir == "SELL" and accion == "BUY"  and (score >= SCORE_FUERTE or concordantes >= SENALES_FUERTES))
+        ):
+            rationale = f"[Bot Auto] Reversión detectada: {last_dir}→{accion} · score={score:.0f} · {concordantes}/4 señales"
+            signal_id = _create_mt5_signal(ticker, "close", tecnico, risk_pct, lot_size, magic, "close", rationale)
+            result_event = "signal_close"
+            _notify_signal(ticker, "CLOSE", tecnico, rationale)
+            with _db() as conn:
+                _log(conn, bot_id, ticker, "signal_close", rationale, score, accion, signal_id)
+                conn.execute(
+                    "UPDATE auto_bots SET last_analysis=?, last_direction=NULL, signals_sent=signals_sent+1, cycles=cycles+1, last_signal_id=?, updated_at=? WHERE id=?",
+                    (_now(), signal_id, _now(), bot_id)
+                )
+            return {"status": "signal_close", "signal_id": signal_id, "accion": accion, "score": score}
+
+        # ── Señal fuerte → ejecución automática real ──────────────────────────
+        if score >= SCORE_FUERTE or concordantes >= SENALES_FUERTES:
+            tipo      = "market"
+            rationale = f"[Bot Auto] Señal FUERTE {accion} · score={score:.0f} · {concordantes}/4 señales concordantes"
+            signal_id = _create_mt5_signal(ticker, accion, tecnico, risk_pct, lot_size, magic, tipo, rationale)
+            result_event = "signal_auto"
+            new_dir = accion
+            _notify_signal(ticker, accion, tecnico, rationale)
+            with _db() as conn:
+                _log(conn, bot_id, ticker, "signal_auto", rationale, score, accion, signal_id)
+                conn.execute(
+                    "UPDATE auto_bots SET last_analysis=?, last_direction=?, signals_sent=signals_sent+1, cycles=cycles+1, last_signal_id=?, updated_at=? WHERE id=?",
+                    (_now(), new_dir, signal_id, _now(), bot_id)
+                )
+            return {"status": "signal_auto", "signal_id": signal_id, "accion": accion, "score": score}
+
+        # ── Señal media → alerta visual (no ejecuta) ─────────────────────────
+        if score >= SCORE_MEDIO:
+            tipo      = "visual"
+            rationale = f"[Bot Auto] Señal MEDIA {accion} · score={score:.0f} · {concordantes}/4 — confirmar manualmente"
+            signal_id = _create_mt5_signal(ticker, accion, tecnico, risk_pct, lot_size, magic, tipo, rationale)
+            result_event = "signal_visual"
+            _notify_signal(ticker, accion, tecnico, rationale)
+            with _db() as conn:
+                _log(conn, bot_id, ticker, "signal_visual", rationale, score, accion, signal_id)
+                conn.execute(
+                    "UPDATE auto_bots SET last_analysis=?, cycles=cycles+1, last_signal_id=?, updated_at=? WHERE id=?",
+                    (_now(), signal_id, _now(), bot_id)
+                )
+            return {"status": "signal_visual", "signal_id": signal_id, "accion": accion, "score": score}
+
+        # ── Sin señal suficiente — solo log de ciclo ──────────────────────────
+        with _db() as conn:
+            _log(conn, bot_id, ticker, "analysis",
+                 f"Sin señal suficiente · score={score:.0f} · bull={s_bull} bear={s_bear}",
+                 score, accion)
+            conn.execute(
+                "UPDATE auto_bots SET last_analysis=?, cycles=cycles+1, updated_at=? WHERE id=?",
+                (_now(), _now(), bot_id)
+            )
+        return {"status": "no_signal", "accion": accion, "score": score}
+
+    except Exception as exc:
+        logger.error("[BotAuto] Error en ciclo %s/%s: %s", ticker, bot_id, exc)
+        with _db() as conn:
+            _log(conn, bot_id, ticker, "error", str(exc))
+        return {"status": "error", "error": str(exc)}
+
+
+def _worker_loop() -> None:
+    """Bucle background que revisa cada minuto qué bots deben ejecutar su ciclo."""
+    logger.info("[BotAuto] Worker iniciado.")
+    while True:
+        try:
+            now_ts = time.time()
+            with _db() as conn:
+                bots = conn.execute(
+                    "SELECT * FROM auto_bots WHERE status='active'"
+                ).fetchall()
+
+            for row in bots:
+                bot = dict(row)
+                tf  = bot.get("timeframe", "4H")
+                cycle_secs = TIMEFRAME_CYCLE.get(tf, 4 * 3600)
+                last_analysis = bot.get("last_analysis")
+
+                if last_analysis:
+                    try:
+                        last_ts = datetime.fromisoformat(last_analysis).timestamp()
+                        if now_ts - last_ts < cycle_secs:
+                            continue   # aún no toca
+                    except Exception:
+                        pass           # si falla el parse, ejecuta igualmente
+
+                logger.info("[BotAuto] Ciclo para %s (%s)", bot["ticker"], tf)
+                _run_bot_cycle(bot)
+
+        except Exception as exc:
+            logger.error("[BotAuto] Error en worker loop: %s", exc)
+
+        time.sleep(WORKER_INTERVAL)
+
+
+# ── Arrancar worker al importar el módulo ────────────────────────────────────
+_worker_thread = threading.Thread(target=_worker_loop, daemon=True, name="BotAutoWorker")
+_worker_thread.start()
+
+# ── Endpoint: señales activas del screener para app móvil ───────────────────
+
+@router.get("/signals")
+def get_signals():
+    """
+    Devuelve tickers con estado_avizor >= 1 del timeframe diario.
+    Usado por la app móvil en la sección Radar.
+    """
+    try:
+        from jobs.screener_store import query_resultados
+        rows = query_resultados("1D", top_n=100)
+        signals = []
+        for item in rows:
+            estado = int(item.get("estado_avizor", 0) or 0)
+            if estado >= 1:
+                signals.append({
+                    "ticker":       item.get("ticker", ""),
+                    "nombre":       item.get("nombre", ""),
+                    "estado_avizor": estado,
+                    "sesgo":        item.get("sesgo", ""),
+                    "precio":       item.get("precio"),
+                    "cambio_pct":   item.get("cambio_pct"),
+                    "score":        item.get("score", 0),
+                    "rsi":          item.get("rsi"),
+                    "supertrend":   item.get("supertrend"),
+                    "tp1":          item.get("tp1"),
+                    "sl":           item.get("sl"),
+                    "sector":       item.get("sector", ""),
+                    "updated_at":   item.get("updated_at", ""),
+                })
+        # Ordenar: señales confirmadas (2) primero, luego pre-señal (1)
+        signals.sort(key=lambda x: x["estado_avizor"], reverse=True)
+        return {"signals": signals, "total": len(signals)}
+    except Exception as e:
+        return {"signals": [], "total": 0, "error": str(e)}

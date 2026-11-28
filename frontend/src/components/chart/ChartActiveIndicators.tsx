@@ -1,16 +1,21 @@
 "use client";
 
 import { Pencil, Star, X } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChartIndicatorEditFields } from "@/components/chart/ChartIndicatorEditFields";
-import {
-  isScriptFavorite,
-  scriptFavoriteId,
-  scriptIdFromFavorite,
-} from "@/components/chart/chartIndicatorFavorites";
+import { nativeFavoriteId, scriptFavoriteId } from "@/components/chart/chartIndicatorFavorites";
 import type { IndicatorSettingsMap, IndicatorStyle } from "@/components/chart/chartIndicatorSettings";
 import type { IndicatorId } from "@/components/chart/chartTypes";
 import { indicatorLabel } from "@/components/chart/lciMaster";
+import { NATIVE_INDICATORS } from "@/lib/builderNativeIndicators";
+import {
+  dequeueNativeInstance,
+  isArenaNativeSessionActive,
+  loadNativeQueue,
+  NATIVE_INDICATORS_EVENT,
+  type NativeInstance,
+} from "@/lib/builderNativeRuntime";
+import { CHART_DARK_PANEL, CHART_DARK_PANEL_INSET } from "@/lib/uiClasses";
 
 interface ActiveScript {
   id: string;
@@ -42,41 +47,58 @@ export function ChartActiveIndicators({
 }: ChartActiveIndicatorsProps) {
   const [editId, setEditId] = useState<string | null>(null);
   const [open, setOpen] = useState(true);
+  const [nativeInstances, setNativeInstances] = useState<NativeInstance[]>([]);
   const favSet = useMemo(() => new Set(favorites), [favorites]);
 
-  const scriptNameById = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const item of savedScripts) {
-      map.set(item.id, item.name);
+  useEffect(() => {
+    function readNative() {
+      setNativeInstances(loadNativeQueue());
     }
-    for (const item of scripts) {
-      map.set(item.id, item.name);
+    readNative();
+    window.addEventListener(NATIVE_INDICATORS_EVENT, readNative);
+    return () => window.removeEventListener(NATIVE_INDICATORS_EVENT, readNative);
+  }, []);
+
+  const activeNatives = useMemo(() => {
+    const live = nativeInstances.filter((inst) => inst.active !== false);
+    if (!isArenaNativeSessionActive()) {
+      return live;
+    }
+    return live.filter((inst) => !inst.instanceId.startsWith("staple-"));
+  }, [nativeInstances]);
+
+  const nativeLabels = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const def of NATIVE_INDICATORS) {
+      map.set(def.id, def.label);
     }
     return map;
-  }, [savedScripts, scripts]);
+  }, []);
 
-  const idleFavorites = useMemo(() => {
-    const active = new Set<string>([...indicators, ...scripts.map((item) => scriptFavoriteId(item.id))]);
-    return favorites.filter((id) => !active.has(id));
-  }, [favorites, indicators, scripts]);
+  const activeCount = indicators.length + scripts.length + activeNatives.length;
 
-  if (indicators.length === 0 && scripts.length === 0 && favorites.length === 0) {
+  if (activeCount === 0) {
     return null;
   }
 
   return (
     <div
-      className="pointer-events-auto absolute left-2 top-9 z-20 w-[11.75rem] max-h-[min(42%,16rem)] overflow-y-auto rounded-md border border-[#1F1F2E] bg-[#0A0A0F] shadow-[0_10px_28px_rgba(0,0,0,0.55)]"
-      onPointerDown={(event) => event.stopPropagation()}
+      className={`pointer-events-auto absolute left-2 top-9 z-30 w-[11.75rem] max-h-[min(42%,16rem)] overflow-y-auto rounded-md border shadow-[0_10px_28px_rgba(0,0,0,0.55)] ${CHART_DARK_PANEL}`}
+      onPointerDown={(event) => {
+        event.stopPropagation();
+      }}
+      onWheel={(event) => {
+        event.stopPropagation();
+      }}
     >
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
-        className="flex w-full items-center justify-between px-2 py-1 font-mono text-[9px] uppercase tracking-[0.16em] text-zinc-400 hover:text-zinc-200"
+        className="flex w-full items-center justify-between px-2 py-1 font-mono text-[9px] font-semibold uppercase tracking-[0.16em] hover:opacity-90"
       >
         Indicadores
-        <span className="text-[10px] normal-case tracking-normal text-[#00FF66]">
-          {indicators.length + scripts.length}
+        <span className="avizor-chart-dark-panel-accent text-[11px] font-bold normal-case tracking-normal text-[#C8CCF0]">
+          {activeCount}
         </span>
       </button>
       {open ? (
@@ -95,7 +117,7 @@ export function ChartActiveIndicators({
               }}
             >
               {editId === id ? (
-                <div className="mb-1 rounded border border-[#2962ff]/40 bg-[#050508] px-1.5 py-1.5">
+                <div className={`mb-1 rounded border px-1.5 py-1.5 ${CHART_DARK_PANEL} ${CHART_DARK_PANEL_INSET}`}>
                   <ChartIndicatorEditFields id={id} settings={settings} onPatch={onPatchSettings} />
                 </div>
               ) : null}
@@ -114,46 +136,20 @@ export function ChartActiveIndicators({
               />
             );
           })}
-          {idleFavorites.length > 0 ? (
-            <div className="mt-1 border-t border-white/[0.06] pt-1">
-              <p className="px-1 pb-0.5 font-mono text-[9px] uppercase tracking-[0.16em] text-zinc-600">Favoritos</p>
-              {idleFavorites.map((id) => {
-                const script = isScriptFavorite(id);
-                const scriptId = script ? scriptIdFromFavorite(id) : id;
-                const label = script ? (scriptNameById.get(scriptId) ?? scriptId) : indicatorLabel(id);
-                return (
-                  <div key={id} className="flex items-center gap-0.5 px-0.5 py-0.5">
-                    <button
-                      type="button"
-                      title={`Añadir ${label}`}
-                      onClick={() => {
-                        if (script) {
-                          if (!scriptNameById.has(scriptId)) {
-                            return;
-                          }
-                          onToggleScript?.(scriptId);
-                          return;
-                        }
-                        onToggleIndicator(id);
-                      }}
-                      className="min-w-0 flex-1 truncate text-left font-mono text-[10px] text-zinc-400 hover:text-white"
-                    >
-                      {label}
-                    </button>
-                    <button
-                      type="button"
-                      title="Quitar de favoritos"
-                      aria-label={`Quitar ${label} de favoritos`}
-                      onClick={() => onToggleFavorite(id)}
-                      className="rounded p-0.5 text-[#f0b90b] hover:bg-white/[0.06]"
-                    >
-                      <Star className="h-3 w-3 fill-current" strokeWidth={1.75} />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          ) : null}
+          {activeNatives.map((inst) => {
+            const label = nativeLabels.get(inst.indicatorId) ?? inst.indicatorId;
+            const favId = nativeFavoriteId(inst.instanceId);
+            return (
+              <ActiveRow
+                key={inst.instanceId}
+                label={label}
+                starred={favSet.has(favId)}
+                editing={false}
+                onStar={() => onToggleFavorite(favId)}
+                onRemove={() => dequeueNativeInstance(inst.instanceId)}
+              />
+            );
+          })}
         </div>
       ) : null}
     </div>
@@ -180,7 +176,7 @@ function ActiveRow({
   return (
     <div className="px-0.5">
       <div className="flex items-center gap-0.5">
-        <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-zinc-100" title={label}>
+        <span className="min-w-0 flex-1 truncate font-mono text-[11px]" title={label}>
           {label}
         </span>
         <button
@@ -198,7 +194,7 @@ function ActiveRow({
             title="Editar"
             aria-label={`Editar ${label}`}
             onClick={onEdit}
-            className={`rounded p-0.5 hover:bg-white/[0.06] ${editing ? "text-[#00FF66]" : "text-zinc-600 hover:text-zinc-300"}`}
+            className={`rounded p-0.5 hover:bg-white/[0.06] ${editing ? "text-[#C8CCF0]" : "text-zinc-600 hover:text-zinc-300"}`}
           >
             <Pencil className="h-3 w-3" strokeWidth={1.75} />
           </button>

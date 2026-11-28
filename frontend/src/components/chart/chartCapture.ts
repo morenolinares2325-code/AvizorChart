@@ -50,14 +50,14 @@ export async function captureChartPane(root: HTMLElement, ticker: string, interv
     throw new Error("No se pudo crear el lienzo de captura.");
   }
   ctx.scale(dpr, dpr);
-  const fill = getComputedStyle(root).backgroundColor || "#050508";
-  ctx.fillStyle = fill === "rgba(0, 0, 0, 0)" || fill === "transparent" ? "#050508" : fill;
+  const fill = getComputedStyle(root).backgroundColor || "#2e2e48";
+  ctx.fillStyle = fill === "rgba(0, 0, 0, 0)" || fill === "transparent" ? "#2e2e48" : fill;
   ctx.fillRect(0, 0, width, height);
 
   const layers = [
-    ...root.querySelectorAll("canvas"),
-    ...root.querySelectorAll("img"),
-    ...root.querySelectorAll("svg"),
+    ...Array.from(root.querySelectorAll("canvas")),
+    ...Array.from(root.querySelectorAll("img")),
+    ...Array.from(root.querySelectorAll("svg")),
   ];
   for (const node of layers) {
     const box = node.getBoundingClientRect();

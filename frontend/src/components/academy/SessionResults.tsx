@@ -26,8 +26,8 @@ export function SessionResults({ trades, balance, onRestart, onClose }: SessionR
   const ordered = [...trades].reverse();
 
   return (
-    <div className="absolute inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#050508]/94 p-4 backdrop-blur-md">
-      <div className="relative w-full max-w-3xl rounded-2xl border border-[#1F1F2E] bg-[#0A0A0F] p-6 shadow-2xl sm:p-8">
+    <div className="absolute inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#2e2e48]/94 p-4 backdrop-blur-md">
+      <div className="relative w-full max-w-3xl rounded-2xl border border-[#38384a] bg-[#3a3a5c] p-6 shadow-2xl sm:p-8">
         <button
           type="button"
           onClick={onClose}
@@ -36,13 +36,13 @@ export function SessionResults({ trades, balance, onRestart, onClose }: SessionR
         >
           <X className="h-4 w-4" />
         </button>
-        <p className="inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.2em] text-[#00FF66]">
+        <p className="inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.2em] text-[#C8CCF0]">
           <Trophy className="h-3.5 w-3.5" />
           Formación Directa · resultado de sesión
         </p>
         <h2
           className={`mt-3 text-3xl font-bold tracking-[0.04em] sm:text-4xl ${
-            positive ? "text-[#00FF66]" : "text-[#EF5350]"
+            positive ? "text-[#C8CCF0]" : "text-[#EF5350]"
           }`}
         >
           {positive ? "CONGRATULATIONS TRADER!" : "FAIL: NEEDS MORE DISCIPLINE"}
@@ -52,7 +52,7 @@ export function SessionResults({ trades, balance, onRestart, onClose }: SessionR
         </p>
         <p
           className={`font-mono text-5xl tabular-nums tracking-tight ${
-            positive ? "text-[#00FF66]" : "text-[#EF5350]"
+            positive ? "text-[#C8CCF0]" : "text-[#EF5350]"
           }`}
         >
           {pnl >= 0 ? "+" : ""}
@@ -79,9 +79,9 @@ export function SessionResults({ trades, balance, onRestart, onClose }: SessionR
             ordered.map((trade, index) => {
               const win = trade.pnl > 0;
               const lost = trade.pnl < 0;
-              const tone = win ? "text-emerald-300" : lost ? "text-red-300" : "text-zinc-300";
+              const tone = win ? "text-accent-300" : lost ? "text-red-300" : "text-zinc-300";
               const box = win
-                ? "border-emerald-500/30 bg-emerald-500/10"
+                ? "border-accent-500/30 bg-accent-500/10"
                 : lost
                   ? "border-red-500/30 bg-red-500/10"
                   : "border-zinc-700 bg-white/[0.03]";
@@ -116,7 +116,7 @@ export function SessionResults({ trades, balance, onRestart, onClose }: SessionR
           <button
             type="button"
             onClick={onRestart}
-            className="inline-flex items-center gap-2 rounded-md bg-[#00FF66] px-4 py-2 font-mono text-[12px] font-semibold uppercase tracking-wide text-black"
+            className="inline-flex items-center gap-2 rounded-md bg-[#C8CCF0] px-4 py-2 font-mono text-[12px] font-semibold uppercase tracking-wide text-black"
           >
             <Repeat className="h-3.5 w-3.5" />
             Nueva sesión
@@ -135,9 +135,9 @@ export function SessionResults({ trades, balance, onRestart, onClose }: SessionR
 }
 
 function Stat({ label, value, tone }: { label: string; value: string; tone: "up" | "down" | "flat" }) {
-  const color = tone === "up" ? "text-emerald-300" : tone === "down" ? "text-red-300" : "text-zinc-200";
+  const color = tone === "up" ? "text-accent-300" : tone === "down" ? "text-red-300" : "text-zinc-200";
   return (
-    <div className="rounded-lg border border-[#1F1F2E] bg-[#050508] px-3 py-2">
+    <div className="rounded-lg border border-[#38384a] bg-[#2e2e48] px-3 py-2">
       <p className="font-mono text-[9px] uppercase tracking-wider text-zinc-500">{label}</p>
       <p className={`font-mono text-lg tabular-nums ${color}`}>{value}</p>
     </div>

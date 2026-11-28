@@ -4,7 +4,7 @@ export function DrawToolGlyph({ id, active }: { id: DrawToolId; active?: boolean
   return (
     <svg
       viewBox="0 0 20 20"
-      className={`h-[18px] w-[18px] shrink-0 ${active ? "text-[#00FF66]" : "text-zinc-200"}`}
+      className={`h-[18px] w-[18px] shrink-0 ${active ? "text-[#C8CCF0]" : "text-zinc-200"}`}
       fill="none"
       stroke="currentColor"
       strokeWidth="1.95"

@@ -123,7 +123,7 @@ export const DRAW_PALETTE = [
   { id: "orange", color: "#FB923C", label: "Naranja" },
   { id: "gold", color: "#FFD700", label: "Oro" },
   { id: "lime", color: "#A3E635", label: "Lima" },
-  { id: "green", color: "#00FF66", label: "Verde terminal" },
+  { id: "green", color: "#C8CCF0", label: "Verde terminal" },
   { id: "teal", color: "#2DD4BF", label: "Turquesa" },
   { id: "cyan", color: "#00E5FF", label: "Cian" },
   { id: "sky", color: "#38BDF8", label: "Celeste" },
@@ -407,7 +407,7 @@ export const TOOL_COLOR: Record<string, string> = {
   shapes: "#c4b5fd",
   waves: "#4ade80",
   text: "#e4e4e7",
-  forecast: "#00FF66",
+  forecast: "#C8CCF0",
 };
 
 /** Solo barra rápida del rail (Academia / lab); no aparece en el flyout Proyección. */
@@ -495,7 +495,7 @@ function toHex(rgb: [number, number, number]): string {
 
 export function colorForTool(id: DrawToolId, _scheme: "dark" | "light" = "dark"): string {
   if (id === "long_position") {
-    return "#00FF66";
+    return "#C8CCF0";
   }
   if (id === "short_position") {
     return "#FF3366";

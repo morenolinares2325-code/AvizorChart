@@ -8,27 +8,33 @@ import {
   LineSeries,
   LineStyle,
   createChart,
+  createSeriesMarkers,
   type IChartApi,
   type IPriceLine,
   type ISeriesApi,
+  type ISeriesMarkersPluginApi,
   type MouseEventParams,
   type SeriesType,
+  type Time,
 } from "lightweight-charts";
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import type { BuiltIndicator } from "@/components/chart/chartIndicatorBuilder";
 import type { IndicatorSettingsMap } from "@/components/chart/chartIndicatorSettings";
-import { DOMENEC_LEGEND, domenecCandleColors } from "@/components/chart/chartDomenec";
+import { domenecCandleColors } from "@/components/chart/chartDomenec";
 import { priceBarsForType, type ChartPriceType } from "@/components/chart/chartPriceTypes";
 import type { DrawingId, IndicatorId } from "@/components/chart/chartTypes";
 import {
   applyVisualTheme,
+  chartLayoutBackground,
   chartSurfaceStyle,
   DEFAULT_CHART_THEME,
   neonAmount,
   neonGlowPx,
   type ChartVisualTheme,
 } from "@/components/chart/chartVisualTheme";
+import { CHART_DARK_PANEL } from "@/lib/uiClasses";
 import { applyPriceLevels, layoutChartPanes, syncLwIndicators, type OscPaneView } from "@/components/chart/lw/applyIndicators";
+import { volumeSensitivityFromSettings } from "@/lib/chartVolumeSensitivity";
 import {
   clearLciIndicators,
   lciHoverSeries,
@@ -53,6 +59,10 @@ import { syncEnabledBuilderScripts } from "@/lib/builderChartRuntime";
 import { OAK_REPLAY_EVENT } from "@/lib/syncBuilderScriptsToChart";
 import type { CandlePayload } from "@/lib/marketApi";
 import type { OakScriptJob } from "@/services/pineEngineService";
+import {
+  SUPERTREND_BUY_SELL_ID,
+  supertrendBuySellMarkers,
+} from "@/components/chart/supertrendBuySell";
 
 interface LwChartCanvasProps {
   data: CandlePayload;
@@ -69,6 +79,8 @@ interface LwChartCanvasProps {
   chartType?: ChartPriceType;
   onInstance?: (chart: ChartEngine | null) => void;
   onViewChange?: () => void;
+  /** Arena / replay: no recentrar ni resetear zoom al crecer el histórico. */
+  preserveViewOnDataGrow?: boolean;
   children?: ReactNode;
 }
 
@@ -216,6 +228,21 @@ function fitKeyOf(data: CandlePayload, chartType: ChartPriceType, bars: LwBar[])
   return `${data.ticker}:${data.interval}:${chartType}:${bars[0]?.time ?? 0}`;
 }
 
+function lwLayoutBackground(theme: ChartVisualTheme) {
+  const cfg = chartLayoutBackground(theme);
+  if (cfg.kind === "vertical") {
+    return {
+      type: ColorType.VerticalGradient,
+      topColor: cfg.topColor,
+      bottomColor: cfg.bottomColor,
+    };
+  }
+  if (cfg.kind === "transparent") {
+    return { type: ColorType.Solid, color: "transparent" };
+  }
+  return { type: ColorType.Solid, color: cfg.color };
+}
+
 function applyMainData(series: ISeriesApi<SeriesType>, bars: LwBar[], chartType: ChartPriceType): void {
   if (chartType === "line" || chartType === "scatter" || chartType === "area") {
     series.setData(bars.map((bar) => ({ time: bar.time, value: bar.close })));
@@ -329,11 +356,14 @@ export const LwChartCanvas = memo(function LwChartCanvas({
   chartType = "candles",
   onInstance,
   onViewChange,
+  preserveViewOnDataGrow = false,
   children,
 }: LwChartCanvasProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
+  const engineRef = useRef<ChartEngine | null>(null);
   const seriesRef = useRef<ISeriesApi<SeriesType> | null>(null);
+  const seriesMarkersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   const barsRef = useRef<LwBar[]>([]);
   const overlaysRef = useRef(new Map<string, ISeriesApi<SeriesType>>());
   const priceLinesRef = useRef<IPriceLine[]>([]);
@@ -358,8 +388,20 @@ export const LwChartCanvas = memo(function LwChartCanvas({
     const look = applyVisualTheme(theme);
     const chart = createChart(host, {
       autoSize: true,
+      handleScroll: {
+        mouseWheel: true,
+        pressedMouseMove: true,
+        horzTouchDrag: true,
+        vertTouchDrag: true,
+      },
+      handleScale: {
+        axisPressedMouseMove: { time: true, price: true },
+        axisDoubleClickReset: { time: true, price: true },
+        mouseWheel: true,
+        pinch: true,
+      },
       layout: {
-        background: { type: ColorType.Solid, color: look.background },
+        background: lwLayoutBackground(theme),
         textColor: look.axis,
         fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
         attributionLogo: false,
@@ -408,6 +450,7 @@ export const LwChartCanvas = memo(function LwChartCanvas({
       () => barsRef.current,
       () => seriesRef.current,
     );
+    engineRef.current = engine;
     onInstance?.(engine);
     publishAvizorChart({ chart, data });
     const bump = () => onViewChange?.();
@@ -452,6 +495,7 @@ export const LwChartCanvas = memo(function LwChartCanvas({
       window.removeEventListener(CHART_CENTER_EVENT, onCenter);
       window.removeEventListener(CHART_RIGHT_PAD_EVENT, onPad);
       window.removeEventListener(OAK_REPLAY_EVENT, onOakReplay);
+      engineRef.current = null;
       chart.timeScale().unsubscribeVisibleLogicalRangeChange(bump);
       chart.unsubscribeCrosshairMove(onMove);
       onInstance?.(null);
@@ -461,6 +505,7 @@ export const LwChartCanvas = memo(function LwChartCanvas({
       chart.remove();
       chartRef.current = null;
       seriesRef.current = null;
+      seriesMarkersRef.current = null;
       clearAvizorChart();
     };
     // Chart instance lives across indicator toggles; recreate only on symbol/interval.
@@ -484,7 +529,7 @@ export const LwChartCanvas = memo(function LwChartCanvas({
     chart.applyOptions({
       layout: {
         textColor: look.axis,
-        background: { type: ColorType.Solid, color: look.background },
+        background: lwLayoutBackground(theme),
         panes: {
           enableResize: true,
           separatorColor: look.grid,
@@ -515,11 +560,20 @@ export const LwChartCanvas = memo(function LwChartCanvas({
       timeScale: { borderColor: look.grid, timeVisible: /[mhs]/.test(data.interval) },
     });
 
+    const prevBarCount = barsRef.current.length;
     const bars = toBars(data, chartType);
     barsRef.current = bars;
 
     const existingMain = seriesRef.current;
     const typeChanged = chartTypeRef.current !== chartType || !existingMain;
+    let savedLogicalRange: { from: number; to: number } | null = null;
+    if (typeChanged && existingMain) {
+      try {
+        savedLogicalRange = chart.timeScale().getVisibleLogicalRange();
+      } catch {
+        savedLogicalRange = null;
+      }
+    }
     if (typeChanged) {
       if (existingMain) {
         try {
@@ -529,8 +583,14 @@ export const LwChartCanvas = memo(function LwChartCanvas({
         }
       }
       seriesRef.current = createMainSeries(chart, look, chartType);
+      seriesMarkersRef.current = createSeriesMarkers(seriesRef.current, []);
       chartTypeRef.current = chartType;
       priceLinesRef.current = [];
+      try {
+        chart.priceScale("right").setAutoScale(true);
+      } catch {
+        /* ignore */
+      }
     } else {
       styleMainSeries(existingMain, look, chartType);
     }
@@ -539,9 +599,21 @@ export const LwChartCanvas = memo(function LwChartCanvas({
     if (!main) {
       return;
     }
+  const grewBars =
+    preserveViewOnDataGrow && prevBarCount > 0 && bars.length > prevBarCount && bars.length - prevBarCount <= 4;
+  if (!savedLogicalRange && grewBars) {
+    try {
+      savedLogicalRange = chart.timeScale().getVisibleLogicalRange();
+    } catch {
+      savedLogicalRange = null;
+    }
+  }
     applyMainData(main, bars, chartType);
     const priceFormat = priceFormatFromBars(bars);
     main.applyOptions({ priceFormat });
+    const volumeSensitivity = indicators.has("vol_hist")
+      ? volumeSensitivityFromSettings(indicatorSettings)
+      : 1;
     const allocPane = makePaneAllocator();
     const lciViews = syncLciIndicators(chart, main, bars, indicators, indicatorSettings, allocPane);
     const oakViews = syncLwIndicators(
@@ -552,8 +624,13 @@ export const LwChartCanvas = memo(function LwChartCanvas({
       builtIndicators,
       oakScripts,
       allocPane,
+      indicators,
+      indicatorSettings,
+      volumeSensitivity,
     );
-    layoutChartPanes(chart, look);
+    layoutChartPanes(chart, look, {
+      volumeOverlay: indicators.has("vol_hist"),
+    });
     const oscViews = [...lciViews, ...oakViews];
     oscViewsRef.current = oscViews;
     setOscLegend(framesFromViews(chart, oscViews, null));
@@ -564,21 +641,56 @@ export const LwChartCanvas = memo(function LwChartCanvas({
       title: item.kind === "resistance" ? "R" : "S",
     }));
     if (tradeGuide) {
-      levels.push({ price: tradeGuide.entry, color: look.uiAccent, title: "ENT" });
-      if (tradeGuide.sl) {
-        levels.push({ price: tradeGuide.sl, color: look.bear, title: "SL" });
+      levels.push({
+        price: tradeGuide.entry,
+        color: look.uiAccent,
+        title: "ENT",
+        lineWidth: 1,
+        lineStyle: 2,
+      });
+      if (tradeGuide.sl != null && Number.isFinite(tradeGuide.sl)) {
+        levels.push({
+          price: tradeGuide.sl,
+          color: "#EF5350",
+          title: "SL",
+          lineWidth: 2,
+          lineStyle: 0,
+        });
       }
-      if (tradeGuide.tp) {
-        levels.push({ price: tradeGuide.tp, color: look.bull, title: "TP" });
+      if (tradeGuide.tp != null && Number.isFinite(tradeGuide.tp)) {
+        levels.push({
+          price: tradeGuide.tp,
+          color: "#26A69A",
+          title: "TP",
+          lineWidth: 2,
+          lineStyle: 0,
+        });
       }
     }
     priceLinesRef.current = applyPriceLevels(main as never, levels, priceLinesRef.current);
 
-    const nextFit = fitKeyOf(data, chartType, bars);
-    if (fitKeyRef.current !== nextFit) {
-      fitKeyRef.current = nextFit;
-      applyNormalCandleScale(chart.timeScale());
+    if (!seriesMarkersRef.current) {
+      seriesMarkersRef.current = createSeriesMarkers(main, []);
+    }
+    seriesMarkersRef.current.setMarkers(
+      indicators.has(SUPERTREND_BUY_SELL_ID) ? supertrendBuySellMarkers(bars) : [],
+    );
+
+    if (savedLogicalRange) {
+      try {
+        chart.timeScale().setVisibleLogicalRange(savedLogicalRange);
+      } catch {
+        /* ignore */
+      }
+      fitKeyRef.current = fitKeyOf(data, chartType, bars);
       onViewChange?.();
+    } else {
+      const nextFit = fitKeyOf(data, chartType, bars);
+      if (fitKeyRef.current !== nextFit) {
+        fitKeyRef.current = nextFit;
+        applyNormalCandleScale(chart.timeScale());
+        onViewChange?.();
+      }
     }
 
     const builderErrors = syncEnabledBuilderScripts(enabledBuilderScripts, chart, data);
@@ -597,6 +709,7 @@ export const LwChartCanvas = memo(function LwChartCanvas({
     onViewChange,
     theme,
     tradeGuide,
+    preserveViewOnDataGrow,
   ]);
 
   return (
@@ -612,10 +725,10 @@ export const LwChartCanvas = memo(function LwChartCanvas({
       {oscLegend.map((frame) => (
         <div
           key={frame.pane}
-          className="pointer-events-none absolute left-3 z-[4] flex max-w-[72%] flex-wrap items-baseline gap-x-2.5 gap-y-0.5 rounded bg-[#050508]/55 px-1.5 py-0.5 font-mono text-[10px] leading-tight"
+          className={`pointer-events-none absolute left-3 z-[4] flex max-w-[72%] flex-wrap items-baseline gap-x-2.5 gap-y-0.5 rounded bg-[#2e2e48]/80 px-1.5 py-0.5 font-mono text-[10px] leading-tight text-white ${CHART_DARK_PANEL}`}
           style={{ top: frame.top }}
         >
-          <span className="uppercase tracking-[0.14em] text-zinc-500">{frame.title}</span>
+          <span className="uppercase tracking-[0.14em] text-zinc-100">{frame.title}</span>
           {frame.items.map((item) => (
             <span key={item.key} style={{ color: item.color }}>
               {item.label ? `${item.label} ${item.value}` : item.value}
@@ -655,7 +768,7 @@ export const LwChartCanvas = memo(function LwChartCanvas({
             <p
               className="font-mono text-sm"
               style={{
-                color: data.changePct >= 0 ? "rgba(34,197,94,0.45)" : "rgba(239,68,68,0.45)",
+                color: data.changePct >= 0 ? "rgba(184,188,216,0.45)" : "rgba(239,68,68,0.45)",
               }}
             >
               {data.changePct >= 0 ? "+" : ""}
@@ -665,16 +778,6 @@ export const LwChartCanvas = memo(function LwChartCanvas({
         </div>
       ) : null}
       {children}
-      {chartType === "domenec" ? (
-        <ul className="pointer-events-none absolute bottom-8 left-14 z-[3] grid max-w-[22rem] grid-cols-2 gap-x-3 gap-y-0.5 rounded border border-white/10 bg-[#050508]/75 px-2 py-1.5">
-          {DOMENEC_LEGEND.map((item) => (
-            <li key={item.color} className="flex items-center gap-1.5">
-              <span className="h-2 w-2 shrink-0 rounded-[2px]" style={{ background: item.color }} />
-              <span className="truncate font-mono text-[9px] leading-tight text-zinc-300">{item.label}</span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
     </div>
   );
 });

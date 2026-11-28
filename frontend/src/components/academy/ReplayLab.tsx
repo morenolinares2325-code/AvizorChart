@@ -16,7 +16,6 @@ import {
   type DrawingId,
   type IndicatorId,
   type RangePresetId,
-  type WatchlistId,
 } from "@/components/chart/chartTypes";
 import type { AutoSROptions } from "@/components/chart/ChartAutoSRMenu";
 import {
@@ -66,10 +65,18 @@ import {
 import { SessionResults } from "@/components/academy/SessionResults";
 import { SenseiBanner } from "@/components/academy/SenseiBanner";
 import { collapseTradeBoxDrawings, latestTradeBoxPlan } from "@/lib/tradeBoxPlan";
+import {
+  defaultArenaSlTp,
+  fmtArenaPrice,
+  parseArenaPriceInput,
+} from "@/lib/arenaTradeLevels";
+import { LevelToggle } from "@/components/league/LevelToggle";
+import { buildSenseiMarketContext } from "@/lib/senseiMarketContext";
+import { CARD_GREY_METAL, TICKER_METAL } from "@/lib/uiClasses";
 import type { CSSProperties } from "react";
 
 const EMPTY_DRAWINGS = new Set<DrawingId>();
-const LAB_INDICATORS: IndicatorId[] = ["ema20", "ema50", "vol_hist"];
+const LAB_INDICATORS: IndicatorId[] = [];
 
 function toggleSet<T>(current: Set<T>, id: T): Set<T> {
   const next = new Set(current);
@@ -109,6 +116,9 @@ export function ReplayLab() {
   const [unit, setUnit] = useState<SizeUnit>("shares");
   const [sl, setSl] = useState("");
   const [tp, setTp] = useState("");
+  const [slEnabled, setSlEnabled] = useState(true);
+  const [tpEnabled, setTpEnabled] = useState(true);
+  const pendingSideRef = useRef<OrderSide>("buy");
   const [headline, setHeadline] = useState(
     "Hoy no busco héroes. Busco un plan, un stop y un size que no te rompa.",
   );
@@ -120,7 +130,6 @@ export function ReplayLab() {
   const [locked, setLocked] = useState(false);
   const [userDrawings, setUserDrawings] = useState<UserDrawing[]>([]);
   const [autoSR, setAutoSR] = useState<AutoSROptions>({ horizontal: false, diagonal: false });
-  const [watchlist, setWatchlist] = useState<WatchlistId>("core");
   const [theme, setTheme] = useState<ChartVisualTheme>(() =>
     normalizeChartTheme({ ...DEFAULT_CHART_THEME, scheme: "dark" }),
   );
@@ -147,6 +156,13 @@ export function ReplayLab() {
   const agentBrief = useMemo(
     () => (visible ? buildAgentBrief(ticker, visible.values, visible.volumes, []) : null),
     [ticker, visible],
+  );
+  const marketHints = useMemo(
+    () =>
+      visible && agentBrief
+        ? buildSenseiMarketContext(agentBrief, visible.values, visible.volumes)
+        : undefined,
+    [agentBrief, visible],
   );
 
   const onLabDrawings = useCallback((next: UserDrawing[]) => {
@@ -204,8 +220,47 @@ export function ReplayLab() {
       streak,
       pnl: partial.pnl,
       reason: partial.reason,
+      market: marketHints,
     }),
-    [balance, interval, last, qty, sl, streak, ticker, tp, unit, vol],
+    [balance, interval, last, marketHints, qty, sl, streak, ticker, tp, unit, vol],
+  );
+
+  const applyLevels = useCallback(
+    (nextSl: number | null, nextTp: number | null) => {
+      const slPrice = slEnabled ? nextSl : null;
+      const tpPrice = tpEnabled ? nextTp : null;
+      if (slEnabled) {
+        setSl(slPrice != null ? fmtArenaPrice(slPrice) : "");
+      }
+      if (tpEnabled) {
+        setTp(tpPrice != null ? fmtArenaPrice(tpPrice) : "");
+      }
+      setPosition((pos) => (pos ? { ...pos, sl: slPrice, tp: tpPrice } : pos));
+    },
+    [slEnabled, tpEnabled],
+  );
+
+  const onTradeGuideChange = useCallback(
+    (next: { sl: number | null; tp: number | null }) => {
+      applyLevels(next.sl, next.tp);
+      if (positionRef.current) {
+        const pos = positionRef.current;
+        const pick = localCoach(
+          coachPayload({
+            kind: "levels",
+            side: pos.side,
+            entry: pos.entry,
+            sl: slEnabled ? next.sl : null,
+            tp: tpEnabled ? next.tp : null,
+            qty: pos.qty,
+            unit: pos.unit,
+          }),
+          memoryRef.current,
+        );
+        speak(pick.text, pick.tone, pick.id);
+      }
+    },
+    [applyLevels, coachPayload, slEnabled, speak, tpEnabled],
   );
 
   useEffect(() => {
@@ -213,13 +268,16 @@ export function ReplayLab() {
       if (positionRef.current) {
         return;
       }
-      const pick = idleSensei({ ticker, interval, atrPct: vol, streak }, memoryRef.current);
+      const pick = idleSensei(
+        { ticker, interval, atrPct: vol, streak, ...marketHints },
+        memoryRef.current,
+      );
       memoryRef.current = rememberSensei(memoryRef.current, pick);
       setHeadline(pick.text);
       setHeadlineTone(pick.tone);
     }, 13000);
     return () => window.clearInterval(id);
-  }, [interval, streak, ticker, vol]);
+  }, [interval, marketHints, streak, ticker, vol]);
 
   const settle = useCallback(
     (open: OpenPosition, exit: number, reason: ExitReason, stamp: string) => {
@@ -274,6 +332,23 @@ export function ReplayLab() {
     [coachPayload, speak, ticker],
   );
 
+  useEffect(() => {
+    if (!position || !lastBar) {
+      return;
+    }
+    const hit = hitStopOrTarget(lastBar, position);
+    if (!hit) {
+      return;
+    }
+    const exitPrice =
+      hit === "sl"
+        ? (position.sl as number)
+        : hit === "tp"
+          ? (position.tp as number)
+          : last;
+    settle(position, exitPrice, hit, lastDate);
+  }, [cursor, last, lastBar, lastDate, position, settle]);
+
   const step = useCallback(() => {
     setCursor((current) => {
       if (!full || current >= full.values.length) {
@@ -283,14 +358,6 @@ export function ReplayLab() {
       const next = current + 1;
       const bar = full.values[next - 1];
       const stamp = full.dates[next - 1] ?? "";
-      const open = positionRef.current;
-      if (open && bar) {
-        const hit = hitStopOrTarget(bar, open);
-        if (hit) {
-          const price = hit === "sl" ? (open.sl as number) : (open.tp as number);
-          window.setTimeout(() => settle(open, price, hit, stamp), 0);
-        }
-      }
       if (next >= full.values.length) {
         setPlaying(false);
         window.setTimeout(() => setResults(true), 80);
@@ -312,12 +379,14 @@ export function ReplayLab() {
     if (!visible || position) {
       return;
     }
+    pendingSideRef.current = side;
+    const defaults = defaultArenaSlTp(side, last);
     const stop =
       levels?.sl ??
-      (sl.trim() && Number.isFinite(Number(sl)) ? Number(sl) : null);
+      (slEnabled ? parseArenaPriceInput(sl) ?? defaults.sl : null);
     const take =
       levels?.tp ??
-      (tp.trim() && Number.isFinite(Number(tp)) ? Number(tp) : null);
+      (tpEnabled ? parseArenaPriceInput(tp) ?? defaults.tp : null);
     if (stop != null && !Number.isFinite(stop)) {
       return;
     }
@@ -336,6 +405,12 @@ export function ReplayLab() {
       openedAt: lastDate,
       openedIndex: cursor,
     };
+    if (slEnabled && stop != null) {
+      setSl(fmtArenaPrice(stop));
+    }
+    if (tpEnabled && take != null) {
+      setTp(fmtArenaPrice(take));
+    }
     setPosition(next);
     setMarkers((current) => [
       ...current,
@@ -380,6 +455,8 @@ export function ReplayLab() {
       position,
       sl,
       tp,
+      slEnabled,
+      tpEnabled,
       qty,
       unit,
       last,
@@ -389,6 +466,33 @@ export function ReplayLab() {
       speak,
     ],
   );
+
+  function presetSlTp() {
+    if (!last) {
+      return;
+    }
+    const side = position?.side ?? pendingSideRef.current;
+    const { sl: s, tp: t } = defaultArenaSlTp(side, position?.entry ?? last);
+    applyLevels(slEnabled ? s : null, tpEnabled ? t : null);
+  }
+
+  function handleSlInput(value: string) {
+    if (!slEnabled) {
+      return;
+    }
+    setSl(value);
+    const parsed = parseArenaPriceInput(value);
+    setPosition((pos) => (pos ? { ...pos, sl: parsed } : pos));
+  }
+
+  function handleTpInput(value: string) {
+    if (!tpEnabled) {
+      return;
+    }
+    setTp(value);
+    const parsed = parseArenaPriceInput(value);
+    setPosition((pos) => (pos ? { ...pos, tp: parsed } : pos));
+  }
 
   function applyBoxPlanToInputs() {
     if (!boxPlan) {
@@ -432,8 +536,19 @@ export function ReplayLab() {
   }
 
   const tradeGuide = position
-    ? { entry: position.entry, sl: position.sl, tp: position.tp, side: position.side }
+    ? {
+        entry: position.entry,
+        sl: slEnabled ? position.sl : null,
+        tp: tpEnabled ? position.tp : null,
+        side: position.side,
+      }
     : null;
+  const slPlaceholder = last
+    ? fmtArenaPrice(defaultArenaSlTp(pendingSideRef.current, last).sl)
+    : undefined;
+  const tpPlaceholder = last
+    ? fmtArenaPrice(defaultArenaSlTp(pendingSideRef.current, last).tp)
+    : undefined;
 
   function applyScheme(next: ChartScheme) {
     saveChartScheme(next);
@@ -483,9 +598,6 @@ export function ReplayLab() {
         assetName={assetName}
         autoSR={autoSR}
         onAutoSR={setAutoSR}
-        agentBrief={agentBrief}
-        watchlist={watchlist}
-        onWatchlist={setWatchlist}
         split={1}
         onSplit={() => undefined}
         onUndock={() => undefined}
@@ -512,6 +624,7 @@ export function ReplayLab() {
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           {visible ? (
             <ChartPane
+              goldMetalFrame
               ticker={ticker}
               interval={interval}
               period={RANGE_PRESETS.find((item) => item.id === range)?.period ?? "1y"}
@@ -532,6 +645,10 @@ export function ReplayLab() {
               onFocus={() => undefined}
               dataOverride={visible}
               tradeGuide={tradeGuide}
+              tradeGuideDraggable={Boolean(position)}
+              tradeSlEnabled={slEnabled}
+              tradeTpEnabled={tpEnabled}
+              onTradeGuideChange={onTradeGuideChange}
               tradeMarkers={markers}
               chartType={chartType}
               onToggleIndicator={(id) => setIndicators(Array.from(toggleSet(indicatorSet, id)))}
@@ -556,33 +673,43 @@ export function ReplayLab() {
           )}
         </div>
 
-        <aside className="flex w-[300px] shrink-0 flex-col border-l border-[#1F1F2E] bg-[#0A0A0F]">
-          <div className="border-b border-[#1F1F2E] p-3">
-            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-500">Balance</p>
-            <p className="mt-1 font-mono text-3xl tabular-nums tracking-tight text-white">{equity.toFixed(2)}</p>
-            <p className="mt-1 font-mono text-[11px] uppercase tracking-wide text-zinc-400">Cuenta simulada</p>
-            <div className="mt-2 grid grid-cols-2 gap-2 font-mono text-[11px]">
-              <p className="text-zinc-500">
-                Realizado <span className="text-zinc-200">{balance.toFixed(2)}</span>
+        <aside className="flex w-[300px] shrink-0 flex-col gap-2 overflow-y-auto border-l border-[#6e6ea8]/40 bg-gradient-to-b from-[#2a2a42] to-[#222238] p-2">
+          <div className={`relative shrink-0 overflow-hidden rounded-2xl p-3.5 ${CARD_GREY_METAL}`}>
+            <p className="relative z-[2] font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-[#d0d4f8]">
+              Balance
+            </p>
+            <p
+              className={`relative z-[2] mt-1 font-mono text-3xl font-bold tabular-nums tracking-tight ${TICKER_METAL}`}
+            >
+              {equity.toFixed(2)}
+            </p>
+            <p className="relative z-[2] mt-1 font-mono text-[11px] font-semibold uppercase tracking-wide text-zinc-200">
+              Cuenta simulada
+            </p>
+            <div className="relative z-[2] mt-3 grid grid-cols-2 gap-2 font-mono text-[11px]">
+              <p className="text-zinc-300">
+                Realizado <span className="font-semibold text-zinc-50">{balance.toFixed(2)}</span>
               </p>
-              <p className={floating >= 0 ? "text-emerald-400" : "text-red-400"}>
+              <p className={floating >= 0 ? "font-semibold text-emerald-300" : "font-semibold text-rose-300"}>
                 Flotante {floating >= 0 ? "+" : ""}
                 {floating.toFixed(2)}
               </p>
             </div>
-            <p className="mt-2 font-mono text-[11px] text-zinc-400">
+            <p className="relative z-[2] mt-2 font-mono text-[11px] font-medium text-zinc-100">
               {ticker} · {interval}
-              {position ? ` · ${position.side.toUpperCase()} abierta` : ""}
+              {position ? (
+                <span className="text-amber-200/95"> · {position.side.toUpperCase()} abierta</span>
+              ) : null}
             </p>
           </div>
 
-          <div className="space-y-2 p-3">
-            <p className="font-mono text-[10px] leading-4 text-zinc-500">
-              Define <span className="text-zinc-300">tamaño, SL y TP</span> aquí y pulsa BUY o SELL. Las cajas del
-              rail son opcionales (solo referencia visual).
+          <div className={`relative min-h-0 flex-1 space-y-2 overflow-y-auto rounded-2xl p-3.5 ${CARD_GREY_METAL}`}>
+            <p className="relative z-[2] font-mono text-[10px] font-medium leading-relaxed text-zinc-100">
+              Pulsa <span className="text-amber-100/95">BUY/SELL</span> para SL/TP automáticos en el gráfico (arrástralos
+              con el ratón). El maestro reacciona a volumen, estructura y riesgo.
             </p>
-            <div className="grid grid-cols-2 gap-2">
-              <label className="block font-mono text-[10px] text-zinc-500">
+            <div className="relative z-[2] grid grid-cols-2 gap-2">
+              <label className="block font-mono text-[10px] font-semibold uppercase tracking-wide text-zinc-300">
                 Tamaño
                 <input
                   type="number"
@@ -590,61 +717,84 @@ export function ReplayLab() {
                   step={1}
                   value={qty}
                   onChange={(event) => setQty(Number(event.target.value) || 1)}
-                  className="mt-1 h-8 w-full rounded border border-[#1F1F2E] bg-[#050508] px-2 font-mono text-[12px] text-white"
+                  className="mt-1 h-8 w-full rounded-lg border border-[#6e6ea8]/45 bg-[#161622]/90 px-2 font-mono text-[12px] font-medium text-zinc-50 outline-none focus:border-amber-400/45"
                 />
               </label>
-              <label className="block font-mono text-[10px] text-zinc-500">
+              <label className="block font-mono text-[10px] font-semibold uppercase tracking-wide text-zinc-300">
                 Unidad
                 <select
                   value={unit}
                   onChange={(event) => setUnit(event.target.value as SizeUnit)}
-                  className="mt-1 h-8 w-full rounded border border-[#1F1F2E] bg-[#050508] px-1 text-[11px] text-white"
+                  className="mt-1 h-8 w-full rounded-lg border border-[#6e6ea8]/45 bg-[#161622]/90 px-1 text-[11px] font-medium text-zinc-50 outline-none focus:border-amber-400/45"
                 >
                   <option value="shares">Acciones</option>
                   <option value="lots">Lotes (×100)</option>
                 </select>
               </label>
-              <label className="block font-mono text-[10px] text-zinc-500">
-                Stop Loss
+              <label className="block font-mono text-[10px] font-semibold uppercase tracking-wide text-zinc-300">
+                <span className="mb-1 flex items-center justify-between gap-1">
+                  Stop Loss
+                  <LevelToggle label="SL" active={slEnabled} onToggle={() => setSlEnabled((v) => !v)} tone="sl" />
+                </span>
                 <input
                   value={sl}
-                  onChange={(event) => setSl(event.target.value)}
-                  placeholder={last ? fmtPx(last * 0.98) : "precio"}
-                  className="mt-1 h-8 w-full rounded border border-[#EF5350]/35 bg-[#050508] px-2 font-mono text-[12px] text-white"
+                  onChange={(event) => handleSlInput(event.target.value)}
+                  disabled={!slEnabled}
+                  placeholder={slPlaceholder ?? (last ? fmtPx(last * 0.98) : "precio")}
+                  className="mt-1 h-8 w-full rounded-lg border border-rose-400/40 bg-[#161622]/90 px-2 font-mono text-[12px] font-medium text-zinc-50 outline-none placeholder:text-zinc-500 focus:border-rose-400/55 disabled:opacity-40"
                 />
               </label>
-              <label className="block font-mono text-[10px] text-zinc-500">
-                Take Profit
+              <label className="block font-mono text-[10px] font-semibold uppercase tracking-wide text-zinc-300">
+                <span className="mb-1 flex items-center justify-between gap-1">
+                  Take Profit
+                  <LevelToggle label="TP" active={tpEnabled} onToggle={() => setTpEnabled((v) => !v)} tone="tp" />
+                </span>
                 <input
                   value={tp}
-                  onChange={(event) => setTp(event.target.value)}
-                  placeholder={last ? fmtPx(last * 1.04) : "precio"}
-                  className="mt-1 h-8 w-full rounded border border-[#26A69A]/35 bg-[#050508] px-2 font-mono text-[12px] text-white"
+                  onChange={(event) => handleTpInput(event.target.value)}
+                  disabled={!tpEnabled}
+                  placeholder={tpPlaceholder ?? (last ? fmtPx(last * 1.04) : "precio")}
+                  className="mt-1 h-8 w-full rounded-lg border border-emerald-400/40 bg-[#161622]/90 px-2 font-mono text-[12px] font-medium text-zinc-50 outline-none placeholder:text-zinc-500 focus:border-emerald-400/55 disabled:opacity-40"
                 />
               </label>
             </div>
+            {last ? (
+              <button
+                type="button"
+                onClick={presetSlTp}
+                className="relative z-[2] w-full rounded-lg border border-[#6e6ea8]/45 bg-black/20 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-zinc-200 hover:border-amber-400/40 hover:text-amber-100"
+              >
+                Restaurar SL/TP sugeridos (−2% / +4%)
+              </button>
+            ) : null}
             {boxPlan ? (
               <button
                 type="button"
                 onClick={applyBoxPlanToInputs}
-                className="w-full rounded border border-[#1F1F2E] py-1.5 font-mono text-[10px] uppercase tracking-wide text-zinc-400 hover:border-[#00FF66]/35 hover:text-[#00FF66]"
+                className="relative z-[2] w-full rounded-lg border border-[#6e6ea8]/45 bg-black/20 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-zinc-200 hover:border-amber-400/40 hover:text-amber-100"
               >
                 Copiar SL/TP desde caja del gráfico
               </button>
             ) : null}
             {risk != null && last ? (
-              <p className="font-mono text-[10px] text-zinc-500">
-                Riesgo ≈ {risk.toFixed(2)} ({((risk / START_BALANCE) * 100).toFixed(2)}%)
+              <p className="relative z-[2] font-mono text-[10px] text-zinc-200">
+                Riesgo ≈ <span className="font-semibold text-zinc-50">{risk.toFixed(2)}</span> (
+                {((risk / START_BALANCE) * 100).toFixed(2)}%)
               </p>
             ) : (
-              <p className="font-mono text-[10px] text-amber-500/80">Sin SL el riesgo no se calcula; puedes operar igual.</p>
+              <p className="relative z-[2] font-mono text-[10px] font-medium text-amber-200/90">
+                Sin SL el riesgo no se calcula; puedes operar igual.
+              </p>
             )}
-            <div className="grid grid-cols-2 gap-2">
+            <div className="relative z-[2] grid grid-cols-2 gap-2">
               <button
                 type="button"
                 disabled={!visible || Boolean(position)}
-                onClick={() => openOrder("buy")}
-                className="inline-flex h-11 items-center justify-center gap-1.5 rounded-md bg-[#26A69A] font-mono text-[13px] font-bold tracking-[0.14em] text-black disabled:opacity-40"
+                onClick={() => {
+                  pendingSideRef.current = "buy";
+                  openOrder("buy");
+                }}
+                className="inline-flex h-11 items-center justify-center gap-1.5 rounded-md bg-[#26A69A] font-mono text-[13px] font-bold tracking-[0.14em] text-black shadow-[0_0_14px_rgba(38,166,154,0.25)] disabled:opacity-40"
               >
                 <TrendingUp className="h-4 w-4" />
                 BUY
@@ -652,8 +802,11 @@ export function ReplayLab() {
               <button
                 type="button"
                 disabled={!visible || Boolean(position)}
-                onClick={() => openOrder("sell")}
-                className="inline-flex h-11 items-center justify-center gap-1.5 rounded-md bg-[#EF5350] font-mono text-[13px] font-bold tracking-[0.14em] text-white disabled:opacity-40"
+                onClick={() => {
+                  pendingSideRef.current = "sell";
+                  openOrder("sell");
+                }}
+                className="inline-flex h-11 items-center justify-center gap-1.5 rounded-md bg-[#EF5350] font-mono text-[13px] font-bold tracking-[0.14em] text-white shadow-[0_0_14px_rgba(239,83,80,0.22)] disabled:opacity-40"
               >
                 <TrendingDown className="h-4 w-4" />
                 SELL
@@ -663,14 +816,18 @@ export function ReplayLab() {
               type="button"
               disabled={!position}
               onClick={closeManual}
-              className="w-full rounded-md bg-orange-500 py-2.5 font-mono text-[11px] font-bold uppercase tracking-wide text-black shadow-[0_0_16px_rgba(249,115,22,0.35)] hover:bg-orange-400 disabled:opacity-35 disabled:shadow-none"
+              className="relative z-[2] w-full rounded-md bg-orange-500 py-2.5 font-mono text-[11px] font-bold uppercase tracking-wide text-black shadow-[0_0_16px_rgba(249,115,22,0.35)] hover:bg-orange-400 disabled:opacity-35 disabled:shadow-none"
             >
               Cerrar posición
             </button>
             {trades[0] ? (
-              <p className="font-mono text-[10px] text-zinc-500">
-                Última: {trades[0].side.toUpperCase()} {trades[0].pnl >= 0 ? "+" : ""}
-                {trades[0].pnl.toFixed(2)} · {trades[0].reason}
+              <p className="relative z-[2] font-mono text-[10px] text-zinc-200">
+                Última: {trades[0].side.toUpperCase()}{" "}
+                <span className={trades[0].pnl >= 0 ? "text-emerald-300" : "text-rose-300"}>
+                  {trades[0].pnl >= 0 ? "+" : ""}
+                  {trades[0].pnl.toFixed(2)}
+                </span>{" "}
+                · {trades[0].reason}
               </p>
             ) : null}
           </div>
@@ -726,7 +883,7 @@ export function ReplayLab() {
             <button
               type="button"
               onClick={endSession}
-              className="ml-auto inline-flex items-center gap-1.5 rounded-md bg-[#00FF66] px-3 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-wide text-black"
+              className="ml-auto inline-flex items-center gap-1.5 rounded-md bg-[#C8CCF0] px-3 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-wide text-black"
             >
               <Square className="h-3 w-3" />
               Cerrar sesión

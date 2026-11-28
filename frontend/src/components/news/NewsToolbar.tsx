@@ -7,6 +7,8 @@ import {
   type NewsDeskFilter,
   type NewsSourceFilter,
 } from "@/components/news/newsTheme";
+import { NEWS_GALLETA, NEWS_INPUT, NEWS_TOOLBAR, NEWS_TRAY } from "@/components/news/newsUi";
+import { PL_IMMERSIVE } from "@/lib/immersiveChrome";
 
 interface NewsToolbarProps {
   query: string;
@@ -20,13 +22,6 @@ interface NewsToolbarProps {
   count: number;
 }
 
-const deskTone: Record<NewsDeskFilter, string> = {
-  all: "bg-[#00FF66]/15 text-[#00FF66] border-[#00FF66]/40",
-  macro: "bg-red-500/20 text-red-300 border-red-500/40",
-  earnings: "bg-amber-500/20 text-amber-300 border-amber-500/40",
-  general: "bg-emerald-500/15 text-emerald-300 border-emerald-500/40",
-};
-
 export function NewsToolbar({
   query,
   onQuery,
@@ -38,67 +33,88 @@ export function NewsToolbar({
   loading,
   count,
 }: NewsToolbarProps) {
+  const sourceSlug = (item: (typeof NEWS_SOURCES_FILTER)[number]) => {
+    if (item === "Todas") return "all";
+    if (item === "Yahoo Finance") return "yahoo";
+    return item.toLowerCase();
+  };
+
   return (
-    <div className="pointer-events-none flex h-12 shrink-0 items-center gap-2 border-b border-[#1F1F2E] bg-black pl-12 pr-3">
-      <div className="pointer-events-auto flex min-w-0 flex-1 items-center gap-2">
-      <p className="hidden shrink-0 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#00FF66] sm:block">
-        Noticias/TV
-      </p>
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
-        <input
-          value={query}
-          onChange={(event) => onQuery(event.target.value)}
-          className="h-8 w-40 rounded border border-[#00FF66]/20 bg-black pl-8 pr-2 font-mono text-xs text-zinc-100 outline-none focus:border-[#00FF66]/50 sm:w-52"
-          placeholder="Título o ticker"
-        />
+    <div className={`${NEWS_TOOLBAR} pointer-events-none flex shrink-0 flex-col gap-2 pb-2 pt-1.5 pr-3`}>
+      <div className={`pointer-events-auto flex min-h-9 items-center gap-2.5 ${PL_IMMERSIVE}`}>
+        <span className="avizor-section-mark" aria-hidden />
+        <h1 className="font-mono text-sm font-bold uppercase tracking-[0.22em] text-[#d0d4f8] sm:text-[15px]">
+          Noticias / TV
+        </h1>
       </div>
 
-      <div className="flex h-8 min-w-0 items-center gap-1 overflow-x-auto">
-        {NEWS_DESK_FILTER.map((item) => {
-          const active = desk === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onDesk(item.id)}
-              className={`shrink-0 rounded border px-2 py-1 font-mono text-[10px] font-semibold uppercase tracking-wide transition ${
-                active ? deskTone[item.id] : "border-transparent text-zinc-500 hover:text-zinc-200"
-              }`}
-            >
-              {item.id === "macro" ? "Alto Impacto / Macro" : item.id === "earnings" ? "Earnings / Corporate" : item.label}
-            </button>
-          );
-        })}
-      </div>
+      <div className="avizor-news-controls-row pointer-events-auto flex min-h-11 min-w-0 flex-nowrap items-center gap-2 overflow-x-auto px-4 sm:gap-2.5 sm:px-6 lg:px-8">
+        <div className="relative shrink-0">
+          <Search className="pointer-events-none absolute left-3 top-1/2 z-[2] h-4 w-4 -translate-y-1/2 text-sky-400/80" />
+          <input
+            value={query}
+            onChange={(event) => onQuery(event.target.value)}
+            className={`${NEWS_INPUT} avizor-news-input--search h-10 w-[10.5rem] shrink-0 pl-9 pr-2.5 font-mono text-xs sm:w-52 md:w-56`}
+            placeholder="Título o ticker"
+          />
+        </div>
 
-      <div className="hidden h-8 items-center overflow-x-auto rounded border border-[#00FF66]/15 p-0.5 md:flex">
-        {NEWS_SOURCES_FILTER.map((item) => (
-          <button
-            key={item}
-            type="button"
-            onClick={() => onSource(item)}
-            className={`shrink-0 rounded px-2 font-mono text-[11px] ${
-              source === item ? "bg-[#00FF66]/10 text-[#00FF66]" : "text-zinc-500 hover:text-zinc-200"
-            }`}
-          >
-            {item === "Yahoo Finance" ? "Yahoo" : item}
-          </button>
-        ))}
-      </div>
+        <nav
+          className="avizor-news-desk-tray flex shrink-0 items-center gap-1 overflow-x-auto"
+          aria-label="Filtro de mesa"
+        >
+          {NEWS_DESK_FILTER.map((item) => {
+            const active = desk === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onDesk(item.id)}
+                data-active={active ? "true" : "false"}
+                data-desk={item.id}
+                className={`${NEWS_GALLETA} avizor-news-galleta--desk shrink-0 whitespace-nowrap px-3 py-2 font-mono text-[11px] font-bold uppercase tracking-wide sm:px-3.5 sm:text-xs`}
+              >
+                {item.id === "macro"
+                  ? "Alto Impacto / Macro"
+                  : item.id === "earnings"
+                    ? "Earnings / Corporate"
+                    : item.label}
+              </button>
+            );
+          })}
+        </nav>
 
-      <p className="ml-auto hidden font-mono text-[10px] uppercase tracking-[0.16em] text-zinc-500 sm:block">
-        {count} teletipos
-      </p>
-      <button
-        type="button"
-        onClick={onRefresh}
-        disabled={loading}
-        className="inline-flex h-8 items-center gap-1.5 rounded border border-[#00FF66]/20 bg-black px-2.5 font-mono text-[11px] text-zinc-300 transition hover:border-[#00FF66]/40 hover:text-white disabled:opacity-50"
-      >
-        <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-        Actualizar
-      </button>
+        <div className={`${NEWS_TRAY} flex shrink-0 items-center gap-1 overflow-x-auto p-1`}>
+          {NEWS_SOURCES_FILTER.map((item) => {
+            const active = source === item;
+            return (
+              <button
+                key={item}
+                type="button"
+                onClick={() => onSource(item)}
+                data-active={active ? "true" : "false"}
+                data-source={sourceSlug(item)}
+                className={`${NEWS_GALLETA} avizor-news-galleta--source shrink-0 whitespace-nowrap px-3 py-2 font-mono text-[11px] font-semibold sm:text-xs`}
+              >
+                {item === "Yahoo Finance" ? "Yahoo" : item}
+              </button>
+            );
+          })}
+        </div>
+
+        <p className="hidden shrink-0 whitespace-nowrap rounded-lg border border-white/[0.08] bg-black/25 px-2.5 py-2 font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-400 md:inline-flex md:items-center">
+          <span className="text-emerald-300/90">{count}</span>
+          <span className="ml-1">teletipos</span>
+        </p>
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={loading}
+          className={`${NEWS_GALLETA} avizor-news-galleta--refresh ml-auto inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap px-3.5 font-mono text-xs font-bold uppercase tracking-wide disabled:opacity-50 disabled:hover:transform-none`}
+        >
+          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin text-sky-300" : "text-sky-400"}`} />
+          Actualizar
+        </button>
       </div>
     </div>
   );

@@ -1,0 +1,780 @@
+"use client";
+import { PL_IMMERSIVE } from "@/lib/immersiveChrome";
+import { useEffect, useState, useCallback } from "react";
+
+// ─── Tipos ────────────────────────────────────────────────────────────────
+type Proveedor = {
+  proveedor: string; modelo: string; paid: boolean;
+  calls_hoy: number; limite_diario: number; porcentaje: number;
+  disponible: boolean; clave_ok: boolean;
+};
+type Totales = {
+  total_llamadas: number; total_tokens: number;
+  total_fallbacks: number; total_errores: number;
+  gasto_pago_usd: number; limite_total_usd: number;
+};
+type Alerta = { nivel: "warning" | "critical"; msg: string };
+
+type HealthProvider = {
+  name: string; ok: boolean; score: number;
+  latency_ms: number | null; last_check: string | null;
+  consecutive_fails: number; uptime_pct: number | null;
+};
+type HealthData = {
+  providers: HealthProvider[];
+  last_full_check: string | null;
+  seconds_since_check: number;
+  check_interval_s: number;
+};
+
+type VisitorData = {
+  total_visitas: number; sesiones_unicas: number;
+  hoy_visitas: number; hoy_sesiones: number;
+  activos_ahora: number;
+  top_pages: { pagina: string; visitas: number }[];
+  historico: { fecha: string; visitas: number; sesiones: number }[];
+};
+
+type SistemaData = {
+  cpu_pct: number; ram_pct: number; ram_used_gb: number; ram_total_gb: number;
+  disk_pct: number; disk_used_gb: number; disk_total_gb: number;
+  uptime_h: number; python: string; platform: string;
+};
+
+type YFinanceSymbol = { symbol: string; calls: number; errors: number; cached: number };
+type DatosData = {
+  yfinance: {
+    total_calls: number; total_cached: number; errors: number;
+    cache_ratio_pct: number; tipos: Record<string, number>; top: YFinanceSymbol[];
+  };
+  screener: { calls: number; errors: number };
+  rss: { calls: number; errors: number; items_parsed: number };
+  cache: { hits: number; misses: number; saves: number; hit_rate: number };
+};
+
+interface EmbajadorAdmin {
+  id: number; nombre: string; email: string;
+  n_codigos: number; total_referidos: number; referidos_activos: number;
+}
+interface CodigoEmb {
+  id: number; code: string; code_type: string;
+  discount_pct: number; affiliate_pct: number;
+  expires_at: string | null; max_uses: number; used_count: number; active: boolean;
+}
+interface ClientesData {
+  usuarios: { total: number; admin: number; embajador: number; usuario: number; nuevos_7d: number };
+  suscripciones: { activas: number; canceladas: number; con_codigo: number };
+  finanzas: { ingresos_mes: number; ingresos_total: number; ingresos_netos_mes: number; comisiones_embajadores: number };
+  embajadores: EmbajadorAdmin[];
+  codigos_embajadores?: CodigoEmb[];
+  suscripciones_recientes: { status: string; price_paid: number; discount_code_used: string | null; created_at: string; nombre: string; email: string }[];
+}
+
+const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
+// ─── Meta por proveedor ───────────────────────────────────────────────────
+const PROVIDER_META: Record<string, { color: string; bg: string; emoji: string }> = {
+  groq:        { color: "text-accent-400", bg: "bg-accent-500",  emoji: "⚡" },
+  gemini:      { color: "text-blue-400",   bg: "bg-blue-500",    emoji: "♊" },
+  openrouter:  { color: "text-purple-400", bg: "bg-purple-500",  emoji: "🔀" },
+  cohere:      { color: "text-orange-400", bg: "bg-orange-500",  emoji: "🪸" },
+  openai_payg: { color: "text-yellow-400", bg: "bg-yellow-500",  emoji: "💳" },
+};
+function getMeta(name: string) {
+  return PROVIDER_META[name] ?? { color: "text-zinc-400", bg: "bg-zinc-500", emoji: "🤖" };
+}
+
+// ─── ProviderCard ─────────────────────────────────────────────────────────
+function ProviderCard({ nombre, modelos }: { nombre: string; modelos: Proveedor[] }) {
+  const meta = getMeta(nombre);
+  const anyActive = modelos.some((m) => m.disponible && m.clave_ok);
+  const allOk = modelos.every((m) => m.clave_ok);
+  const allExhausted = modelos.every((m) => !m.disponible);
+  let statusDot = "bg-accent-500"; let statusLabel = "Activo";
+  if (!allOk)            { statusDot = "bg-zinc-600";   statusLabel = "Sin clave"; }
+  else if (allExhausted) { statusDot = "bg-red-500";    statusLabel = "Agotado"; }
+  else if (!anyActive)   { statusDot = "bg-yellow-500"; statusLabel = "Limitado"; }
+  return (
+    <div className="rounded-xl border border-[#6e6ea8]/60 bg-[#3a3a5c]/70 p-4">
+      <div className="mb-3 flex items-center gap-2">
+        <span className="text-lg">{meta.emoji}</span>
+        <span className={`font-bold capitalize ${meta.color}`}>{nombre}</span>
+        {modelos[0].paid && <span className="ml-auto rounded border border-yellow-500/30 bg-yellow-500/10 px-2 py-0.5 text-[10px] font-semibold text-yellow-400">de pago</span>}
+        <span className="ml-auto flex items-center gap-1.5 text-[11px]">
+          <span className={`h-2 w-2 rounded-full ${statusDot} ${anyActive && allOk ? "animate-pulse" : ""}`} />
+          <span className={!allOk ? "text-zinc-500" : anyActive ? "text-zinc-300" : "text-red-400"}>{statusLabel}</span>
+        </span>
+      </div>
+      <div className="space-y-2.5">
+        {modelos.map((m) => {
+          const pct = Math.min(m.porcentaje, 100);
+          const barColor = !m.clave_ok || !m.disponible ? "bg-zinc-700" : pct > 80 ? "bg-red-500" : pct > 50 ? "bg-yellow-500" : meta.bg;
+          return (
+            <div key={m.modelo}>
+              <div className="mb-1 flex items-center justify-between gap-2 text-[11px]">
+                <span className="min-w-0 flex-1 truncate text-zinc-400">{m.modelo}</span>
+                <span className="shrink-0 tabular-nums text-zinc-600">{m.clave_ok ? `${m.calls_hoy}/${m.limite_diario}` : "sin clave"}</span>
+              </div>
+              <div className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
+                <div className={`h-full rounded-full transition-all ${barColor}`} style={{ width: m.clave_ok ? `${pct}%` : "100%" }} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ─── HealthCard ───────────────────────────────────────────────────────────
+function HealthCard({ p }: { p: HealthProvider }) {
+  const meta = getMeta(p.name);
+  const sc = p.score >= 70 ? "text-green-400" : p.score >= 40 ? "text-yellow-400" : "text-red-400";
+  const sb = p.score >= 70 ? "bg-green-500"   : p.score >= 40 ? "bg-yellow-500"   : "bg-red-500";
+  return (
+    <div className={`rounded-xl border p-4 ${p.ok ? "border-[#6e6ea8]/60 bg-[#3a3a5c]/70" : "border-red-500/30 bg-red-900/10"}`}>
+      <div className="mb-3 flex items-center gap-2">
+        <span className="text-lg">{meta.emoji}</span>
+        <span className={`font-bold capitalize ${meta.color}`}>{p.name}</span>
+        <span className="ml-auto flex items-center gap-1.5 text-[11px]">
+          <span className={`h-2 w-2 rounded-full ${p.ok ? "bg-green-400 animate-pulse" : "bg-red-500"}`} />
+          <span className={p.ok ? "text-green-300" : "text-red-400"}>{p.ok ? "Online" : "Offline"}</span>
+        </span>
+      </div>
+      <div className="mb-2">
+        <div className="mb-1 flex justify-between text-[11px]">
+          <span className="text-zinc-500">Health score</span>
+          <span className={`font-bold tabular-nums ${sc}`}>{p.score}/100</span>
+        </div>
+        <div className="h-2 overflow-hidden rounded-full bg-zinc-800">
+          <div className={`h-full rounded-full transition-all ${sb}`} style={{ width: `${p.score}%` }} />
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-1 text-[10px] text-zinc-500">
+        <span>Latencia: <span className="text-zinc-300">{p.latency_ms != null ? `${p.latency_ms}ms` : "—"}</span></span>
+        <span>Uptime: <span className="text-zinc-300">{p.uptime_pct != null ? `${p.uptime_pct}%` : "—"}</span></span>
+        <span>Fallos: <span className={p.consecutive_fails > 0 ? "text-red-400" : "text-zinc-300"}>{p.consecutive_fails}</span></span>
+        <span>Check: <span className="text-zinc-300">{p.last_check ? p.last_check.substring(11, 19) : "pendiente"}</span></span>
+      </div>
+    </div>
+  );
+}
+
+function MetricBar({ label, pct, used, total, unit }: { label: string; pct: number; used: number; total: number; unit: string }) {
+  const color = pct > 85 ? "bg-red-500" : pct > 65 ? "bg-yellow-500" : "bg-accent-500";
+  return (
+    <div className="rounded-lg border border-[#6e6ea8]/40 bg-[#3a3a5c]/50 p-4">
+      <div className="mb-1 flex justify-between text-[12px]">
+        <span className="font-semibold text-zinc-300">{label}</span>
+        <span className="tabular-nums text-zinc-400">{pct.toFixed(1)}%</span>
+      </div>
+      <div className="h-2 overflow-hidden rounded-full bg-zinc-800">
+        <div className={`h-full rounded-full transition-all ${color}`} style={{ width: `${pct}%` }} />
+      </div>
+      <div className="mt-1 text-[10px] text-zinc-600">{used} / {total} {unit}</div>
+    </div>
+  );
+}
+
+function KpiCard({ icon, label, value, sub, accent }: { icon: string; label: string; value: string | number; sub?: string; accent?: boolean }) {
+  return (
+    <div className={`rounded-xl border p-4 ${accent ? "border-accent-500/40 bg-accent-900/10" : "border-[#6e6ea8]/60 bg-[#3a3a5c]/70"}`}>
+      <div className="text-xs text-zinc-500">{icon} {label}</div>
+      <div className={`mt-1 text-2xl font-bold tabular-nums ${accent ? "text-accent-300" : ""}`}>{value}</div>
+      {sub && <div className="text-[10px] text-zinc-600 mt-0.5">{sub}</div>}
+    </div>
+  );
+}
+
+const CODE_TYPE_LABEL: Record<string, string> = {
+  descuento: "Descuento", embajador: "Embajador", afiliado: "Afiliado", acceso_gratis: "Acceso gratis",
+};
+const CODE_TYPE_COLOR: Record<string, string> = {
+  descuento: "text-sky-300 bg-sky-500/10 border-sky-500/30",
+  embajador: "text-amber-300 bg-amber-500/10 border-amber-500/30",
+  afiliado:  "text-violet-300 bg-violet-500/10 border-violet-500/30",
+  acceso_gratis: "text-emerald-300 bg-emerald-500/10 border-emerald-500/30",
+};
+
+// ─── Tabs ─────────────────────────────────────────────────────────────────
+type Tab = "ia" | "datos" | "visitantes" | "sistema" | "clientes" | "embajadores";
+const TABS: { id: Tab; label: string; emoji: string }[] = [
+  { id: "ia",          label: "Motor IA",       emoji: "🤖" },
+  { id: "clientes",    label: "Clientes",        emoji: "👥" },
+  { id: "datos",       label: "Datos externos",  emoji: "📊" },
+  { id: "visitantes",  label: "Visitantes",      emoji: "🌐" },
+  { id: "sistema",     label: "Sistema",         emoji: "⚙️" },
+  { id: "embajadores", label: "Embajadores",     emoji: "⭐" },
+];
+
+// ═════════════════════════════════════════════════════════════════════════════
+export default function AdminPanel() {
+  const [tab, setTab] = useState<Tab>("ia");
+
+  // Motor IA + Cascada (unificado)
+  const [estado,   setEstado]   = useState<Proveedor[]>([]);
+  const [totales,  setTotales]  = useState<Totales | null>(null);
+  const [alertas,  setAlertas]  = useState<Alerta[]>([]);
+  const [loading,  setLoading]  = useState(true);
+  const [lastTime, setLastTime] = useState("");
+  const [error,    setError]    = useState<string | null>(null);
+  const [health,   setHealth]   = useState<HealthData | null>(null);
+
+  // Test IA
+  const [testingAi,  setTestingAi]  = useState(false);
+  const [testResult, setTestResult] = useState<string | null>(null);
+  type ProvTest = { state: "idle" | "testing" | "ok" | "error"; detail: string };
+  const [provTests, setProvTests]   = useState<Record<string, ProvTest>>({});
+
+  // Datos externos
+  const [datos,       setDatos]       = useState<DatosData | null>(null);
+  const [datosLoad,   setDatosLoad]   = useState(false);
+
+  // Visitantes
+  const [visitors, setVisitors]       = useState<VisitorData | null>(null);
+  const [visLoad,  setVisLoad]        = useState(false);
+
+  // Sistema
+  const [sistema,  setSistema]        = useState<SistemaData | null>(null);
+  const [sysLoad,  setSysLoad]        = useState(false);
+
+  // Clientes + Embajadores
+  const [clientes, setClientes]       = useState<ClientesData | null>(null);
+  const [cliLoad,  setCliLoad]        = useState(false);
+
+  // ── Fetchers ──
+  const fetchIA = useCallback(async () => {
+    try {
+      setError(null);
+      const [e, r, a, h] = await Promise.all([
+        fetch(`${API}/api/admin/ai/estado`).then(x => x.json()),
+        fetch(`${API}/api/admin/ai/resumen-hoy`).then(x => x.json()),
+        fetch(`${API}/api/admin/ai/alertas`).then(x => x.json()),
+        fetch(`${API}/api/admin/ia/health`).then(x => x.json()),
+      ]);
+      setEstado(e); setTotales(r.totales ?? null); setAlertas(a); setHealth(h);
+      setLastTime(new Date().toLocaleTimeString("es-ES"));
+    } catch { setError("No se puede conectar con el backend. ¿Está corriendo en localhost:8000?"); }
+    finally { setLoading(false); }
+  }, []);
+
+  const fetchDatos     = useCallback(async () => { setDatosLoad(true); try { setDatos(await fetch(`${API}/api/admin/datos`).then(x => x.json())); } catch {} finally { setDatosLoad(false); } }, []);
+  const fetchVisitors  = useCallback(async () => { setVisLoad(true);   try { setVisitors(await fetch(`${API}/api/admin/visitantes?dias=7`).then(x => x.json())); } catch {} finally { setVisLoad(false); } }, []);
+  const fetchSistema   = useCallback(async () => { setSysLoad(true);   try { setSistema(await fetch(`${API}/api/admin/sistema`).then(x => x.json())); } catch {} finally { setSysLoad(false); } }, []);
+  const fetchClientes  = useCallback(async () => { setCliLoad(true);   try { setClientes(await fetch(`${API}/api/admin/clientes`).then(x => x.json())); } catch {} finally { setCliLoad(false); } }, []);
+
+  // Test IA rápido
+  async function testIA() {
+    setTestingAi(true); setTestResult(null);
+    try {
+      const d = await fetch(`${API}/api/admin/health/ia-test`).then(x => x.json()) as { ok?: boolean; provider?: string; response?: string; error?: string };
+      setTestResult(d.ok ? `✅ ${d.provider ?? "IA"}: "${String(d.response ?? "").slice(0, 80)}"` : `❌ ${d.error ?? "Sin respuesta"}`);
+    } catch (e) { setTestResult(`❌ ${String(e).slice(0, 80)}`); }
+    finally { setTestingAi(false); }
+  }
+
+  // Test por proveedor individual
+  async function testProv(nombre: string) {
+    setProvTests(p => ({ ...p, [nombre]: { state: "testing", detail: "Probando…" } }));
+    try {
+      const d = await fetch(`${API}/api/admin/health/ia-test/${nombre}`).then(x => x.json()) as { ok?: boolean; model?: string; response?: string; error?: string; ms?: number };
+      setProvTests(p => ({ ...p, [nombre]: d.ok
+        ? { state: "ok",    detail: `[${d.model ?? "?"}] "${String(d.response ?? "").slice(0, 50)}" · ${d.ms ?? "?"}ms` }
+        : { state: "error", detail: d.error ?? "Sin respuesta" } }));
+    } catch (e) { setProvTests(p => ({ ...p, [nombre]: { state: "error", detail: String(e).slice(0, 60) } })); }
+  }
+
+  // Forzar health check
+  async function forceHealthCheck() {
+    await fetch(`${API}/api/admin/ia/health/check-now`, { method: "POST" });
+    fetchIA();
+  }
+
+  useEffect(() => { fetchIA(); const iv = setInterval(fetchIA, 30_000); return () => clearInterval(iv); }, [fetchIA]);
+
+  useEffect(() => {
+    if (tab === "datos")       { fetchDatos();    const iv = setInterval(fetchDatos,    30_000); return () => clearInterval(iv); }
+    if (tab === "visitantes")  { fetchVisitors(); }
+    if (tab === "sistema")     { fetchSistema();  const iv = setInterval(fetchSistema,  10_000); return () => clearInterval(iv); }
+    if (tab === "clientes" || tab === "embajadores") { fetchClientes(); }
+  }, [tab, fetchDatos, fetchVisitors, fetchSistema, fetchClientes]);
+
+  const porProveedor = estado.reduce<Record<string, Proveedor[]>>((acc, p) => { (acc[p.proveedor] ??= []).push(p); return acc; }, {});
+  const provActivos  = Object.entries(porProveedor).filter(([, ms]) => ms.some(m => m.clave_ok && m.disponible)).length;
+  const provTotal    = Object.keys(porProveedor).length;
+  const cascade_ok   = !error && provActivos > 0;
+
+  // Comisión estimada: referidos activos × 19.99€ (precio con código) × 50%
+  function comision(emb: EmbajadorAdmin) { return (emb.referidos_activos * 19.99 * 0.5).toFixed(2); }
+
+  return (
+    <div className="min-h-screen bg-[#2e2e48] text-white">
+
+      {/* ── Header ── */}
+      <div className={`border-b border-[#6e6ea8]/60 bg-[#0b0b0f] py-4 pr-6 ${PL_IMMERSIVE}`}>
+        <div className="mx-auto flex max-w-7xl items-center justify-between">
+          <div>
+            <h1 className="text-base font-bold">Panel de Administración</h1>
+            <p className="text-xs text-zinc-500">AvizorChart · Control interno{lastTime && ` · ${lastTime}`}</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button onClick={() => { fetchIA(); if(tab==="datos") fetchDatos(); if(tab==="visitantes") fetchVisitors(); if(tab==="sistema") fetchSistema(); if(tab==="clientes"||tab==="embajadores") fetchClientes(); }}
+              className="rounded border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs text-zinc-400 transition hover:border-zinc-500 hover:text-zinc-200">
+              ↻ Actualizar
+            </button>
+            <a href="/perfil" className="rounded border border-[#6e6ea8]/60 bg-[#3a3a5c]/50 px-3 py-1.5 text-xs text-zinc-400 transition hover:text-zinc-200">
+              ← Volver
+            </a>
+          </div>
+        </div>
+      </div>
+
+      {/* ── Tabs ── */}
+      <div className={`border-b border-[#6e6ea8]/60 bg-[#0b0b0f] pr-6 ${PL_IMMERSIVE}`}>
+        <div className="mx-auto flex max-w-7xl gap-1 overflow-x-auto">
+          {TABS.map(t => (
+            <button key={t.id} onClick={() => setTab(t.id)}
+              className={`relative flex shrink-0 items-center gap-1.5 px-4 py-3 text-[12px] font-medium transition-colors ${
+                tab === t.id
+                  ? "text-white after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2px] after:bg-accent-500 after:content-['']"
+                  : "text-zinc-500 hover:text-zinc-300"
+              }`}>
+              {t.emoji} {t.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* ── Contenido ── */}
+      <div className={`mx-auto max-w-7xl space-y-6 py-6 pr-6 ${PL_IMMERSIVE}`}>
+
+        {/* ══════════════ TAB: MOTOR IA (incluye Cascada) ══════════════ */}
+        {tab === "ia" && (
+          <>
+            {/* ── BOTÓN TEST IA ── */}
+            <div className="rounded-xl border border-violet-500/40 bg-violet-500/10 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <p className="text-sm font-bold text-violet-200">⚡ Verificar funcionamiento de la IA</p>
+                  <p className="text-xs text-zinc-400 mt-0.5">Envía una petición de prueba al motor y comprueba que responde correctamente.</p>
+                </div>
+                <button onClick={testIA} disabled={testingAi}
+                  className="rounded-xl border border-violet-500/60 bg-violet-900/40 px-6 py-2.5 text-sm font-bold text-violet-200 transition hover:bg-violet-800/60 disabled:opacity-40">
+                  {testingAi ? "⚡ Probando…" : "⚡ Ejecutar test IA"}
+                </button>
+              </div>
+              {testResult && (
+                <p className={`mt-3 rounded-lg border px-4 py-2.5 font-mono text-xs ${testResult.startsWith("✅") ? "border-emerald-500/30 bg-emerald-900/20 text-emerald-300" : "border-rose-500/30 bg-rose-900/20 text-rose-300"}`}>
+                  {testResult}
+                </p>
+              )}
+            </div>
+
+            {error && <div className="rounded-lg border border-red-500/40 bg-red-900/20 px-4 py-3 text-sm text-red-300">🔴 {error}</div>}
+            {alertas.map((a, i) => (
+              <div key={i} className={`rounded-lg border px-4 py-2 text-sm font-medium ${a.nivel === "critical" ? "border-red-500/40 bg-red-900/20 text-red-300" : "border-yellow-500/40 bg-yellow-900/20 text-yellow-300"}`}>
+                {a.nivel === "critical" ? "🚨" : "⚠️"} {a.msg}
+              </div>
+            ))}
+
+            {/* Estado cascada */}
+            <div className="flex items-center gap-3 rounded-xl border border-[#6e6ea8]/60 bg-[#3a3a5c]/40 px-5 py-4">
+              <div className={`h-3 w-3 rounded-full ${cascade_ok ? "bg-accent-500 animate-pulse" : "bg-red-500"}`} />
+              <div className="flex-1">
+                <p className="text-sm font-semibold">
+                  {loading ? "Comprobando…" : cascade_ok
+                    ? `Motor IA operativo — ${provActivos} de ${provTotal} proveedores activos`
+                    : "⚠️ Sin proveedores activos"}
+                </p>
+                {lastTime && <p className="text-xs text-zinc-500">Última comprobación: {lastTime} · Refresca cada 30s</p>}
+              </div>
+              <button onClick={forceHealthCheck} className="rounded border border-zinc-700 bg-zinc-800 px-3 py-1 text-xs text-zinc-400 hover:text-zinc-200">
+                Forzar check
+              </button>
+            </div>
+
+            {/* Contadores hoy */}
+            {totales && (
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                {([
+                  ["📞 Llamadas hoy",  totales.total_llamadas ?? 0,   ""],
+                  ["🔤 Tokens usados", (totales.total_tokens ?? 0).toLocaleString("es-ES"), ""],
+                  ["🔄 Fallbacks",     totales.total_fallbacks ?? 0,  ""],
+                  ["💸 Gasto pago",    `$${(totales.gasto_pago_usd ?? 0).toFixed(3)}`, `límite $${totales.limite_total_usd ?? 2}`],
+                ] as [string, string | number, string][]).map(([label, val, sub]) => (
+                  <div key={String(label)} className="rounded-xl border border-[#6e6ea8]/60 bg-[#3a3a5c]/70 p-4">
+                    <div className="text-xs text-zinc-500">{label}</div>
+                    <div className="mt-1 text-2xl font-bold tabular-nums">{val}</div>
+                    {sub && <div className="text-xs text-zinc-600">{sub}</div>}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Test por proveedor individual */}
+            <div>
+              <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-zinc-500">Test individual por proveedor</p>
+              <div className="space-y-2">
+                {Object.keys(porProveedor).map(nombre => {
+                  const pt = provTests[nombre];
+                  const dot = pt?.state === "ok" ? "bg-emerald-400" : pt?.state === "error" ? "bg-red-400" : pt?.state === "testing" ? "bg-yellow-400 animate-pulse" : "bg-zinc-600";
+                  return (
+                    <div key={nombre} className="rounded-lg border border-[#38384a]/60 bg-[#2e2e48]/40 px-4 py-2.5">
+                      <div className="flex items-center gap-3">
+                        <span className="text-lg">{getMeta(nombre).emoji}</span>
+                        <span className={`h-2 w-2 rounded-full ${dot}`} />
+                        <span className={`flex-1 text-xs font-semibold capitalize ${getMeta(nombre).color}`}>{nombre}</span>
+                        <button onClick={() => testProv(nombre)} disabled={pt?.state === "testing"}
+                          className="rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1 text-xs text-zinc-300 transition hover:bg-zinc-700 disabled:opacity-40">
+                          {pt?.state === "testing" ? "Probando…" : "Probar"}
+                        </button>
+                      </div>
+                      {pt?.detail && pt.state !== "idle" && (
+                        <p className={`mt-1.5 ml-14 font-mono text-[10px] ${pt.state === "ok" ? "text-emerald-400" : pt.state === "error" ? "text-rose-400" : "text-zinc-500"}`}>
+                          {pt.detail}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              <button onClick={() => Object.keys(porProveedor).forEach(n => testProv(n))}
+                className="mt-3 rounded-lg border border-[#6e6ea8]/60 bg-[#3a3a5c]/70 px-4 py-2 text-xs text-zinc-300 transition hover:bg-[#4a4a7c]/70">
+                ⚡ Probar todos en paralelo
+              </button>
+            </div>
+
+            {/* Cards uso diario */}
+            <div>
+              <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-zinc-500">Uso diario por proveedor</p>
+              {loading ? (
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+                  {[...Array(5)].map((_, i) => <div key={i} className="h-36 animate-pulse rounded-xl bg-[#3a3a5c]" />)}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+                  {Object.entries(porProveedor).map(([nombre, modelos]) => <ProviderCard key={nombre} nombre={nombre} modelos={modelos} />)}
+                </div>
+              )}
+            </div>
+
+            {/* Health checks */}
+            {health && (
+              <div>
+                <div className="mb-3 flex items-center justify-between">
+                  <p className="text-xs font-semibold uppercase tracking-widest text-zinc-500">🔗 Cascada — Health por proveedor</p>
+                  <p className="text-[10px] text-zinc-600">
+                    Próximo check en ~{Math.max(0, (health.check_interval_s ?? 300) - (health.seconds_since_check ?? 0))}s
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+                  {health.providers.map(p => <HealthCard key={p.name} p={p} />)}
+                </div>
+              </div>
+            )}
+
+            {!loading && estado.some(p => !p.clave_ok) && (
+              <div className="rounded-xl border border-[#6e6ea8]/60 bg-[#3a3a5c]/30 p-4">
+                <p className="mb-2 text-xs font-semibold text-zinc-400">📋 Dónde conseguir las API keys</p>
+                <div className="grid grid-cols-1 gap-1.5 text-[11px] text-zinc-500 sm:grid-cols-2">
+                  <span>⚡ <span className="text-zinc-300">Groq</span> — console.groq.com</span>
+                  <span>♊ <span className="text-zinc-300">Gemini</span> — aistudio.google.com/apikey</span>
+                  <span>🔀 <span className="text-zinc-300">OpenRouter</span> — openrouter.ai/keys</span>
+                  <span>🪸 <span className="text-zinc-300">Cohere</span> — dashboard.cohere.com</span>
+                  <span>💳 <span className="text-zinc-300">OpenAI</span> — platform.openai.com (pago)</span>
+                </div>
+                <p className="mt-2 text-[10px] text-zinc-600">Añade las claves en <code className="text-zinc-400">backend/.env</code> y reinicia el backend.</p>
+              </div>
+            )}
+          </>
+        )}
+
+        {/* ══════════════ TAB: CLIENTES ══════════════ */}
+        {tab === "clientes" && (
+          <>
+            {cliLoad && !clientes && (
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                {[...Array(4)].map((_, i) => <div key={i} className="h-24 animate-pulse rounded-xl bg-[#3a3a5c]" />)}
+              </div>
+            )}
+            {clientes && (
+              <>
+                <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                  <KpiCard icon="👤" label="Usuarios totales"  value={clientes.usuarios.total} sub={`+${clientes.usuarios.nuevos_7d} esta semana`} />
+                  <KpiCard icon="✅" label="Suscs. activas"    value={clientes.suscripciones.activas} accent />
+                  <KpiCard icon="💶" label="Ingresos / mes"    value={`${clientes.finanzas.ingresos_mes.toFixed(2)} €`} accent />
+                  <KpiCard icon="💰" label="Netos / mes"       value={`${clientes.finanzas.ingresos_netos_mes.toFixed(2)} €`} />
+                </div>
+                <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                  <KpiCard icon="🔴" label="Canceladas"        value={clientes.suscripciones.canceladas} />
+                  <KpiCard icon="🎟️" label="Con código emb."   value={clientes.suscripciones.con_codigo} />
+                  <KpiCard icon="🤝" label="Comis. embaj."     value={`${clientes.finanzas.comisiones_embajadores.toFixed(2)} €`} />
+                  <KpiCard icon="📊" label="Total facturado"   value={`${clientes.finanzas.ingresos_total.toFixed(2)} €`} />
+                </div>
+                {clientes.suscripciones_recientes?.length > 0 && (
+                  <div className="rounded-xl border border-[#6e6ea8]/60 bg-[#3a3a5c]/40 p-4">
+                    <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-zinc-500">Suscripciones recientes</p>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead><tr className="border-b border-white/[0.06]">
+                          {["Usuario","Estado","Pagado","Código","Fecha"].map(h => <th key={h} className="pb-2 pr-4 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">{h}</th>)}
+                        </tr></thead>
+                        <tbody className="divide-y divide-white/[0.04]">
+                          {clientes.suscripciones_recientes.slice(0,10).map((s, i) => (
+                            <tr key={i}>
+                              <td className="py-2 pr-4"><p className="font-medium text-zinc-100">{s.nombre}</p><p className="text-zinc-500">{s.email}</p></td>
+                              <td className={`py-2 pr-4 font-semibold ${s.status === "active" ? "text-emerald-300" : s.status === "canceled" ? "text-rose-300" : "text-zinc-400"}`}>{s.status}</td>
+                              <td className="py-2 pr-4 tabular-nums text-zinc-300">{s.price_paid.toFixed(2)} €</td>
+                              <td className="py-2 pr-4 font-mono text-zinc-400">{s.discount_code_used ?? "—"}</td>
+                              <td className="py-2 text-zinc-500">{new Date(s.created_at).toLocaleDateString("es-ES")}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </>
+        )}
+
+        {/* ══════════════ TAB: DATOS EXTERNOS ══════════════ */}
+        {tab === "datos" && (
+          <>
+            {datosLoad && !datos && (
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                {[...Array(4)].map((_, i) => <div key={i} className="h-24 animate-pulse rounded-xl bg-[#3a3a5c]" />)}
+              </div>
+            )}
+            {datos && (
+              <>
+                <div>
+                  <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-zinc-500">📈 yFinance</p>
+                  <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                    <KpiCard icon="📞" label="Llamadas totales" value={datos.yfinance.total_calls} />
+                    <KpiCard icon="💾" label="Desde caché"      value={datos.yfinance.total_cached} accent />
+                    <KpiCard icon="❌" label="Errores"          value={datos.yfinance.errors} />
+                    <KpiCard icon="🌐" label="Llamadas reales"  value={datos.yfinance.total_calls - datos.yfinance.total_cached} />
+                  </div>
+                </div>
+                {datos.yfinance.tipos && Object.keys(datos.yfinance.tipos).length > 0 && (
+                  <div className="rounded-xl border border-[#6e6ea8]/60 bg-[#3a3a5c]/40 p-4">
+                    <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-zinc-500">Desglose por tipo</p>
+                    <div className="space-y-2">
+                      {Object.entries(datos.yfinance.tipos).map(([tipo, calls]) => {
+                        const max = Math.max(...Object.values(datos.yfinance.tipos).map(n => Number(n)), 1);
+                        return (
+                          <div key={tipo} className="flex items-center gap-3">
+                            <span className="w-28 font-mono text-[11px] text-zinc-400 shrink-0">{tipo}</span>
+                            <div className="flex-1 h-1.5 overflow-hidden rounded-full bg-zinc-800">
+                              <div className="h-full rounded-full bg-accent-500" style={{ width: `${(Number(calls)/max)*100}%` }} />
+                            </div>
+                            <span className="text-[11px] tabular-nums text-zinc-300 w-8 text-right">{Number(calls)}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+                {(datos.yfinance.top?.length ?? 0) > 0 && (
+                  <div className="rounded-xl border border-[#6e6ea8]/60 bg-[#3a3a5c]/40 p-4">
+                    <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-zinc-500">Top símbolos</p>
+                    <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+                      {datos.yfinance.top.slice(0,8).map(s => (
+                        <div key={s.symbol} className="rounded-lg border border-[#6e6ea8]/30 bg-[#2e2e48] p-3">
+                          <div className="font-mono text-sm font-bold">{s.symbol}</div>
+                          <div className="text-[10px] text-zinc-500 mt-0.5">{s.calls} llamadas · {s.cached} caché</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <div className="grid gap-3 md:grid-cols-2">
+                  <div className="rounded-xl border border-[#6e6ea8]/60 bg-[#3a3a5c]/40 p-4">
+                    <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-zinc-500">🔍 Screener</p>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="rounded-lg border border-[#6e6ea8]/30 bg-[#2e2e48] p-3"><div className="text-[11px] text-zinc-500">Consultas</div><div className="text-xl font-bold">{datos.screener.calls}</div></div>
+                      <div className={`rounded-lg border p-3 ${datos.screener.errors > 0 ? "border-red-500/30 bg-red-900/10" : "border-[#6e6ea8]/30 bg-[#2e2e48]"}`}><div className="text-[11px] text-zinc-500">Errores</div><div className={`text-xl font-bold ${datos.screener.errors > 0 ? "text-red-400" : ""}`}>{datos.screener.errors}</div></div>
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#6e6ea8]/60 bg-[#3a3a5c]/40 p-4">
+                    <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-zinc-500">📰 RSS</p>
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="rounded-lg border border-[#6e6ea8]/30 bg-[#2e2e48] p-3"><div className="text-[10px] text-zinc-500">Fetches</div><div className="text-xl font-bold">{datos.rss.calls}</div></div>
+                      <div className="rounded-lg border border-[#6e6ea8]/30 bg-[#2e2e48] p-3"><div className="text-[10px] text-zinc-500">Artículos</div><div className="text-xl font-bold">{datos.rss.items_parsed}</div></div>
+                      <div className={`rounded-lg border p-3 ${datos.rss.errors>0?"border-red-500/30 bg-red-900/10":"border-[#6e6ea8]/30 bg-[#2e2e48]"}`}><div className="text-[10px] text-zinc-500">Errores</div><div className={`text-xl font-bold ${datos.rss.errors>0?"text-red-400":""}`}>{datos.rss.errors}</div></div>
+                    </div>
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#6e6ea8]/60 bg-[#3a3a5c]/40 p-4">
+                  <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-zinc-500">💾 Caché del servidor</p>
+                  <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                    <KpiCard icon="✅" label="Hits"    value={datos.cache.hits} accent />
+                    <KpiCard icon="❌" label="Misses"  value={datos.cache.misses} />
+                    <KpiCard icon="💾" label="Guardados" value={datos.cache.saves} />
+                    <KpiCard icon="📊" label="Tasa"    value={`${(datos.cache.hit_rate*100).toFixed(0)}%`} accent />
+                  </div>
+                  <div className="mt-4">
+                    <div className="mb-1 flex justify-between text-[11px]"><span className="text-zinc-500">Efectividad</span><span className="text-zinc-300">{(datos.cache.hit_rate*100).toFixed(1)}%</span></div>
+                    <div className="h-2 overflow-hidden rounded-full bg-zinc-800">
+                      <div className={`h-full rounded-full transition-all ${datos.cache.hit_rate>0.7?"bg-green-500":datos.cache.hit_rate>0.4?"bg-yellow-500":"bg-red-500"}`} style={{width:`${datos.cache.hit_rate*100}%`}} />
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+            {!datosLoad && !datos && (
+              <div className="rounded-xl border border-zinc-700 bg-zinc-900/50 p-6 text-center text-zinc-500 text-sm">
+                Sin datos de llamadas externas. El backend necesita estar corriendo.
+              </div>
+            )}
+          </>
+        )}
+
+        {/* ══════════════ TAB: VISITANTES ══════════════ */}
+        {tab === "visitantes" && (
+          <>
+            {visLoad && !visitors && <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{[...Array(4)].map((_,i)=><div key={i} className="h-24 animate-pulse rounded-xl bg-[#3a3a5c]"/>)}</div>}
+            {visitors && (
+              <>
+                <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+                  {([["👥 Visitas (7d)", visitors.total_visitas],["🔑 Sesiones (7d)", visitors.sesiones_unicas],["📅 Visitas hoy", visitors.hoy_visitas],["🔑 Sesiones hoy", visitors.hoy_sesiones],["🟢 Activos ahora", visitors.activos_ahora]] as [string,number][]).map(([l,v])=>(
+                    <div key={l} className="rounded-xl border border-[#6e6ea8]/60 bg-[#3a3a5c]/70 p-4"><div className="text-xs text-zinc-500">{l}</div><div className="mt-1 text-2xl font-bold tabular-nums">{v}</div></div>
+                  ))}
+                </div>
+                <div className="rounded-xl border border-[#6e6ea8]/60 bg-[#3a3a5c]/40 p-4">
+                  <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-zinc-500">Páginas más visitadas</p>
+                  <div className="space-y-2">
+                    {visitors.top_pages.slice(0,10).map(p=>{
+                      const pct=(p.visitas/(visitors.top_pages[0]?.visitas||1))*100;
+                      return <div key={p.pagina} className="flex items-center gap-3"><span className="min-w-[140px] font-mono text-[11px] text-zinc-400 truncate">{p.pagina}</span><div className="flex-1 h-1.5 overflow-hidden rounded-full bg-zinc-800"><div className="h-full rounded-full bg-accent-500" style={{width:`${pct}%`}}/></div><span className="text-[11px] tabular-nums text-zinc-500 w-10 text-right">{p.visitas}</span></div>;
+                    })}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#6e6ea8]/60 bg-[#3a3a5c]/40 p-4">
+                  <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-zinc-500">Histórico 7 días</p>
+                  <table className="w-full text-[11px]">
+                    <thead><tr className="text-left text-zinc-600"><th className="pb-2 font-mono">Fecha</th><th className="pb-2 text-right">Visitas</th><th className="pb-2 text-right">Sesiones</th></tr></thead>
+                    <tbody>{visitors.historico.map(d=><tr key={d.fecha} className="border-t border-zinc-800/50"><td className="py-1.5 font-mono text-zinc-400">{d.fecha}</td><td className="py-1.5 text-right tabular-nums text-zinc-300">{d.visitas}</td><td className="py-1.5 text-right tabular-nums text-zinc-500">{d.sesiones}</td></tr>)}</tbody>
+                  </table>
+                </div>
+              </>
+            )}
+            {!visLoad && !visitors && <div className="rounded-xl border border-zinc-700 bg-zinc-900/50 p-6 text-center text-zinc-500 text-sm">Sin datos de visitantes todavía.</div>}
+          </>
+        )}
+
+        {/* ══════════════ TAB: SISTEMA ══════════════ */}
+        {tab === "sistema" && (
+          <>
+            {sysLoad && !sistema && <div className="grid grid-cols-1 gap-3 md:grid-cols-3">{[...Array(3)].map((_,i)=><div key={i} className="h-24 animate-pulse rounded-xl bg-[#3a3a5c]"/>)}</div>}
+            {sistema && (
+              <>
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                  <MetricBar label="CPU"   pct={sistema.cpu_pct}  used={sistema.cpu_pct}      total={100}               unit="%" />
+                  <MetricBar label="RAM"   pct={sistema.ram_pct}  used={sistema.ram_used_gb}  total={sistema.ram_total_gb}  unit="GB" />
+                  <MetricBar label="Disco" pct={sistema.disk_pct} used={sistema.disk_used_gb} total={sistema.disk_total_gb} unit="GB" />
+                </div>
+                <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                  {([["⏱ Uptime",`${sistema.uptime_h}h`],["🐍 Python",sistema.python],["💻 SO",sistema.platform.split("-")[0]]] as [string,string][]).map(([l,v])=>(
+                    <div key={l} className="rounded-xl border border-[#6e6ea8]/60 bg-[#3a3a5c]/70 p-4"><div className="text-xs text-zinc-500">{l}</div><div className="mt-1 text-sm font-bold">{v}</div></div>
+                  ))}
+                  <div className="rounded-xl border border-green-500/30 bg-green-900/10 p-4"><div className="text-xs text-zinc-500">🟢 Estado</div><div className="mt-1 text-sm font-bold text-green-400">Online</div></div>
+                </div>
+              </>
+            )}
+            {!sysLoad && !sistema && <div className="rounded-xl border border-zinc-700 bg-zinc-900/50 p-6 text-center text-zinc-500 text-sm">No se puede conectar con el backend.</div>}
+          </>
+        )}
+
+        {/* ══════════════ TAB: EMBAJADORES ══════════════ */}
+        {tab === "embajadores" && (
+          <>
+            {cliLoad && !clientes && <div className="grid grid-cols-1 gap-3 md:grid-cols-2">{[...Array(4)].map((_,i)=><div key={i} className="h-32 animate-pulse rounded-xl bg-[#3a3a5c]"/>)}</div>}
+            {clientes && (
+              <>
+                {/* Acceso rápido a Mis Códigos */}
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 flex items-center justify-between gap-4">
+                  <div>
+                    <p className="text-sm font-bold text-amber-200">🎟️ Mis Códigos de embajador</p>
+                    <p className="text-xs text-zinc-400 mt-0.5">Crea y gestiona tus códigos de descuento, afiliado, acceso gratis y más.</p>
+                  </div>
+                  <a href="/embajador" className="shrink-0 rounded-xl border border-amber-500/50 bg-amber-500/10 px-5 py-2.5 text-sm font-bold text-amber-300 transition hover:bg-amber-500/20">
+                    Ir a Mis Códigos →
+                  </a>
+                </div>
+                {/* KPIs globales embajadores */}
+                <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                  <KpiCard icon="⭐" label="Embajadores"       value={clientes.embajadores.length} />
+                  <KpiCard icon="🎟️" label="Suscs. con código" value={clientes.suscripciones.con_codigo} accent />
+                  <KpiCard icon="💶" label="Comisiones mes"    value={`${clientes.finanzas.comisiones_embajadores.toFixed(2)} €`} accent />
+                  <KpiCard icon="🤝" label="Total pagado"      value={`${(clientes.finanzas.comisiones_embajadores).toFixed(2)} €`} />
+                </div>
+
+                {/* Tarjetas de cada embajador */}
+                {clientes.embajadores.length === 0 ? (
+                  <div className="rounded-xl border border-zinc-700 bg-zinc-900/50 p-8 text-center text-zinc-500 text-sm">No hay embajadores registrados aún.</div>
+                ) : (
+                  <div className="grid gap-4 md:grid-cols-2">
+                    {clientes.embajadores.map(emb => (
+                      <div key={emb.id} className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-5">
+                        <div className="flex items-start justify-between mb-4">
+                          <div>
+                            <p className="font-bold text-amber-200">{emb.nombre}</p>
+                            <p className="text-xs text-zinc-500">{emb.email}</p>
+                          </div>
+                          <div className="text-right">
+                            <p className="text-lg font-bold text-emerald-300">{comision(emb)} €</p>
+                            <p className="text-[10px] text-zinc-500">comisión estimada / mes</p>
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-3 gap-2 mb-4">
+                          <div className="rounded-lg bg-[#2e2e48] border border-white/[0.05] p-3 text-center">
+                            <p className="text-xl font-bold text-amber-300">{emb.n_codigos}</p>
+                            <p className="text-[10px] text-zinc-500 mt-0.5">Códigos</p>
+                          </div>
+                          <div className="rounded-lg bg-[#2e2e48] border border-white/[0.05] p-3 text-center">
+                            <p className="text-xl font-bold text-sky-300">{emb.total_referidos}</p>
+                            <p className="text-[10px] text-zinc-500 mt-0.5">Referidos total</p>
+                          </div>
+                          <div className="rounded-lg bg-[#2e2e48] border border-emerald-500/20 p-3 text-center">
+                            <p className="text-xl font-bold text-emerald-300">{emb.referidos_activos}</p>
+                            <p className="text-[10px] text-zinc-500 mt-0.5">Activos</p>
+                          </div>
+                        </div>
+                        {/* Códigos del embajador */}
+                        {clientes.codigos_embajadores && clientes.codigos_embajadores.filter(c => {
+                          // No tenemos ambassador_id en el objeto, mostramos todos si solo hay uno
+                          return true;
+                        }).length > 0 && (
+                          <div>
+                            <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 mb-2">Sus códigos</p>
+                            <div className="space-y-1.5">
+                              {(clientes.codigos_embajadores ?? []).slice(0,5).map(c => (
+                                <div key={c.id} className="flex items-center gap-2 rounded-lg border border-white/[0.05] bg-[#252538]/80 px-3 py-2">
+                                  <span className="font-mono text-xs font-bold text-zinc-100 flex-1">{c.code}</span>
+                                  <span className={`text-[10px] rounded-full border px-2 py-0.5 font-semibold ${CODE_TYPE_COLOR[c.code_type] ?? "text-zinc-400 bg-zinc-800 border-zinc-700"}`}>
+                                    {CODE_TYPE_LABEL[c.code_type] ?? c.code_type}
+                                  </span>
+                                  <span className="text-[10px] tabular-nums text-zinc-500">{c.used_count}/{c.max_uses}</span>
+                                  <span className={`h-1.5 w-1.5 rounded-full ${c.active ? "bg-emerald-400" : "bg-zinc-600"}`} />
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+            {!cliLoad && !clientes && <div className="rounded-xl border border-zinc-700 bg-zinc-900/50 p-6 text-center text-zinc-500 text-sm">No se puede cargar la información de embajadores.</div>}
+          </>
+        )}
+
+      </div>
+    </div>
+  );
+}

@@ -14,13 +14,15 @@ export function ChartIndicatorEditFields({
   id,
   settings,
   onPatch,
+  maxStrokes = 3,
 }: {
   id: IndicatorId;
   settings: IndicatorSettingsMap;
   onPatch: (id: IndicatorId, patch: Partial<IndicatorStyle>) => void;
+  maxStrokes?: number;
 }) {
   const style = indicatorStyle(id, settings);
-  const strokes = indicatorStrokes(id, settings).slice(0, 3);
+  const strokes = indicatorStrokes(id, settings).slice(0, maxStrokes);
   const nums = indicatorNumFields(id);
   return (
     <div className="space-y-1.5" onPointerDown={(event) => event.stopPropagation()}>
@@ -39,7 +41,7 @@ export function ChartIndicatorEditFields({
         <div className="grid grid-cols-2 gap-1.5">
           {nums.map((field) => (
             <label key={field.key} className="block">
-              <span className="mb-0.5 block font-mono text-[9px] uppercase tracking-wide text-zinc-500">
+              <span className="mb-0.5 block font-mono text-[9px] uppercase tracking-wide text-zinc-200">
                 {field.label}
               </span>
               <input
@@ -55,7 +57,7 @@ export function ChartIndicatorEditFields({
                   }
                   onPatch(id, { [field.key]: next });
                 }}
-                className="h-6 w-full rounded border border-[#1F1F2E] bg-[#0A0A0F] px-1.5 font-mono text-[11px] text-white outline-none focus:border-[#00FF66]/40"
+                className="h-6 w-full rounded border border-[#38384a] bg-[#3a3a5c] px-1.5 font-mono text-[11px] text-white outline-none focus:border-[#C8CCF0]/40"
               />
             </label>
           ))}
@@ -75,7 +77,7 @@ export function StrokeRow({
   const area = stroke.kind === "area";
   return (
     <div className="grid grid-cols-[4.6rem_1.5rem_2.6rem_1fr] items-center gap-1">
-      <span className="truncate font-mono text-[9px] uppercase tracking-wide text-zinc-500" title={stroke.label}>
+      <span className="truncate font-mono text-[9px] uppercase tracking-wide text-zinc-200" title={stroke.label}>
         {stroke.label}
       </span>
       <input
@@ -83,10 +85,10 @@ export function StrokeRow({
         aria-label={`Color ${stroke.label}`}
         value={hexColor(stroke.color)}
         onChange={(event) => onChange({ color: event.target.value })}
-        className="h-5 w-6 cursor-pointer rounded border border-[#1F1F2E] bg-transparent"
+        className="h-5 w-6 cursor-pointer rounded border border-[#38384a] bg-transparent"
       />
       {area ? (
-        <span className="font-mono text-[9px] text-zinc-600">área</span>
+        <span className="font-mono text-[9px] text-zinc-200">área</span>
       ) : (
         <input
           type="number"
@@ -101,17 +103,17 @@ export function StrokeRow({
               onChange({ width: next });
             }
           }}
-          className="h-6 w-full rounded border border-[#1F1F2E] bg-[#0A0A0F] px-1 font-mono text-[11px] text-white outline-none"
+          className="h-6 w-full rounded border border-[#38384a] bg-[#3a3a5c] px-1 font-mono text-[11px] text-white outline-none"
         />
       )}
       {area || stroke.kind === "hist" ? (
-        <span className="font-mono text-[9px] text-zinc-600">{stroke.kind === "hist" ? "hist" : ""}</span>
+        <span className="font-mono text-[9px] text-zinc-200">{stroke.kind === "hist" ? "hist" : ""}</span>
       ) : (
         <select
           aria-label={`Estilo ${stroke.label}`}
           value={stroke.line}
           onChange={(event) => onChange({ line: event.target.value as StrokeStyle["line"] })}
-          className="h-6 rounded border border-[#1F1F2E] bg-[#0A0A0F] px-0.5 font-mono text-[10px] text-white outline-none"
+          className="h-6 rounded border border-[#38384a] bg-[#3a3a5c] px-0.5 font-mono text-[10px] text-white outline-none"
         >
           <option value="solid">Sólida</option>
           <option value="dashed">Disc.</option>

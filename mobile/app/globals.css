@@ -1,0 +1,132 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ═══════════════════════════════════════════════════
+   AVIZORCHART — TEMA GRIS METALIZADO + DETALLES DORADOS
+   ═══════════════════════════════════════════════════ */
+
+:root {
+  /* Fondo principal */
+  --bg-base:    #0f0f14;
+  --bg-surface: #16161e;
+  --bg-card:    #1a1a24;
+  --bg-input:   #12121a;
+
+  /* Bordes metálicos */
+  --border-sm:  #22222e;
+  --border-md:  #2a2a38;
+  --border-lg:  #32324a;
+
+  /* Texto */
+  --text-primary:   #e8e8f2;
+  --text-secondary: #8888a0;
+  --text-muted:     #44445a;
+
+  /* ORO — acento principal */
+  --gold:       #c9a84c;
+  --gold-light: #f0d080;
+  --gold-dim:   #c9a84c20;
+  --gold-border:#c9a84c40;
+
+  /* Señales (trading) */
+  --buy:  #00d87a;
+  --sell: #f06464;
+
+  /* Metálico brillante */
+  --silver: #b0b0c8;
+  --metal:  linear-gradient(135deg, #2a2a38, #1a1a24);
+}
+
+* { -webkit-tap-highlight-color: transparent; }
+
+html { overscroll-behavior-y: contain; }
+
+body {
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
+  overscroll-behavior: none;
+}
+
+/* Bottom nav safe area */
+.pb-nav { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+
+/* ── Scrollbar fino metálico ── */
+::-webkit-scrollbar { width: 3px; height: 3px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border-md); border-radius: 2px; }
+::-webkit-scrollbar-thumb:hover { background: var(--gold); }
+
+/* ── Fondo con textura metálica sutil ── */
+body::before {
+  content: '';
+  position: fixed; inset: 0; pointer-events: none; z-index: 0;
+  background:
+    radial-gradient(ellipse 60% 40% at 50% -10%, #c9a84c06 0%, transparent 70%),
+    radial-gradient(ellipse 40% 30% at 100% 100%, #c9a84c04 0%, transparent 60%);
+}
+
+/* ── Gold glow animado (usado en headers) ── */
+@keyframes goldGlow {
+  0%,100% { text-shadow: 0 0 20px #c9a84c30; }
+  50%      { text-shadow: 0 0 40px #c9a84c60, 0 0 80px #c9a84c20; }
+}
+
+/* ── Shimmer para skeleton loaders ── */
+@keyframes shimmer {
+  0%   { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+}
+.skeleton {
+  background: linear-gradient(90deg, var(--bg-card) 25%, var(--border-md) 50%, var(--bg-card) 75%);
+  background-size: 800px 100%;
+  animation: shimmer 1.5s infinite;
+}
+
+/* ── Botón metalizado estándar ── */
+.btn-metal {
+  background: linear-gradient(135deg, #22222e, #1a1a24);
+  border: 1px solid var(--border-md);
+  color: var(--text-secondary);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.btn-metal:hover { border-color: var(--gold-border); color: var(--gold); }
+
+/* ── Card metálica ── */
+.card-metal {
+  background: linear-gradient(145deg, #1e1e28, #18181f);
+  border: 1px solid var(--border-sm);
+  border-radius: 16px;
+}
+.card-metal:hover { border-color: var(--border-md); }
+
+/* ── Separador dorado ── */
+.divider-gold {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gold) 50%, transparent);
+  opacity: 0.2;
+}
+
+/* ── Animaciones globales ── */
+@keyframes breathe {
+  0%,100% { opacity:1; box-shadow:0 0 10px var(--gold); }
+  50%      { opacity:0.6; box-shadow:0 0 20px var(--gold); }
+}
+@keyframes spin { to { transform:rotate(360deg); } }
+@keyframes pulse {
+  0%   { transform:scale(1); opacity:0.7; }
+  100% { transform:scale(1.5); opacity:0; }
+}
+@keyframes flashCard {
+  0%   { box-shadow:0 0 0px transparent; }
+  30%  { box-shadow:0 0 30px #c9a84c50; }
+  100% { box-shadow:0 0 0px transparent; }
+}
+
+/* ── Mono font ── */
+.font-mono {
+  font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace;
+}

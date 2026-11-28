@@ -19,8 +19,34 @@ import type { ChartPriceType } from "@/components/chart/chartPriceTypes";
 import type { ChartVisualTheme } from "@/components/chart/chartVisualTheme";
 import { visibleLogicalBarWindow, type ChartEngine } from "@/components/chart/lw/engine";
 import type { TradeChartMarker, TradeGuideLevels } from "@/components/chart/lw/trade";
+import { TradeGuideDragOverlay } from "@/components/chart/TradeGuideDragOverlay";
 import { detectAutoDiagonals, detectAutoSR } from "@/lib/chartMath";
-import { fetchCandles, fetchChartPatterns, type CandlePayload, type ChartInterval } from "@/lib/marketApi";
+import {
+  clampPeriodForInterval,
+  fetchCandles,
+  fetchChartPatterns,
+  periodForInterval,
+  type CandlePayload,
+  type ChartInterval,
+} from "@/lib/marketApi";
+
+const HISTORY_EXPAND_STEPS = ["5d", "1mo", "3mo", "6mo", "1y", "2y", "5y", "10y", "max"] as const;
+const PERIOD_RANK: Record<string, number> = {
+  "1d": 1, "5d": 2, "1mo": 3, "3mo": 4, "6mo": 5, ytd: 5, "1y": 6, "2y": 7, "5y": 8, "10y": 9, max: 10,
+};
+
+function nextHistoryPeriod(interval: ChartInterval, current: string): string | null {
+  const cur = clampPeriodForInterval(interval, current);
+  const curRank = PERIOD_RANK[cur] ?? 0;
+  for (const step of HISTORY_EXPAND_STEPS) {
+    const candidate = clampPeriodForInterval(interval, step);
+    if ((PERIOD_RANK[candidate] ?? 0) > curRank) {
+      return candidate;
+    }
+  }
+  return null;
+}
+import { CHART_GOLD_FRAME } from "@/lib/uiClasses";
 import type { OakScriptJob } from "@/services/pineEngineService";
 import { buildChartPatternPrimitives, type ChartPatternPrimitives } from "@/lib/patternPrimitives";
 
@@ -54,6 +80,10 @@ interface ChartPaneProps {
   chartType?: ChartPriceType;
   dataOverride?: CandlePayload | null;
   tradeGuide?: TradeGuideLevels | null;
+  tradeGuideDraggable?: boolean;
+  tradeSlEnabled?: boolean;
+  tradeTpEnabled?: boolean;
+  onTradeGuideChange?: (next: { sl: number | null; tp: number | null }) => void;
   tradeMarkers?: TradeChartMarker[];
   onToggleIndicator?: (id: IndicatorId) => void;
   onPatchIndicatorSettings?: (id: IndicatorId, patch: Partial<IndicatorStyle>) => void;
@@ -63,6 +93,10 @@ interface ChartPaneProps {
   enabledBuilderScripts?: Array<{ id: string; name: string; source: string; plots?: BuiltIndicator[] }>;
   favorites?: string[];
   onToggleFavorite?: (id: string) => void;
+  /** Borde oro metal tenue (academia / arena). */
+  goldMetalFrame?: boolean;
+  /** Arena MK: sin fondo opaco para ver el escenario. */
+  mkStageFrame?: boolean;
 }
 
 export function ChartPane({
@@ -90,6 +124,10 @@ export function ChartPane({
   chartType = "candles",
   dataOverride,
   tradeGuide = null,
+  tradeGuideDraggable = false,
+  tradeSlEnabled = true,
+  tradeTpEnabled = true,
+  onTradeGuideChange,
   tradeMarkers = [],
   onToggleIndicator,
   onPatchIndicatorSettings,
@@ -99,8 +137,14 @@ export function ChartPane({
   enabledBuilderScripts = [],
   favorites = [],
   onToggleFavorite,
+  goldMetalFrame = false,
+  mkStageFrame = false,
 }: ChartPaneProps) {
   const indicatorSet = useMemo(() => new Set(indicators), [indicators]);
+  const basePeriod = period ?? periodForInterval(interval);
+  const [histPeriod, setHistPeriod] = useState(() => clampPeriodForInterval(interval, basePeriod));
+  const [preserveView, setPreserveView] = useState(false);
+  const histFetchLock = useRef(false);
   const [data, setData] = useState<CandlePayload | null>(null);
   const [enginePatterns, setEnginePatterns] = useState<ChartPatternPrimitives | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -123,6 +167,11 @@ export function ChartPane({
   }, []);
 
   useEffect(() => {
+    setHistPeriod(clampPeriodForInterval(interval, basePeriod));
+    setPreserveView(false);
+  }, [ticker, interval, basePeriod]);
+
+  useEffect(() => {
     if (dataOverride !== undefined) {
       setLoading(false);
       setError(null);
@@ -131,7 +180,7 @@ export function ChartPane({
     const controller = new AbortController();
     setLoading(true);
     setError(null);
-    void fetchCandles(ticker, interval, controller.signal, period)
+    void fetchCandles(ticker, interval, controller.signal, histPeriod)
       .then((payload) => {
         if (!controller.signal.aborted) {
           setData(payload);
@@ -151,7 +200,35 @@ export function ChartPane({
         }
       });
     return () => controller.abort();
-  }, [ticker, interval, period, dataOverride, retryToken]);
+  }, [ticker, interval, histPeriod, dataOverride, retryToken]);
+
+  useEffect(() => {
+    if (!chart || dataOverride !== undefined || !data) {
+      return;
+    }
+    const timeScale = chart.raw.timeScale();
+    const onRange = () => {
+      if (histFetchLock.current) {
+        return;
+      }
+      const range = timeScale.getVisibleLogicalRange();
+      if (!range || range.from > 14) {
+        return;
+      }
+      const next = nextHistoryPeriod(interval, histPeriod);
+      if (!next) {
+        return;
+      }
+      histFetchLock.current = true;
+      setPreserveView(true);
+      setHistPeriod(next);
+      window.setTimeout(() => {
+        histFetchLock.current = false;
+      }, 1200);
+    };
+    timeScale.subscribeVisibleLogicalRangeChange(onRange);
+    return () => timeScale.unsubscribeVisibleLogicalRangeChange(onRange);
+  }, [chart, data, dataOverride, histPeriod, interval]);
 
   useEffect(() => {
     if (dataOverride !== undefined || autoPatterns.size === 0) {
@@ -159,7 +236,7 @@ export function ChartPane({
       return;
     }
     const controller = new AbortController();
-    void fetchChartPatterns(ticker, interval, controller.signal, period)
+    void fetchChartPatterns(ticker, interval, controller.signal, histPeriod)
       .then((payload) => {
         if (controller.signal.aborted) {
           return;
@@ -176,7 +253,7 @@ export function ChartPane({
         }
       });
     return () => controller.abort();
-  }, [autoPatterns.size, dataOverride, interval, period, ticker]);
+  }, [autoPatterns.size, dataOverride, interval, histPeriod, ticker]);
 
   const chartData = dataOverride !== undefined ? dataOverride : data;
 
@@ -246,7 +323,13 @@ export function ChartPane({
     <div
       ref={paneRef}
       className={`relative h-full min-h-0 min-w-0 flex-1 overflow-hidden ${
-        focused ? "ring-1 ring-inset ring-[#00FF66]/35" : "ring-1 ring-inset ring-[#1F1F2E]"
+        goldMetalFrame
+          ? CHART_GOLD_FRAME
+          : mkStageFrame
+            ? "avizor-mk-stage-frame"
+            : focused
+              ? "ring-1 ring-inset ring-[#C8CCF0]/35"
+              : "ring-1 ring-inset ring-[#38384a]"
       }`}
       onMouseDown={onFocus}
     >
@@ -266,21 +349,8 @@ export function ChartPane({
           chartType={chartType}
           onInstance={setChart}
           onViewChange={onViewChange}
-        >
-          {onToggleIndicator && onToggleFavorite && onPatchIndicatorSettings ? (
-            <ChartActiveIndicators
-              indicators={indicators}
-              settings={indicatorSettings}
-              onToggleIndicator={onToggleIndicator}
-              onPatchSettings={onPatchIndicatorSettings}
-              scripts={activeScripts}
-              savedScripts={savedScripts}
-              onToggleScript={onToggleScript}
-              favorites={favorites}
-              onToggleFavorite={onToggleFavorite}
-            />
-          ) : null}
-        </LwChartCanvas>
+          preserveViewOnDataGrow={dataOverride !== undefined || preserveView}
+        />
       ) : null}
       {chartData ? (
         <ChartVectorOverlay
@@ -294,7 +364,7 @@ export function ChartPane({
         />
       ) : null}
       <ChartDrawOverlay
-        tool={focused ? drawTool : "cursor"}
+        tool={drawTool}
         magnet={magnet}
         locked={locked}
         drawings={userDrawings}
@@ -305,9 +375,33 @@ export function ChartPane({
         dates={chartData?.dates}
         scheme={theme.scheme}
       />
+      {chartData && onToggleIndicator && onToggleFavorite && onPatchIndicatorSettings ? (
+        <ChartActiveIndicators
+          indicators={indicators}
+          settings={indicatorSettings}
+          onToggleIndicator={onToggleIndicator}
+          onPatchSettings={onPatchIndicatorSettings}
+          scripts={activeScripts}
+          savedScripts={savedScripts}
+          onToggleScript={onToggleScript}
+          favorites={favorites}
+          onToggleFavorite={onToggleFavorite}
+        />
+      ) : null}
+      {tradeGuideDraggable && tradeGuide && onTradeGuideChange ? (
+        <TradeGuideDragOverlay
+          key="trade-guide-drag"
+          chart={chart}
+          viewTick={viewTick}
+          guide={tradeGuide}
+          slEnabled={tradeSlEnabled}
+          tpEnabled={tradeTpEnabled}
+          onChange={onTradeGuideChange}
+        />
+      ) : null}
       {loading && !chartData ? (
-        <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#050508]/70">
-          <p className="inline-flex items-center gap-2 font-mono text-xs uppercase tracking-[0.16em] text-[#00FF66]">
+        <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#2e2e48]/70">
+          <p className="inline-flex items-center gap-2 font-mono text-xs uppercase tracking-[0.16em] text-[#C8CCF0]">
             <Loader2 className="h-4 w-4 animate-spin" />
             Cargando…
           </p>
@@ -319,13 +413,13 @@ export function ChartPane({
           <button
             type="button"
             onClick={() => setRetryToken((value) => value + 1)}
-            className="pointer-events-auto rounded-md border border-[#00FF66]/40 bg-[#00FF66]/10 px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.12em] text-[#00FF66] hover:bg-[#00FF66]/20"
+            className="pointer-events-auto rounded-md border border-[#C8CCF0]/40 bg-[#C8CCF0]/10 px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.12em] text-[#C8CCF0] hover:bg-[#C8CCF0]/20"
           >
             Reintentar
           </button>
         </div>
       ) : null}
-      <div className="pointer-events-none absolute left-2 top-2 z-10 rounded-md border border-white/[0.06] bg-[#0A0A0F]/82 px-2 py-0.5 font-mono text-[10px] font-semibold tracking-[0.12em] text-zinc-200">
+      <div className="pointer-events-none absolute left-2 top-2 z-10 rounded-md border border-white/[0.06] bg-[#3a3a5c]/82 px-2 py-0.5 font-mono text-[10px] font-semibold tracking-[0.12em] text-zinc-200">
         {ticker} · {interval}
       </div>
       {flash ? <div className="pointer-events-none absolute inset-0 z-20 bg-white/70" /> : null}

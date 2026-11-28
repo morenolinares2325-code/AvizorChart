@@ -1,5 +1,6 @@
 import { buildBuilderBars, createBuilderChartContext } from "@/lib/builderChartContext";
 import { getAvizorChart } from "@/lib/avizorChartBridge";
+import { createSeriesMarkers } from "lightweight-charts";
 import { compileBuilderTypeScript, type CompileIssue } from "@/lib/builderCompile";
 import {
   appendCustomIndicator,
@@ -324,14 +325,14 @@ export function runIndicatorOnActiveChart(tsCode: string): { ok: true; ranLive: 
   }
   try {
     // eslint-disable-next-line no-new-func
-    const runner = new Function("chart", "data", body) as (chart: unknown, data: unknown) => void;
+    const runner = new Function("chart", "data", "createSeriesMarkers", body) as (chart: unknown, data: unknown, csm: unknown) => void;
     const bridge = getAvizorChart();
     const chart = bridge?.chart ?? null;
     const payload = bridge?.data ?? null;
     if (chart && payload) {
       const bars = buildBuilderBars(payload);
       const chartCtx = createBuilderChartContext(chart, () => {});
-      runner(chartCtx, bars);
+      runner(chartCtx, bars, createSeriesMarkers);
       return { ok: true, ranLive: true };
     }
     return { ok: true, ranLive: false };

@@ -63,7 +63,7 @@ async function fetchWithRetry(url: string, signal?: AbortSignal): Promise<Respon
       throw new DOMException("Aborted", "AbortError");
     }
     try {
-      const res = await fetch(url, { signal, cache: "no-store" });
+      const res = await fetch(url, { signal });
       return res;
     } catch (err) {
       lastError = err;
@@ -131,7 +131,15 @@ export function clampPeriodForInterval(interval: ChartInterval, period: string):
   }
   const requested = PERIOD_RANK[period] ?? 3;
   const allowed = PERIOD_RANK[max] ?? 10;
-  return requested > allowed ? max : period;
+  let clamped = requested > allowed ? max : period;
+  if (unit === "h" && amount >= 2 && amount <= 12) {
+    const floor = PERIOD_RANK["2y"];
+    const rank = PERIOD_RANK[clamped] ?? 0;
+    if (rank < floor) {
+      clamped = "2y";
+    }
+  }
+  return clamped;
 }
 
 export function periodForInterval(interval: ChartInterval): string {
@@ -146,9 +154,6 @@ export function periodForInterval(interval: ChartInterval): string {
   }
   if (unit === "m") {
     return "5d";
-  }
-  if (unit === "h" && amount <= 1) {
-    return "2y";
   }
   if (unit === "h") {
     return "2y";
@@ -313,25 +318,106 @@ function parseHistoryPayload(json: unknown, fallbackInterval: ChartInterval): Ca
   throw new Error("La respuesta no contiene velas (candles/data vacíos).");
 }
 
+const MARKET_TICKER_TYPOS: Record<string, string> = {
+  USAJPY: "USDJPY",
+};
+
+export function sanitizeMarketTicker(raw: string): string {
+  const cleaned = raw.trim().toUpperCase().replace(/\s+/g, "");
+  if (!cleaned) {
+    throw new Error("Ticker vacío. Elige un símbolo válido en el ojeador.");
+  }
+  return MARKET_TICKER_TYPOS[cleaned] ?? cleaned;
+}
+
+async function readHttpErrorMessage(res: Response): Promise<string> {
+  try {
+    const json = (await res.json()) as { detail?: unknown };
+    if (typeof json.detail === "string" && json.detail.trim()) {
+      return json.detail;
+    }
+    if (Array.isArray(json.detail)) {
+      return json.detail.map((item) => String(item)).join("; ");
+    }
+  } catch {
+    /* not json */
+  }
+  if (res.status >= 500) {
+    return BACKEND_UNAVAILABLE_MSG;
+  }
+  return `${res.status} ${res.statusText}`;
+}
+
+
+// ── Caché en memoria para velas (evita re-fetches en cambios de pestaña / layout) ──────────
+interface CandleCacheEntry { payload: CandlePayload; expiresAt: number }
+const _candleCache = new Map<string, CandleCacheEntry>();
+const CANDLE_CACHE_TTL_MS: Record<string, number> = {
+  "1s":  30_000,       // 30 s
+  "1m":  60_000,       // 1 min
+  "5m":  2 * 60_000,   // 2 min
+  "15m": 5 * 60_000,   // 5 min
+  "1h":  10 * 60_000,  // 10 min
+  "4h":  15 * 60_000,  // 15 min
+  "1d":  30 * 60_000,  // 30 min
+  "1w":  60 * 60_000,  // 1 hora
+};
+
+function _candleCacheKey(ticker: string, interval: string, period: string): string {
+  return `${ticker}|${interval}|${period}`;
+}
+
+function _getCandleCache(key: string): CandlePayload | null {
+  const entry = _candleCache.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) { _candleCache.delete(key); return null; }
+  return entry.payload;
+}
+
+function _setCandleCache(key: string, payload: CandlePayload, interval: string): void {
+  const ttl = CANDLE_CACHE_TTL_MS[interval] ?? 5 * 60_000;
+  _candleCache.set(key, { payload, expiresAt: Date.now() + ttl });
+  // Limitar tamaño del caché a 50 entradas (evitar memory leak)
+  if (_candleCache.size > 50) {
+    const oldestKey = _candleCache.keys().next().value;
+    if (oldestKey) _candleCache.delete(oldestKey);
+  }
+}
+
+/** Invalida el caché de un ticker concreto (útil tras recibir datos en tiempo real). */
+export function invalidateCandleCache(ticker: string): void {
+  for (const key of _candleCache.keys()) {
+    if (key.startsWith(`${ticker}|`)) _candleCache.delete(key);
+  }
+}
+
 export async function fetchCandles(
   ticker: string,
   interval: ChartInterval,
   signal?: AbortSignal,
   periodOverride?: string,
 ): Promise<CandlePayload> {
+  const symbol = sanitizeMarketTicker(ticker);
   const apiInterval = interval === "1s" ? "1w" : interval;
   const period = periodOverride
     ? clampPeriodForInterval(apiInterval, periodOverride)
     : periodForInterval(apiInterval);
-  const url = `${apiUrl("/api/market/history")}?ticker=${encodeURIComponent(ticker)}&period=${encodeURIComponent(period)}&interval=${encodeURIComponent(apiInterval)}`;
+  const url = `${apiUrl("/api/market/history")}?ticker=${encodeURIComponent(symbol)}&period=${encodeURIComponent(period)}&interval=${encodeURIComponent(apiInterval)}`;
+
+  const cacheKey = _candleCacheKey(symbol, apiInterval, period);
+  const cached = _getCandleCache(cacheKey);
+  if (cached) return cached;
 
   try {
     const res = await fetchWithRetry(url, signal);
     if (!res.ok) {
-      throw new Error(`Error HTTP: ${res.status} - ${res.statusText}`);
+      const detail = await readHttpErrorMessage(res);
+      throw new Error(`Error HTTP: ${res.status} - ${detail}`);
     }
     const json: unknown = await res.json();
-    return parseHistoryPayload(json, interval);
+    const payload = parseHistoryPayload(json, interval);
+    _setCandleCache(cacheKey, payload, apiInterval);
+    return payload;
   } catch (err) {
     if (isAbortError(err)) {
       throw err;

@@ -24,7 +24,7 @@ function fmtPct(value: number, digits = 1): string {
 
 function verdictClass(verdict: AssetRadarSnapshot["verdict"]): string {
   if (verdict === "COMPRA FUERTE" || verdict === "COMPRA") {
-    return "bg-[#00FF66]/15 text-[#00FF66] ring-[#00FF66]/35";
+    return "bg-[#C8CCF0]/15 text-[#C8CCF0] ring-[#C8CCF0]/35";
   }
   if (verdict === "VENTA") {
     return "bg-[#F6465D]/15 text-[#F6465D] ring-[#F6465D]/35";
@@ -34,7 +34,7 @@ function verdictClass(verdict: AssetRadarSnapshot["verdict"]): string {
 
 function signalColor(signal: HealthSignal): string {
   if (signal === "good") {
-    return "bg-[#00FF66]";
+    return "bg-[#C8CCF0]";
   }
   if (signal === "warn") {
     return "bg-amber-400";
@@ -51,7 +51,7 @@ function TrafficRow({ label, value, signal }: { label: string; value: string; si
         <span className="text-zinc-400">{label}</span>
         <span className="font-mono text-zinc-200">{value}</span>
       </div>
-      <div className="h-1.5 overflow-hidden rounded-full bg-[#1F1F2E]">
+      <div className="h-1.5 overflow-hidden rounded-full bg-[#38384a]">
         <div className={`h-full rounded-full transition-all ${signalColor(signal)} ${fill}`} />
       </div>
     </div>
@@ -68,14 +68,14 @@ function TargetRangeBar({ snap }: { snap: AssetRadarSnapshot }) {
 
   return (
     <div className="space-y-2">
-      <div className="relative h-2 rounded-full bg-gradient-to-r from-[#F6465D]/35 via-zinc-600/40 to-[#00FF66]/45">
+      <div className="relative h-2 rounded-full bg-gradient-to-r from-[#F6465D]/35 via-zinc-600/40 to-[#C8CCF0]/45">
         <div
           className="absolute top-1/2 h-3 w-0.5 -translate-y-1/2 rounded-full bg-[#00E5FF]"
           style={{ left: `${midPct}%` }}
           title="Objetivo medio"
         />
         <div
-          className="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-[#050508] shadow-[0_0_0_2px_rgba(0,229,255,0.45)]"
+          className="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-[#2e2e48] shadow-[0_0_0_2px_rgba(0,229,255,0.45)]"
           style={{ left: `${currentPct}%` }}
           title="Precio actual"
         />
@@ -99,9 +99,9 @@ function Card({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-lg border border-[#1F1F2E] bg-[#050508]/80 p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
+    <section className="rounded-lg border border-[#38384a] bg-[#2e2e48]/80 p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
       <header className="mb-2.5 flex items-center gap-2">
-        <span className="flex h-7 w-7 items-center justify-center rounded-md bg-[#00FF66]/10 text-[#00FF66]">
+        <span className="flex h-7 w-7 items-center justify-center rounded-md bg-[#C8CCF0]/10 text-[#C8CCF0]">
           <Icon className="h-3.5 w-3.5" strokeWidth={1.75} />
         </span>
         <h3 className="text-[11px] font-semibold tracking-wide text-zinc-100">{title}</h3>
@@ -149,7 +149,7 @@ export function AssetRadarPanel({ ticker, quote = null }: AssetRadarPanelProps) 
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <span
-                className={`font-mono text-sm font-semibold ${upsidePositive ? "text-[#00FF66]" : "text-[#F6465D]"}`}
+                className={`font-mono text-sm font-semibold ${upsidePositive ? "text-[#C8CCF0]" : "text-[#F6465D]"}`}
               >
                 {fmtPct(snap.upsidePct)} potencial
               </span>
@@ -174,7 +174,7 @@ export function AssetRadarPanel({ ticker, quote = null }: AssetRadarPanelProps) 
                   {snap.shortFloatPct.toFixed(1)}%
                 </span>
               </div>
-              <div className="h-2 overflow-hidden rounded-full bg-[#1F1F2E]">
+              <div className="h-2 overflow-hidden rounded-full bg-[#38384a]">
                 <div
                   className={`h-full rounded-full ${squeezeAlert ? "bg-[#F6465D]" : "bg-zinc-500"}`}
                   style={{ width: `${Math.min(100, snap.shortFloatPct * 4)}%` }}
@@ -187,11 +187,11 @@ export function AssetRadarPanel({ ticker, quote = null }: AssetRadarPanelProps) 
               )}
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <div className="rounded-md border border-[#1F1F2E] bg-[#0A0A0F] px-2 py-1.5">
+              <div className="rounded-md border border-[#38384a] bg-[#3a3a5c] px-2 py-1.5">
                 <p className="text-[9px] uppercase text-zinc-500">RVol</p>
                 <p className="font-mono text-lg font-semibold text-[#00E5FF]">{snap.rvol.toFixed(1)}×</p>
               </div>
-              <div className="rounded-md border border-[#1F1F2E] bg-[#0A0A0F] px-2 py-1.5">
+              <div className="rounded-md border border-[#38384a] bg-[#3a3a5c] px-2 py-1.5">
                 <p className="text-[9px] uppercase text-zinc-500">Institucional</p>
                 <p className="font-mono text-lg font-semibold text-zinc-100">{snap.institutionalPct.toFixed(0)}%</p>
               </div>
@@ -217,8 +217,8 @@ export function AssetRadarPanel({ ticker, quote = null }: AssetRadarPanelProps) 
                 <span className="font-mono text-zinc-200">${snap.epsEstimate.toFixed(2)}</span>
               </p>
             </div>
-            <div className="flex min-w-[4.5rem] flex-col items-center rounded-lg border border-[#1F1F2E] bg-[#0A0A0F] px-2 py-2">
-              <span className="font-mono text-2xl font-bold leading-none text-[#00FF66]">{snap.daysToEarnings}</span>
+            <div className="flex min-w-[4.5rem] flex-col items-center rounded-lg border border-[#38384a] bg-[#3a3a5c] px-2 py-2">
+              <span className="font-mono text-2xl font-bold leading-none text-[#C8CCF0]">{snap.daysToEarnings}</span>
               <span className="mt-1 text-[9px] uppercase tracking-wide text-zinc-500">días</span>
             </div>
           </div>

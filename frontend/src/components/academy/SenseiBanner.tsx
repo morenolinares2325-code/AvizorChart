@@ -1,6 +1,7 @@
 "use client";
 
 import type { SenseiTone } from "@/lib/senseiBank";
+import { CARD_GREY_METAL } from "@/lib/uiClasses";
 
 interface SenseiBannerProps {
   headline: string;
@@ -8,28 +9,30 @@ interface SenseiBannerProps {
 }
 
 const TONE_RING: Record<SenseiTone, string> = {
-  praise: "ring-emerald-500/50",
-  advise: "ring-[#00FF66]/55",
+  praise: "ring-accent-500/50",
+  advise: "ring-[#C8CCF0]/55",
   scold: "ring-red-500/55",
   ask: "ring-amber-400/55",
 };
 
 export function SenseiBanner({ headline, headlineTone = "advise" }: SenseiBannerProps) {
   return (
-    <header className="grid h-[132px] shrink-0 grid-cols-[auto_minmax(0,1fr)] gap-3 border-b border-[#1F1F2E] bg-[#0A0A0F] px-3 py-2">
+    <header
+      className={`avizor-sensei-banner relative grid min-h-[132px] shrink-0 grid-cols-[auto_minmax(0,1fr)] gap-4 overflow-hidden border-b border-[#6e6ea8]/45 px-4 py-3 ${CARD_GREY_METAL}`}
+    >
       <img
-        src="/academy/sensei.jpg"
-        alt="Kenji Takahashi"
+        src="/team/william-hartley.jpg"
+        alt="Prof. William Hartley"
         width={96}
         height={96}
-        className={`h-[96px] w-[96px] self-center rounded-full object-cover object-top ring-2 ${TONE_RING[headlineTone]}`}
+        className={`relative z-[2] h-[96px] w-[96px] shrink-0 self-center rounded-lg object-cover object-top shadow-[0_8px_28px_rgba(0,0,0,0.45)] ring-2 ring-inset ${TONE_RING[headlineTone]}`}
       />
-      <div className="flex min-w-0 flex-col justify-center pr-1">
-        <p className="font-mono text-[10px] font-bold uppercase tracking-[0.28em] text-[#00FF66]">
-          Profesor Agente
+      <div className="relative z-[2] flex min-w-0 flex-col justify-center pr-1">
+        <p className="avizor-sensei-copy avizor-sensei-copy--label font-mono text-[10px] font-bold uppercase">
+          Maestro · Academia
         </p>
-        <p className="text-[15px] font-semibold text-white">Kenji Takahashi</p>
-        <p className="mt-1 line-clamp-4 text-[13px] leading-5 text-zinc-300">{headline}</p>
+        <p className="avizor-sensei-copy avizor-sensei-copy--name mt-0.5">Prof. William Hartley</p>
+        <p className="avizor-sensei-copy avizor-sensei-copy--quote mt-1.5 line-clamp-4 text-[13px]">{headline}</p>
       </div>
     </header>
   );

@@ -73,6 +73,9 @@ def _flatten_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
     if isinstance(df.columns, pd.MultiIndex):
         df = df.copy()
         df.columns = df.columns.get_level_values(0)
+    rename = {col: col.capitalize() for col in df.columns if isinstance(col, str) and col.lower() in {"open", "high", "low", "close", "volume"}}
+    if rename:
+        df = df.rename(columns=rename)
     required = ["Open", "High", "Low", "Close"]
     missing = [col for col in required if col not in df.columns]
     if missing:
@@ -142,7 +145,13 @@ def _resolve_interval(raw: str) -> tuple[str, str, Optional[str], bool]:
         period = "10y" if amount == 1 else "max"
         return source, period, rule, False
 
-    total_minutes = amount * 60 if unit == "h" else amount
+    if unit == "h":
+        if amount == 1:
+            return "1h", PERIOD_BY_SOURCE["1h"], None, True
+        rule = f"{amount}h"
+        return "1h", "2y", rule, True
+
+    total_minutes = amount
     if total_minutes < 1:
         raise HTTPException(status_code=400, detail="El intervalo mínimo es 1m.")
 
@@ -296,3 +305,48 @@ async def get_history(
     interval: str = Query("1d", description="Intervalo temporal"),
 ):
     return await get_candles(ticker=ticker, interval=interval, period=period)
+
+
+@router.get("/search")
+def search_tickers(
+    q: str = Query(..., description="Texto de búsqueda: nombre o ticker"),
+    limit: int = Query(8, ge=1, le=20),
+):
+    """Busca activos en Yahoo Finance usando yfinance.search()."""
+    import yfinance as yf
+    query = q.strip()
+    if not query or len(query) > 50:
+        raise HTTPException(status_code=400, detail="Consulta inválida.")
+    try:
+        raw = yf.search(query, max_results=limit * 2)
+        quotes = []
+        if isinstance(raw, dict):
+            quotes = raw.get("quotes", [])
+        elif hasattr(raw, "quotes"):
+            quotes = raw.quotes if isinstance(raw.quotes, list) else []
+        results = []
+        seen: set[str] = set()
+        for item in quotes:
+            sym = (item.get("symbol") or "").strip().upper()
+            if not sym or sym in seen:
+                continue
+            seen.add(sym)
+            results.append({
+                "symbol": sym,
+                "name": item.get("longname") or item.get("shortname") or sym,
+                "type": item.get("quoteType", "").lower(),
+                "exchange": item.get("exchange", ""),
+            })
+            if len(results) >= limit:
+                break
+        return {"query": query, "results": results}
+    except Exception as exc:
+        # fallback: devolver lista estática filtrada
+        from market_symbols import ALIASES
+        q_up = query.upper()
+        fallback = [
+            {"symbol": sym, "name": sym, "type": "equity", "exchange": ""}
+            for sym in sorted(ALIASES.keys())
+            if sym.startswith(q_up)
+        ][:limit]
+        return {"query": query, "results": fallback, "fallback": True}

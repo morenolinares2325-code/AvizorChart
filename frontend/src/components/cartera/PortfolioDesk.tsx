@@ -3,6 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { CarteraAssetDetailDrawer } from "@/components/cartera/CarteraAssetDetailDrawer";
 import { CarteraListSelector } from "@/components/cartera/CarteraListSelector";
+import {
+  CarteraTableColumnsPanel,
+  useCarteraTableColumns,
+} from "@/components/cartera/CarteraTableColumnsPanel";
 import { CarteraTickerGrid } from "@/components/cartera/CarteraTickerGrid";
 import { buildCarteraRow } from "@/lib/carteraRowModel";
 import { searchUniverse } from "@/lib/mockScreenerData";
@@ -22,6 +26,7 @@ export function PortfolioDesk({ portfolios, onChange }: PortfolioDeskProps) {
   const [draft, setDraft] = useState("");
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [detailTicker, setDetailTicker] = useState<string | null>(null);
+  const [tableColumns, setTableColumns] = useCarteraTableColumns();
 
   const active = portfolios.find((item) => item.id === activeId) ?? portfolios[0] ?? null;
   const suggestions = useMemo(() => searchUniverse(draft), [draft]);
@@ -65,6 +70,18 @@ export function PortfolioDesk({ portfolios, onChange }: PortfolioDeskProps) {
     setDraft("");
   }
 
+  function removeTicker(ticker: string) {
+    if (!active) {
+      return;
+    }
+    patchList(active.id, {
+      tickers: active.tickers.filter((item) => item !== ticker),
+    });
+    if (detailTicker === ticker) {
+      setDetailTicker(null);
+    }
+  }
+
   function createList(category: ListCategory) {
     const next = newPortfolio(category);
     onChange([...portfolios, next]);
@@ -93,19 +110,20 @@ export function PortfolioDesk({ portfolios, onChange }: PortfolioDeskProps) {
       />
 
       <div className="flex min-h-0 flex-1 flex-col gap-2 p-3">
-        <form
-          className="relative shrink-0"
-          onSubmit={(event) => {
-            event.preventDefault();
-            addTicker(draft);
-          }}
-        >
-          <input
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            placeholder="Añadir a la lista · ticker o nombre…"
-            className="h-9 w-full rounded-md border border-slate-800 bg-[#0D1322] px-3 font-mono text-xs text-white outline-none placeholder:text-zinc-600 focus:border-emerald-500/40"
-          />
+        <div className="flex shrink-0 items-center gap-2">
+          <form
+            className="relative min-w-0 flex-1"
+            onSubmit={(event) => {
+              event.preventDefault();
+              addTicker(draft);
+            }}
+          >
+            <input
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder="Añadir a la lista · ticker o nombre…"
+              className="h-9 w-full rounded-md border border-slate-800 bg-[#0D1322] px-3 font-mono text-xs text-white outline-none placeholder:text-zinc-600 focus:border-accent-500/40"
+            />
           {suggestions.length > 0 ? (
             <ul className="absolute z-20 mt-1 max-h-48 w-full overflow-auto rounded-md border border-slate-800 bg-[#0D1322] shadow-xl">
               {suggestions.map((asset) => (
@@ -122,12 +140,16 @@ export function PortfolioDesk({ portfolios, onChange }: PortfolioDeskProps) {
               ))}
             </ul>
           ) : null}
-        </form>
+          </form>
+          <CarteraTableColumnsPanel prefs={tableColumns} onChange={setTableColumns} />
+        </div>
 
         <CarteraTickerGrid
           rows={rows}
           selectedTicker={detailTicker}
           onSelectRow={setDetailTicker}
+          onRemoveTicker={removeTicker}
+          columns={tableColumns}
         />
       </div>
 

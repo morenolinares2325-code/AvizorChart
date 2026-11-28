@@ -24,8 +24,10 @@ import {
 import type { AgentBrief } from "@/components/chart/chartAutoPatterns";
 import { ChartAlertsPanel } from "@/components/chart/ChartAlertsPanel";
 import type { CandlePayload, ChartInterval } from "@/lib/marketApi";
+import type { ChartChromeFrameId } from "@/components/chart/chartChromeFrame";
 import { SectionLabel } from "@/components/chart/chartChrome";
 import { AssetRadarPanel } from "@/components/chart/AssetRadarPanel";
+import { Mt5Panel } from "@/components/chart/Mt5Panel";
 import { NewsWorldTVContainer } from "@/components/news/NewsWorldTVContainer";
 
 function hexColor(value: string): string {
@@ -51,6 +53,7 @@ interface ChartDockProps {
   tab: RightUtilId;
   ticker: string;
   watchlist: WatchlistId;
+  onWatchlist: (id: WatchlistId) => void;
   onTicker: (ticker: string) => void;
   theme: ChartVisualTheme;
   onTheme: (next: ChartVisualTheme) => void;
@@ -63,12 +66,15 @@ interface ChartDockProps {
   agentBrief?: AgentBrief | null;
   interval?: ChartInterval;
   quote?: CandlePayload | null;
+  chromeFrame?: ChartChromeFrameId;
+  onChromeFrame?: (id: ChartChromeFrameId) => void;
 }
 
 export function ChartDock({
   tab,
   ticker,
   watchlist,
+  onWatchlist,
   onTicker,
   theme,
   onTheme,
@@ -81,37 +87,39 @@ export function ChartDock({
   agentBrief,
   interval = "1d",
   quote = null,
+  chromeFrame,
+  onChromeFrame,
 }: ChartDockProps) {
   const title = labelFor(tab);
   const newsDesk = tab === "news";
   return (
     <aside
       data-chrome="panel"
-      className={`flex shrink-0 flex-col border-l border-[#1F1F2E] ${
+      className={`flex shrink-0 flex-col border-l border-[#38384a] ${
         newsDesk
           ? "w-[min(44rem,46vw)] bg-transparent"
           : tab === "fundamentals"
-            ? "w-[min(32rem,42vw)] bg-[#0A0A0F]"
+            ? "w-[min(32rem,42vw)] bg-[#3a3a5c]"
             : tab === "editor" || tab === "settings" || tab === "alerts"
-              ? "w-80 bg-[#0A0A0F]"
-              : "w-72 bg-[#0A0A0F]"
+              ? "w-80 bg-[#3a3a5c]"
+              : "w-72 bg-[#3a3a5c]"
       }`}
     >
-      <header className={`flex h-10 shrink-0 items-center justify-between border-b border-[#1F1F2E] pr-3 ${newsDesk ? "bg-black" : ""}`}>
+      <header className={`flex h-10 shrink-0 items-center justify-between border-b border-[#38384a] pr-3 ${newsDesk ? "bg-black" : ""}`}>
         <SectionLabel>{title}</SectionLabel>
         <button
           type="button"
           onClick={onUndock}
-          className="font-mono text-[10px] text-zinc-500 hover:text-[#00FF66]"
+          className="font-mono text-[10px] text-zinc-500 hover:text-[#C8CCF0]"
           title="Desanclar panel"
         >
           Desanclar
         </button>
       </header>
-      <div className={`min-h-0 flex-1 ${newsDesk ? "overflow-hidden p-0" : "overflow-y-auto p-3"}`}>
+      <div className={`min-h-0 flex-1 ${newsDesk ? "overflow-hidden p-0" : tab === "mt5" ? "overflow-hidden p-0" : "overflow-y-auto p-3"}`}>
         {newsDesk ? <NewsWorldTVContainer ticker={ticker} agentBrief={agentBrief} /> : null}
         {tab === "editor" || tab === "settings" ? (
-          <EditorPane theme={theme} onTheme={onTheme} />
+          <EditorPane theme={theme} onTheme={onTheme} chromeFrame={chromeFrame} onChromeFrame={onChromeFrame} />
         ) : null}
         {tab === "profiles" ? (
           <ProfilesPane
@@ -123,8 +131,8 @@ export function ChartDock({
             onApply={onApplyProfile}
           />
         ) : null}
-        {tab === "watchlist" ? (
-          <WatchPane active={watchlist} ticker={ticker} onTicker={onTicker} />
+        {tab === "carteras" ? (
+          <WatchPane active={watchlist} ticker={ticker} onWatchlist={onWatchlist} onTicker={onTicker} />
         ) : null}
         {tab === "alerts" ? (
           <ChartAlertsPanel
@@ -136,15 +144,13 @@ export function ChartDock({
           />
         ) : null}
         {tab === "fundamentals" ? <AssetRadarPanel ticker={ticker} quote={quote} /> : null}
-        {tab === "chat" ? (
-          <p className="text-xs leading-relaxed text-zinc-400">
-            Sala de analistas del activo. El Agente IA de la barra superior mantiene el briefing vivo.
-          </p>
-        ) : null}
         {tab === "orders" ? (
           <p className="text-xs leading-relaxed text-zinc-400">
             Historial simulado. Compra/venta de la barra no envía órdenes al broker.
           </p>
+        ) : null}
+        {tab === "mt5" ? (
+          <Mt5Panel currentTicker={ticker} currentTimeframe={interval} />
         ) : null}
       </div>
     </aside>
@@ -155,11 +161,11 @@ function labelFor(tab: RightUtilId): string {
   if (tab === "news") return "Noticias/TV";
   if (tab === "editor") return "Editor de gráfico";
   if (tab === "profiles") return "Perfiles";
-  if (tab === "watchlist") return "Carteras";
+  if (tab === "carteras") return "Carteras";
   if (tab === "alerts") return "Alertas";
   if (tab === "fundamentals") return "Radar de activo";
-  if (tab === "chat") return "Analistas";
   if (tab === "orders") return "Órdenes";
+  if (tab === "mt5") return "MT5 Bridge";
   return "Ajustes";
 }
 
@@ -217,9 +223,9 @@ function ProfilesPane({
           value={name}
           onChange={(event) => setName(event.target.value)}
           placeholder="Scalping Crypto"
-          className="h-8 min-w-0 flex-1 rounded border border-[#1F1F2E] bg-[#050508] px-2 font-mono text-[11px] text-white outline-none focus:border-[#00FF66]/40"
+          className="h-8 min-w-0 flex-1 rounded border border-[#38384a] bg-[#2e2e48] px-2 font-mono text-[11px] text-white outline-none focus:border-[#C8CCF0]/40"
         />
-        <button type="submit" className="shrink-0 font-mono text-[10px] text-[#00FF66]">
+        <button type="submit" className="shrink-0 font-mono text-[10px] text-[#C8CCF0]">
           Guardar
         </button>
       </form>
@@ -234,14 +240,14 @@ function ProfilesPane({
                 onClick={() => onApply(profile)}
                 className={`min-w-0 flex-1 rounded border px-2 py-1.5 text-left ${
                   activeId === profile.id
-                    ? "border-[#00FF66]/40 text-[#00FF66]"
-                    : "border-[#1F1F2E] text-zinc-200 hover:border-[#1F1F2E] hover:text-white"
+                    ? "border-[#C8CCF0]/40 text-[#C8CCF0]"
+                    : "border-[#38384a] text-zinc-200 hover:border-[#38384a] hover:text-white"
                 }`}
               >
                 <span className="flex items-center gap-1.5">
                   <span className="block min-w-0 truncate font-mono text-[11px]">{profile.name}</span>
                   {profile.theme.neon > 0 ? (
-                    <span className="shrink-0 font-mono text-[8px] uppercase tracking-[0.14em] text-[#00FF66]">
+                    <span className="shrink-0 font-mono text-[8px] uppercase tracking-[0.14em] text-[#C8CCF0]">
                       Neón
                     </span>
                   ) : null}
@@ -268,9 +274,13 @@ function ProfilesPane({
 function EditorPane({
   theme,
   onTheme,
+  chromeFrame,
+  onChromeFrame,
 }: {
   theme: ChartVisualTheme;
   onTheme: (next: ChartVisualTheme) => void;
+  chromeFrame?: ChartChromeFrameId;
+  onChromeFrame?: (id: ChartChromeFrameId) => void;
 }) {
   function patch(partial: Partial<ChartVisualTheme>) {
     const next = { ...theme, ...partial };
@@ -282,6 +292,8 @@ function EditorPane({
     <div className="space-y-3">
       <ChartVisualStudio
         theme={theme}
+        chromeFrame={chromeFrame}
+        onChromeFrame={onChromeFrame}
         onTheme={(next) => {
           const normalized = normalizeChartTheme(next);
           onTheme(normalized);
@@ -298,7 +310,7 @@ function EditorPane({
               aria-label="Color de fondo"
               value={hexColor(theme.background)}
               onChange={(event) => patch({ background: event.target.value })}
-              className="h-7 w-10 cursor-pointer rounded border border-[#1F1F2E] bg-transparent"
+              className="h-7 w-10 cursor-pointer rounded border border-[#38384a] bg-transparent"
             />
             {theme.backgroundMode !== "solid" ? (
               <input
@@ -306,7 +318,7 @@ function EditorPane({
                 aria-label="Color de fondo degradado"
                 value={hexColor(theme.backgroundTo)}
                 onChange={(event) => patch({ backgroundTo: event.target.value })}
-                className="h-7 w-10 cursor-pointer rounded border border-[#1F1F2E] bg-transparent"
+                className="h-7 w-10 cursor-pointer rounded border border-[#38384a] bg-transparent"
               />
             ) : null}
           </div>
@@ -339,14 +351,16 @@ function EditorPane({
                   backgroundMode: preset.backgroundMode,
                 })
               }
-              className="h-6 w-8 rounded border border-[#1F1F2E]"
+              className="h-6 w-8 rounded border border-[#38384a]"
               style={{
                 background:
                   preset.backgroundMode === "solid"
                     ? preset.background
                     : preset.backgroundMode === "radial"
                       ? `radial-gradient(circle, ${preset.background}, ${preset.backgroundTo})`
-                      : `linear-gradient(180deg, ${preset.background}, ${preset.backgroundTo})`,
+                      : preset.backgroundMode === "horizontal"
+                        ? `linear-gradient(90deg, ${preset.background}, ${preset.backgroundTo})`
+                        : `linear-gradient(180deg, ${preset.background}, ${preset.backgroundTo})`,
               }}
             />
           ))}
@@ -429,7 +443,7 @@ function EditorPane({
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="space-y-2 rounded-md border border-[#1F1F2E] bg-[#050508] py-1.5">
+    <div className="space-y-2 rounded-md border border-[#38384a] bg-[#2e2e48] py-1.5">
       <SectionLabel>{title}</SectionLabel>
       <div className="px-2 pb-1">{children}</div>
     </div>
@@ -450,7 +464,7 @@ function Chip({
       type="button"
       onClick={onClick}
       className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
-        active ? "bg-[#00FF66]/15 text-[#00FF66]" : "text-zinc-500 hover:text-white"
+        active ? "bg-[#C8CCF0]/15 text-[#C8CCF0]" : "text-zinc-500 hover:text-white"
       }`}
     >
       {children}
@@ -470,7 +484,7 @@ function Toggle({
   return (
     <label className="flex cursor-pointer items-center justify-between gap-2">
       <span className="font-mono text-[10px] uppercase tracking-wide text-zinc-500">{label}</span>
-      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} className="accent-[#00FF66]" />
+      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} className="accent-[#C8CCF0]" />
     </label>
   );
 }
@@ -491,7 +505,7 @@ function ColorRow({
         type="color"
         value={hexColor(value)}
         onChange={(event) => onChange(event.target.value)}
-        className="h-7 w-10 cursor-pointer rounded border border-[#1F1F2E] bg-transparent"
+        className="h-7 w-10 cursor-pointer rounded border border-[#38384a] bg-transparent"
       />
     </label>
   );
@@ -500,26 +514,50 @@ function ColorRow({
 function WatchPane({
   active,
   ticker,
+  onWatchlist,
   onTicker,
 }: {
   active: WatchlistId;
   ticker: string;
+  onWatchlist: (id: WatchlistId) => void;
   onTicker: (ticker: string) => void;
 }) {
-  const list = WATCHLISTS.find((item) => item.id === active) ?? WATCHLISTS[0];
   return (
-    <div className="flex flex-wrap gap-1">
-      {list.tickers.map((symbol) => (
-        <button
-          key={symbol}
-          type="button"
-          onClick={() => onTicker(symbol)}
-          className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${
-            ticker === symbol ? "border-[#00FF66]/50 text-[#00FF66]" : "border-[#1F1F2E] text-zinc-400 hover:text-white"
-          }`}
-        >
-          {symbol}
-        </button>
+    <div className="space-y-3">
+      {WATCHLISTS.map((list) => (
+        <div key={list.id} className="border-t border-[#38384a] pt-2 first:border-t-0 first:pt-0">
+          <button
+            type="button"
+            onClick={() => {
+              onWatchlist(list.id);
+              onTicker(list.tickers[0]);
+            }}
+            className={`mb-1.5 block font-mono text-[11px] ${
+              list.id === active ? "text-[#C8CCF0]" : "text-zinc-200 hover:text-white"
+            }`}
+          >
+            {list.name}
+          </button>
+          <div className="flex flex-wrap gap-1">
+            {list.tickers.map((symbol) => (
+              <button
+                key={symbol}
+                type="button"
+                onClick={() => {
+                  onWatchlist(list.id);
+                  onTicker(symbol);
+                }}
+                className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${
+                  list.id === active && ticker === symbol
+                    ? "border-[#C8CCF0]/50 text-[#C8CCF0]"
+                    : "border-[#38384a] text-zinc-400 hover:text-white"
+                }`}
+              >
+                {symbol}
+              </button>
+            ))}
+          </div>
+        </div>
       ))}
     </div>
   );

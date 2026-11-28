@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { HOME_SECTION_NAV } from "@/components/home/homeSections";
+import { TEXT_GOLD_HOVER } from "@/lib/uiClasses";
 
 const OBSERVE_IDS = ["hero", ...HOME_SECTION_NAV.map((s) => s.id)];
 
@@ -39,8 +40,8 @@ export function HomeScrollSpine() {
         }`}
       >
         <span
-          className={`max-w-0 overflow-hidden whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-zinc-400 transition-all group-hover:max-w-[8rem] group-focus-visible:max-w-[8rem] ${
-            active === "hero" ? "text-bull" : ""
+          className={`max-w-0 overflow-hidden whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-zinc-400 transition-all group-hover:max-w-[8rem] group-focus-visible:max-w-[8rem] ${TEXT_GOLD_HOVER} ${
+            active === "hero" ? "text-accent-400" : ""
           }`}
         >
           Inicio
@@ -62,11 +63,11 @@ export function HomeScrollSpine() {
             }`}
           >
             <span
-              className={`max-w-0 overflow-hidden whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-zinc-400 transition-all group-hover:max-w-[9rem] group-focus-visible:max-w-[9rem] ${
-                on ? "text-bull" : ""
+              className={`max-w-0 overflow-hidden whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-zinc-400 transition-all group-hover:max-w-[9rem] group-focus-visible:max-w-[9rem] ${TEXT_GOLD_HOVER} ${
+                on ? "text-accent-400" : ""
               }`}
             >
-              {item.index} · {item.title}
+              {item.title}
             </span>
             <span
               className={`h-2 w-2 rounded-full ring-2 ring-offset-2 ring-offset-zinc-950 transition ${

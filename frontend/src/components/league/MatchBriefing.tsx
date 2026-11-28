@@ -1,5 +1,6 @@
 "use client";
 
+import { TEXT_GOLD_HOVER } from "@/lib/uiClasses";
 import { useEffect, useState } from "react";
 import type { ActiveTournament } from "@/lib/tradingLeagueData";
 import { rollArenaMatch } from "@/lib/tradingLeagueMatch";
@@ -53,7 +54,7 @@ export function MatchBriefing({ tournament, attemptNonce, onReady, onCancel }: M
   }, [phase, match, onReady]);
 
   return (
-    <div className="flex min-h-[420px] flex-col items-center justify-center rounded-2xl border border-zinc-800 bg-zinc-950/80 p-8 text-center">
+    <div className="flex min-h-[420px] flex-col items-center justify-center rounded-2xl border border-zinc-800 bg-[#2e2e48]/85 p-8 text-center">
       <Swords className="h-10 w-10 text-bull" aria-hidden />
       <p className="mt-4 text-xs font-semibold uppercase tracking-[0.2em] text-zinc-500">Sala de espera</p>
       <h2 className="mt-2 text-2xl font-semibold text-zinc-50">{tournament.title}</h2>

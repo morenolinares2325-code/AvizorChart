@@ -1,59 +1,53 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { AgentDispatcher } from "@/components/screener/AgentDispatcher";
+import { useMemo } from "react";
 import { FilterAccordion } from "@/components/screener/filters/FilterAccordion";
-import { hudPanelClass } from "@/components/screener/screenerUi";
-import type { FilterVariant } from "@/lib/mockScreenerData";
-import type { ScreenerFilters } from "@/lib/screenerEngine";
+import type { ScreenerScanSummary } from "@/hooks/useScreenerScan";
+import type { FilterVariant, UniverseAsset } from "@/lib/mockScreenerData";
+import { filterUniverse, type ScreenerFilters } from "@/lib/screenerEngine";
 
 interface ScreenerScanShellProps {
   variant: FilterVariant;
+  universe: UniverseAsset[];
   filters: ScreenerFilters;
   onFiltersChange: (filters: ScreenerFilters) => void;
   scanning: boolean;
   onScan: () => void;
   timeframe: ScreenerFilters["timeframe"];
-  resultCount: number;
-  dispatched: string[];
-  toolbar?: ReactNode;
-  children: ReactNode;
+  headerExtra?: ReactNode;
+  scanSummary: ScreenerScanSummary;
 }
 
 export function ScreenerScanShell({
   variant,
+  universe,
   filters,
   onFiltersChange,
   scanning,
   onScan,
   timeframe,
-  resultCount,
-  dispatched,
-  toolbar,
-  children,
+  headerExtra,
+  scanSummary,
 }: ScreenerScanShellProps) {
+  const previewCount = useMemo(
+    () => filterUniverse(universe, filters, variant).length,
+    [universe, filters, variant],
+  );
+
   return (
-    <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+    <div className="flex h-full min-h-0 w-full overflow-hidden rounded-lg border border-white/5 bg-[#0a0a0c] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
       <FilterAccordion
         variant={variant}
         filters={filters}
         onChange={onFiltersChange}
         scanning={scanning}
         onScan={onScan}
+        previewCount={previewCount}
+        timeframe={timeframe}
+        scanSummary={scanSummary}
+        headerExtra={headerExtra}
       />
-      <div className="space-y-4">
-        <p
-          className={`${hudPanelClass} px-3 py-2 text-[11px] leading-relaxed text-zinc-500`}
-        >
-          Filosofía: no se buscan confirmaciones tardías. El motor sitúa al trader en
-          compresión, pre-ruptura o en la vela exacta de detonación. Timeframe de
-          trabajo: <span className="font-mono text-zinc-300">{timeframe}</span>.
-          Resultados: <span className="font-mono text-zinc-300">{resultCount}</span>.
-        </p>
-        {toolbar}
-        <AgentDispatcher dispatched={dispatched} />
-        {children}
-      </div>
     </div>
   );
 }

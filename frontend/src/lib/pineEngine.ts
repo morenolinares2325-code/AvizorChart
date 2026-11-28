@@ -39,7 +39,7 @@ export interface PineCompileIssue {
 
 const COLORS: Record<string, string> = {
   green: "#22c55e",
-  lime: "#00FF66",
+  lime: "#C8CCF0",
   red: "#ef4444",
   maroon: "#FF073A",
   blue: "#2962FF",
@@ -52,7 +52,7 @@ const COLORS: Record<string, string> = {
   white: "#e4e4e7",
   gray: "#90A4AE",
   silver: "#a1a1aa",
-  black: "#09090b",
+  black: "#2e2e48",
 };
 
 const OSC: Set<string> = new Set(["rsi", "roc", "mom", "cci", "mfi", "macd", "stdev", "stddev", "obv", "atr"]);
@@ -983,7 +983,7 @@ function pickString(source: string, re: RegExp): string | null {
 }
 
 function nextColor(index: number): string {
-  return ["#00FF66", "#00E5FF", "#FF6D00", "#AB47BC", "#26A69A", "#EF5350"][index % 6];
+  return ["#C8CCF0", "#00E5FF", "#FF6D00", "#AB47BC", "#26A69A", "#EF5350"][index % 6];
 }
 
 function emitAvizor(name: string, plots: BuiltIndicator[]): string {

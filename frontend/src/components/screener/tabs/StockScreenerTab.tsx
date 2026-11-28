@@ -1,47 +1,58 @@
 "use client";
 
-import { ScreenerResultsTable } from "@/components/screener/ScreenerResultsTable";
-import { ScreenerScanShell } from "@/components/screener/ScreenerScanShell";
-import { thClass } from "@/components/screener/screenerUi";
+import { useSearchParams } from "next/navigation";
+import { EquityFilterPanel } from "@/components/screener/filters/EquityFilterPanel";
+import { ScreenerScanResultsPane } from "@/components/screener/ScreenerScanResultsPane";
+import { useScrollAfterScreenerScan } from "@/hooks/useScrollAfterScreenerScan";
 import { useScreenerScan } from "@/hooks/useScreenerScan";
 import { EQUITY_UNIVERSE } from "@/lib/mockScreenerData";
+import { countActiveSidebarFilters } from "@/lib/screenerUiFilters";
 
-interface StockScreenerTabProps {
-  dispatched: string[];
-  onDispatch: (tickers: string[]) => void;
-}
+export function StockScreenerTab() {
+  const searchParams = useSearchParams();
+  const restoreFromSession = searchParams.get("restore") === "1";
+  const scan = useScreenerScan(EQUITY_UNIVERSE, "equity", { restoreFromSession });
 
-export function StockScreenerTab({ dispatched, onDispatch }: StockScreenerTabProps) {
-  const scan = useScreenerScan(EQUITY_UNIVERSE, "equity");
+  const activeFilterCount = countActiveSidebarFilters(scan.draft);
+  const { scrollRef, triggerScan } = useScrollAfterScreenerScan(
+    scan.runScan,
+    scan.scanning,
+    scan.hasScanned,
+  );
+  const resultsFocus = scan.hasScanned && !scan.scanning;
 
   return (
-    <ScreenerScanShell
-      variant="equity"
-      filters={scan.draft}
-      onFiltersChange={scan.setDraft}
-      scanning={scan.scanning}
-      onScan={scan.runScan}
-      timeframe={scan.applied.timeframe}
-      resultCount={scan.ranked.length}
-      dispatched={dispatched}
-    >
-      <ScreenerResultsTable
-        rows={scan.ranked}
-        selected={scan.selected}
-        onToggle={scan.toggle}
-        onToggleAll={scan.toggleAll}
-        onDispatch={onDispatch}
-        scanning={scan.scanning}
-        emptyLabel="Ningún título en fase de pre-detonación con el filtro actual."
-        cupo={scan.cupo}
-        onMarkTop={scan.markTop}
-        extraHead={<th className={thClass}>RVOL / ATR%</th>}
-        extraCell={(asset) => (
-          <td className="px-3 py-2 font-mono text-xs tabular-nums text-zinc-300">
-            {asset.rvol.toFixed(2)} · {asset.atrPct.toFixed(1)}%
-          </td>
-        )}
-      />
-    </ScreenerScanShell>
+    <div className="flex h-full w-full min-h-0 flex-col overflow-hidden bg-[#2e2e48]">
+      <div
+        ref={scrollRef}
+        className="scrollbar-thin min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-smooth"
+      >
+        <EquityFilterPanel
+          variant="equity"
+          filters={scan.draft}
+          onChange={scan.setDraft}
+          scanning={scan.scanning}
+          onScan={triggerScan}
+          activeFilterCount={activeFilterCount}
+          previewCount={scan.previewCount}
+          scanSummary={scan.scanSummary}
+          postScanFocus={resultsFocus}
+        />
+
+        <ScreenerScanResultsPane
+          scanSummary={scan.scanSummary}
+          scanning={scan.scanning}
+          hasScanned={scan.hasScanned}
+          rows={scan.ranked}
+          selected={scan.selected}
+          onToggle={scan.toggle}
+          onToggleAll={scan.toggleAll}
+          cupo={scan.cupo}
+          onMarkTop={scan.markTop}
+          meta={scan.meta}
+          tableFocus={resultsFocus}
+        />
+      </div>
+    </div>
   );
 }

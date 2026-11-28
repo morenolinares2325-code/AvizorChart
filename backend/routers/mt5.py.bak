@@ -1,0 +1,90 @@
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+from typing import Optional, List
+from datetime import datetime
+import uuid
+
+router = APIRouter(prefix="/api/mt5", tags=["mt5"])
+_pending: List[dict] = []
+_executed: List[dict] = []
+_last_hb: Optional[datetime] = None
+
+class MT5Order(BaseModel):
+    symbol: str
+    action: str           # BUY | SELL | CLOSE
+    volume: float = 0.01
+    price: Optional[float] = None
+    sl: Optional[float] = None
+    tp: Optional[float] = None
+    comment: Optional[str] = "Avizor"
+    magic: int = 20250101
+
+class MT5Confirm(BaseModel):
+    order_id: str
+    ticket: int
+    executed_price: float
+    executed_at: Optional[str] = None
+    error: Optional[str] = None
+
+class MT5Heartbeat(BaseModel):
+    account: str
+    balance: float
+    equity: float
+
+@router.get("/status")
+async def status():
+    connected, secs = False, None
+    if _last_hb:
+        secs = int((datetime.utcnow() - _last_hb).total_seconds())
+        connected = secs < 60
+    return {"connected": connected,
+            "last_heartbeat": _last_hb.isoformat() if _last_hb else None,
+            "seconds_ago": secs,
+            "pending_orders": len(_pending),
+            "executed_orders": len(_executed)}
+
+@router.post("/order")
+async def create_order(b: MT5Order):
+    o = {"id": str(uuid.uuid4()), "created_at": datetime.utcnow().isoformat(),
+         "status": "pending", **b.model_dump()}
+    _pending.append(o)
+    return {"ok": True, "order_id": o["id"]}
+
+@router.get("/orders")
+async def get_orders():
+    return {"pending": _pending, "executed": _executed[-50:]}
+
+@router.delete("/order/{order_id}")
+async def cancel_order(order_id: str):
+    global _pending
+    n = len(_pending)
+    _pending = [o for o in _pending if o["id"] != order_id]
+    if len(_pending) == n: raise HTTPException(404, "Orden no encontrada")
+    return {"ok": True}
+
+# ── Endpoints que llama el EA de MT5 ─────────────────────────────────────────
+@router.post("/heartbeat")
+async def heartbeat(b: MT5Heartbeat):
+    global _last_hb
+    _last_hb = datetime.utcnow()
+    return {"ok": True, "server_time": _last_hb.isoformat(), "pending_count": len(_pending)}
+
+@router.get("/pending")
+async def get_pending():
+    global _last_hb
+    _last_hb = datetime.utcnow()
+    orders = [o for o in _pending if o.get("status") == "pending"]
+    for o in orders: o["status"] = "sent"
+    return {"orders": orders}
+
+@router.post("/confirm")
+async def confirm(b: MT5Confirm):
+    global _pending, _executed
+    o = next((x for x in _pending if x["id"] == b.order_id), None)
+    if not o: raise HTTPException(404, "Orden no encontrada")
+    _pending = [x for x in _pending if x["id"] != b.order_id]
+    _executed.append({**o, "status": "executed" if not b.error else "error",
+                      "ticket": b.ticket, "executed_price": b.executed_price,
+                      "executed_at": b.executed_at or datetime.utcnow().isoformat(),
+                      "error": b.error})
+    return {"ok": True}

@@ -1,9 +1,16 @@
-from pathlib import Path
-from dotenv import load_dotenv
+import logging
 
-load_dotenv(Path(__file__).resolve().parent / ".env", override=True)
+import env_loader  # noqa: F401 — carga backend/.env al arrancar
 
-from fastapi import FastAPI, HTTPException, Query
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+)
+
+import os
+from concurrent.futures import ThreadPoolExecutor
+
+from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 from fastapi.middleware.cors import CORSMiddleware
 import feedparser
@@ -15,18 +22,35 @@ from typing import Optional, List, Dict, Any
 import math
 import urllib.request
 
+from fastapi.responses import JSONResponse
+import traceback
+
 app = FastAPI(
     title="AvizorChart Pro Backend Engine",
     description="Motor de análisis bursátil, gráficos multiactivo y agregador RSS de coste cero de IA",
     version="2.5.0"
 )
 
+@app.exception_handler(Exception)
+async def global_exception_handler(request, exc):
+    tb = traceback.format_exc()
+    logging.error(f"Unhandled 500 on {request.url}: {exc}\n{tb}")
+    return JSONResponse(
+        status_code=500,
+        content={"detail": str(exc), "type": type(exc).__name__},
+    )
+
 # -------------------------------------------------------------------------
 # CONFIGURACIÓN DE CORS (Conexión sin restricciones con Next.js)
 # -------------------------------------------------------------------------
+# CORS_ORIGINS en backend/.env permite cerrar el acceso a tus dominios, p.ej.:
+#   CORS_ORIGINS=https://avizorchart.dev,http://localhost:3000
+# Sin la variable se mantiene el comportamiento anterior (cualquier origen).
+_CORS_ORIGINS = [o.strip() for o in (os.getenv("CORS_ORIGINS") or "*").split(",") if o.strip()] or ["*"]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -174,7 +198,7 @@ RSS_HEADERS = {
 
 def parse_rss(url: str):
     request = urllib.request.Request(url, headers=RSS_HEADERS)
-    with urllib.request.urlopen(request, timeout=12) as response:
+    with urllib.request.urlopen(request, timeout=8) as response:
         payload = response.read()
     return feedparser.parse(payload)
 
@@ -343,11 +367,105 @@ from pattern_detection import detect_chart_patterns
 from api.academy import router as academy_router
 from api.indicators import router as indicators_router
 from api.alerts import router as alerts_router
+from api.screener import router as screener_router
+from api.usuario import router as usuario_router
+from api.admin import router as admin_router
+from api.soporte import router as soporte_router
+from call_tracker import track_rss
+from security import client_host, rate_limit, require_admin
+
+_admin_guard = Depends(require_admin)
 
 app.include_router(market_router)
 app.include_router(academy_router)
 app.include_router(indicators_router)
 app.include_router(alerts_router)
+app.include_router(screener_router)
+app.include_router(usuario_router)
+app.include_router(admin_router)
+# El despacho de la Mesa (POST /api/agentes/{ticker}/despacho/{slot}) vive solo en
+# api/screener.py; api/agentes.py definía la misma ruta y nunca llegaba a ejecutarse.
+app.include_router(soporte_router)
+
+
+@app.on_event("startup")
+async def _screener_mvp_startup() -> None:
+    import asyncio
+
+    from jobs.ingestor import ensure_cache_ready
+    from jobs.scheduler import start_screener_scheduler
+    from health_checker import health_check_loop, run_health_checks
+    from visitor_tracker import init_visitor_db
+
+    # Inicializar BD de visitantes
+    init_visitor_db()
+
+    # Primer health check inmediato (sin bloquear startup)
+    asyncio.create_task(run_health_checks())
+
+    # Loop de health checks cada 5 minutos
+    asyncio.create_task(health_check_loop())
+
+    # No bloquear uvicorn: la ingesta completa puede tardar varios minutos (yFinance masivo).
+    asyncio.create_task(asyncio.to_thread(ensure_cache_ready))
+    start_screener_scheduler()
+
+
+class VisitorTrackingMiddleware:
+    """Registra visitas web en SQLite (excluyendo /api/admin y assets)."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+
+        import time, asyncio
+        t0 = time.perf_counter()
+        path_str = scope.get("path", "")
+
+        # Respuesta wrapper para capturar status_code
+        response_started = {}
+
+        async def capture_send(message):
+            if message["type"] == "http.response.start":
+                response_started["status"] = message.get("status", 200)
+            await send(message)
+
+        await self.app(scope, receive, capture_send)
+
+        # Registrar solo páginas reales (no health/docs/admin-api/assets)
+        skip_prefixes = (
+            "/api/admin", "/docs", "/openapi", "/health", "/cache", "/favicon", "/static",
+            # Llamadas de datos repetitivas (sondeos, velas, buscador): no son visitas.
+            "/api/usuario", "/api/market/candles", "/api/market/history", "/api/market/search",
+            "/api/patterns", "/api/indicators", "/api/screener/cache-status", "/api/agentes/personas",
+        )
+        if scope.get("method") != "OPTIONS" and not any(path_str.startswith(p) for p in skip_prefixes):
+            status_code = response_started.get("status", 200)
+            duracion_ms = int((time.perf_counter() - t0) * 1000)
+            headers_dict = {k.decode(): v.decode() for k, v in scope.get("headers", [])}
+            client = scope.get("client")
+            peer = client[0] if client else "?"
+            ip = peer
+            if peer.startswith("127.") or peer in ("::1", "localhost") or peer.startswith("::ffff:127."):
+                _fwd = [p.strip() for p in headers_dict.get("x-forwarded-for", "").split(",") if p.strip()]
+                if _fwd:
+                    ip = _fwd[-1]
+            metodo = scope.get("method", "GET")
+            user_agent = headers_dict.get("user-agent", "")
+            referer = headers_dict.get("referer", "")
+
+            try:
+                from visitor_tracker import log_visit
+                # Fire-and-forget en thread para no bloquear
+                asyncio.create_task(
+                    asyncio.to_thread(log_visit, ip, path_str, metodo, status_code, duracion_ms, user_agent, referer)
+                )
+            except Exception:
+                pass
 
 
 class CacheHeaderMiddleware:
@@ -377,6 +495,7 @@ class CacheHeaderMiddleware:
 
 
 app.add_middleware(CacheHeaderMiddleware)
+app.add_middleware(VisitorTrackingMiddleware)
 
 
 @app.get("/cache/stats")
@@ -453,10 +572,24 @@ def get_free_market_news(
     else:
         feeds_to_fetch = RSS_FEEDS
 
-    for source_name, url in feeds_to_fetch.items():
+    def _descargar(item):
+        nombre, url = item
         try:
             feed = parse_rss(url)
-            for entry in feed.entries[:18]:
+            entradas = list(feed.entries[:18])
+            track_rss(items=len(entradas))
+            return nombre, entradas
+        except Exception:
+            track_rss(error=True)
+            return nombre, []
+
+    # Los feeds se bajan a la vez: antes iban en serie y un feed lento bloqueaba al resto.
+    with ThreadPoolExecutor(max_workers=max(1, min(6, len(feeds_to_fetch)))) as pool:
+        descargas = list(pool.map(_descargar, feeds_to_fetch.items()))
+
+    for source_name, entradas in descargas:
+        for entry in entradas:
+            try:
                 title = entry.get("title", "")
                 summary = entry.get("summary", "")
                 link = entry.get("link", "#")
@@ -487,8 +620,8 @@ def get_free_market_news(
                         "category": category,
                     }
                 )
-        except Exception:
-            continue
+            except Exception:
+                continue
 
     articles.sort(key=lambda item: published_ts(str(item.get("published", ""))), reverse=True)
     return {"count": len(articles), "articles": articles}
@@ -581,7 +714,7 @@ def builder_transpile(payload: BuilderTranspileBody):
     return result
 
 
-@app.post("/api/builder/pine-groq")
+@app.post("/api/builder/pine-groq", dependencies=[Depends(rate_limit("builder_ia", 20, 300))])
 def builder_pine_groq(payload: PineGroqBody):
     """Compila Pine Script con Groq llama-3.3-70b a plots para lightweight-charts."""
     from parsers.pine_groq import compile_pine_with_groq
@@ -598,7 +731,7 @@ def builder_pine_groq(payload: PineGroqBody):
     return result
 
 
-@app.post("/api/builder/dev-tech")
+@app.post("/api/builder/dev-tech", dependencies=[Depends(rate_limit("builder_ia", 20, 300))])
 def builder_dev_tech(payload: DevTechBody):
     """Técnico de Desarrollo (Nico): reescribe Pine vía Groq (mismo stack que los agentes)."""
     from parsers.pine_groq import nico_rewrite_pine
@@ -618,6 +751,150 @@ def builder_dev_tech(payload: DevTechBody):
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Fallo del Técnico de Desarrollo: {exc}") from exc
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# MOTOR IA MULTI-PROVEEDOR — Mesa de Agentes + Panel Admin
+# ═══════════════════════════════════════════════════════════════════════════
+from ai_router  import get_providers_status, ask_ai as _ask_ai
+from ai_tracker import query_db, init_db as _init_db
+from cost_guard import get_gasto_hoy_usd, LIMITE_TOTAL_USD
+from agentes    import mesa_completa
+from datetime   import date as _date
+
+# Inicializar BD al arrancar
+_init_db()
+
+class AnalizarBody(BaseModel):
+    ticker:  str = ""
+    datos:   Dict[str, Any] = {}
+    usuario: str = "anonimo"
+
+class AskAIBody(BaseModel):
+    prompt:  str
+    system:  Optional[str] = None
+    agente:  str = "agente"
+    usuario: str = "anonimo"
+
+# ── Endpoint: análisis con mesa completa ──────────────────────────────────
+@app.post("/api/agentes/analizar", dependencies=[Depends(rate_limit("mesa_analizar", 20, 300))])
+async def analizar(body: AnalizarBody, ticker: str = ""):
+    """Lanza 7 analistas en paralelo + director para un ticker."""
+    # ticker puede venir por query param o en el body
+    resolved_ticker = ticker or body.ticker
+    if not resolved_ticker:
+        raise HTTPException(status_code=422, detail="Se requiere el campo 'ticker'")
+    resolved_ticker = _sanitize_ticker(resolved_ticker)  # el ticker acaba dentro del prompt
+    try:
+        return await mesa_completa(resolved_ticker, body.datos, body.usuario[:64])
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+# ── Endpoint: ask_ai directo ──────────────────────────────────────────────
+# Pregunta libre al motor IA: la web no la usa, queda solo para admin.
+@app.post("/api/agentes/ask", dependencies=[_admin_guard])
+async def ask_direct(body: AskAIBody):
+    """Pregunta directa al motor IA con fallback automático."""
+    result = await _ask_ai(body.prompt, body.agente, body.usuario, body.system)
+    if result["error"] and not result["response"]:
+        raise HTTPException(status_code=503, detail=result["error"])
+    return result
+
+# ── Admin: estado de proveedores ──────────────────────────────────────────
+@app.get("/api/admin/ai/estado", dependencies=[_admin_guard])
+def estado_proveedores():
+    return get_providers_status()
+
+# ── Admin: resumen del día ────────────────────────────────────────────────
+@app.get("/api/admin/ai/resumen-hoy", dependencies=[_admin_guard])
+def resumen_hoy():
+    hoy = str(_date.today())
+    totales_raw = query_db("""
+        SELECT
+            COALESCE(SUM(llamadas), 0)              AS total_llamadas,
+            COALESCE(SUM(tokens_in + tokens_out), 0) AS total_tokens,
+            COALESCE(SUM(fallbacks), 0)             AS total_fallbacks,
+            COALESCE(SUM(errores),  0)              AS total_errores
+        FROM provider_usage WHERE fecha=?""", (hoy,))
+    totales = totales_raw[0] if totales_raw else {}
+    totales["gasto_pago_usd"]   = get_gasto_hoy_usd()
+    totales["limite_total_usd"] = LIMITE_TOTAL_USD
+    return {
+        "por_proveedor": query_db(
+            "SELECT * FROM provider_usage WHERE fecha=? ORDER BY llamadas DESC", (hoy,)
+        ),
+        "totales": totales,
+    }
+
+# ── Admin: historial ──────────────────────────────────────────────────────
+@app.get("/api/admin/ai/historial", dependencies=[_admin_guard])
+def historial(dias: int = 7):
+    return query_db("""
+        SELECT fecha,
+               SUM(llamadas)              AS llamadas,
+               SUM(tokens_in + tokens_out) AS tokens,
+               SUM(fallbacks)             AS fallbacks,
+               SUM(errores)               AS errores
+        FROM provider_usage
+        GROUP BY fecha
+        ORDER BY fecha DESC
+        LIMIT ?""", (dias,))
+
+# ── Admin: actividad por usuario ──────────────────────────────────────────
+@app.get("/api/admin/ai/usuarios", dependencies=[_admin_guard])
+def actividad_usuarios(dias: int = 7):
+    return query_db("""
+        SELECT usuario,
+               COUNT(*)                       AS llamadas,
+               SUM(tokens_in + tokens_out)    AS tokens_totales,
+               COALESCE(SUM(coste_usd), 0)    AS coste_usd,
+               COUNT(DISTINCT DATE(timestamp)) AS dias_activo,
+               MAX(timestamp)                  AS ultima_actividad
+        FROM call_log
+        WHERE timestamp >= DATE('now', 'localtime', ?)
+        GROUP BY usuario
+        ORDER BY llamadas DESC""", (f"-{dias} days",))
+
+# ── Admin: alertas activas ────────────────────────────────────────────────
+@app.get("/api/admin/ai/alertas", dependencies=[_admin_guard])
+def alertas():
+    items = []
+    for p in get_providers_status():
+        if p["porcentaje"] >= 80:
+            items.append({
+                "nivel": "critical" if p["porcentaje"] >= 95 else "warning",
+                "msg":   f"{p['proveedor']}/{p['modelo']} al {p['porcentaje']}% del límite diario",
+            })
+    gasto = get_gasto_hoy_usd()
+    if gasto > LIMITE_TOTAL_USD * 0.5:
+        items.append({
+            "nivel": "warning",
+            "msg":   f"Gasto de pago hoy: ${gasto:.3f} / ${LIMITE_TOTAL_USD}",
+        })
+    return items
+
+
+# ── Integraciones: Telegram, IBKR, MT5 ───────────────────────────────────────
+from routers.telegram  import router as telegram_router
+from routers.broker    import router as broker_router
+from routers.mt5       import router as mt5_router
+from routers.bot_auto  import router as bot_auto_router
+from routers.email_router import router as email_router
+from routers.alertas_router import router as alertas_router
+
+app.include_router(telegram_router)
+app.include_router(broker_router)
+app.include_router(mt5_router)
+app.include_router(bot_auto_router)
+app.include_router(email_router)
+app.include_router(alertas_router)
+
+from routers.auth import router as auth_router
+from routers.suscripcion import router as suscripcion_router
+app.include_router(auth_router)
+app.include_router(suscripcion_router)
 
 
 if __name__ == "__main__":

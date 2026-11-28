@@ -3,6 +3,10 @@
 import { useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import {
+  CHROME_FRAME_PRESETS,
+  type ChartChromeFrameId,
+} from "@/components/chart/chartChromeFrame";
+import {
   applyVisualPalette,
   normalizeNeon,
   NEON_MAX,
@@ -10,20 +14,20 @@ import {
   type ChartVisualTheme,
   type FpsLimit,
   type PixelScale,
-  type StrokeWeight,
 } from "@/components/chart/chartVisualTheme";
 
 interface ChartVisualStudioProps {
   theme: ChartVisualTheme;
   onTheme: (next: ChartVisualTheme) => void;
+  chromeFrame?: ChartChromeFrameId;
+  onChromeFrame?: (id: ChartChromeFrameId) => void;
 }
 
-type StudioSection = "atmosphere" | "stroke" | "performance" | "candles";
+type StudioSection = "atmosphere" | "performance" | "candles";
 
-export function ChartVisualStudio({ theme, onTheme }: ChartVisualStudioProps) {
+export function ChartVisualStudio({ theme, onTheme, chromeFrame = "classic", onChromeFrame }: ChartVisualStudioProps) {
   const [open, setOpen] = useState<Record<StudioSection, boolean>>({
     atmosphere: true,
-    stroke: false,
     performance: false,
     candles: false,
   });
@@ -44,6 +48,39 @@ export function ChartVisualStudio({ theme, onTheme }: ChartVisualStudioProps) {
         open={open.atmosphere}
         onToggle={() => setOpen((current) => ({ ...current, atmosphere: !current.atmosphere }))}
       >
+        {onChromeFrame ? (
+          <>
+            <p className="mb-1.5 font-mono text-[9px] uppercase tracking-wide text-zinc-600">Marco exterior</p>
+            <p className="mb-1.5 text-[10px] leading-snug text-zinc-500">
+              Barra superior y laterales. No afecta al fondo del gráfico (velas).
+            </p>
+            <div className="mb-3 grid grid-cols-2 gap-1.5">
+              {CHROME_FRAME_PRESETS.map((item) => {
+                const active = chromeFrame === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onChromeFrame(item.id)}
+                    className={`rounded-md border px-2 py-1.5 text-left ${
+                      active ? "border-[#C8CCF0]/45 bg-[#C8CCF0]/10" : "border-[#38384a] hover:border-[#C8CCF0]/25"
+                    }`}
+                  >
+                    <span className="mb-1 flex gap-1">
+                      {item.swatches.map((color) => (
+                        <span key={color} className="h-3 flex-1 rounded-sm" style={{ background: color }} />
+                      ))}
+                    </span>
+                    <span className={`block font-mono text-[10px] ${active ? "text-[#C8CCF0]" : "text-zinc-200"}`}>
+                      {item.label}
+                    </span>
+                    <span className="font-mono text-[9px] text-zinc-600">{item.hint}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        ) : null}
         <p className="mb-1.5 font-mono text-[9px] uppercase tracking-wide text-zinc-600">Paleta</p>
         <div className="grid grid-cols-2 gap-1.5">
           {VISUAL_PALETTES.map((item) => {
@@ -54,7 +91,7 @@ export function ChartVisualStudio({ theme, onTheme }: ChartVisualStudioProps) {
                 type="button"
                 onClick={() => onTheme(applyVisualPalette(theme, item.id))}
                 className={`rounded-md border px-2 py-1.5 text-left ${
-                  active ? "border-[#00FF66]/45 bg-[#00FF66]/10" : "border-[#1F1F2E] hover:border-[#00FF66]/25"
+                  active ? "border-[#C8CCF0]/45 bg-[#C8CCF0]/10" : "border-[#38384a] hover:border-[#C8CCF0]/25"
                 }`}
               >
                 <span className="mb-1 flex gap-1">
@@ -62,7 +99,7 @@ export function ChartVisualStudio({ theme, onTheme }: ChartVisualStudioProps) {
                     <span key={color} className="h-3 flex-1 rounded-sm" style={{ background: color }} />
                   ))}
                 </span>
-                <span className={`block font-mono text-[10px] ${active ? "text-[#00FF66]" : "text-zinc-200"}`}>
+                <span className={`block font-mono text-[10px] ${active ? "text-[#C8CCF0]" : "text-zinc-200"}`}>
                   {item.label}
                 </span>
                 <span className="font-mono text-[9px] text-zinc-600">{item.hint}</span>
@@ -85,27 +122,6 @@ export function ChartVisualStudio({ theme, onTheme }: ChartVisualStudioProps) {
           max={1.6}
           step={0.02}
           onChange={(gamma) => patch({ gamma })}
-        />
-      </Fold>
-
-      <Fold
-        id="stroke"
-        title="Trazos y nitidez"
-        open={open.stroke}
-        onToggle={() => setOpen((current) => ({ ...current, stroke: !current.stroke }))}
-      >
-        <p className="mb-1 font-mono text-[9px] uppercase tracking-wide text-zinc-600">Grosor global</p>
-        <div className="flex flex-wrap gap-1">
-          {(["thin", "normal", "thick"] as StrokeWeight[]).map((weight) => (
-            <Chip key={weight} active={theme.strokeWeight === weight} onClick={() => patch({ strokeWeight: weight })}>
-              {weight === "thin" ? "Fino" : weight === "thick" ? "Grueso" : "Normal"}
-            </Chip>
-          ))}
-        </div>
-        <Toggle
-          label="Antialiasing / nitidez vectorial"
-          checked={theme.antialias}
-          onChange={(antialias) => patch({ antialias })}
         />
       </Fold>
 
@@ -169,13 +185,13 @@ function Fold({
 }) {
   const shown = open;
   return (
-    <div className="rounded-md border border-[#1F1F2E] bg-[#050508]">
+    <div className="rounded-md border border-[#38384a] bg-[#2e2e48]">
       <button
         type="button"
         onClick={onToggle}
         className="flex w-full items-center gap-2 px-2 py-1.5 text-left"
       >
-        <ChevronRight className={`h-3 w-3 text-zinc-500 transition ${shown ? "rotate-90 text-[#00FF66]" : ""}`} />
+        <ChevronRight className={`h-3 w-3 text-zinc-500 transition ${shown ? "rotate-90 text-[#C8CCF0]" : ""}`} />
         <span className="avizor-section-mark" aria-hidden />
         <span className="avizor-section-text">{title}</span>
       </button>
@@ -190,7 +206,7 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
       type="button"
       onClick={onClick}
       className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
-        active ? "bg-[#00FF66]/15 text-[#00FF66]" : "text-zinc-500 hover:text-white"
+        active ? "bg-[#C8CCF0]/15 text-[#C8CCF0]" : "text-zinc-500 hover:text-white"
       }`}
     >
       {children}
@@ -210,7 +226,7 @@ function Toggle({
   return (
     <label className="flex cursor-pointer items-center justify-between gap-2">
       <span className="font-mono text-[10px] uppercase tracking-wide text-zinc-500">{label}</span>
-      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} className="accent-[#00FF66]" />
+      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} className="accent-[#C8CCF0]" />
     </label>
   );
 }
@@ -240,7 +256,7 @@ function Slider({
         step={step}
         value={value}
         onChange={(event) => onChange(Number(event.target.value))}
-        className="w-full accent-[#00FF66]"
+        className="w-full accent-[#C8CCF0]"
       />
     </label>
   );
@@ -262,7 +278,7 @@ function ColorRow({
         type="color"
         value={toHex(value)}
         onChange={(event) => onChange(event.target.value)}
-        className="h-7 w-10 cursor-pointer rounded border border-[#1F1F2E] bg-transparent"
+        className="h-7 w-10 cursor-pointer rounded border border-[#38384a] bg-transparent"
       />
     </label>
   );

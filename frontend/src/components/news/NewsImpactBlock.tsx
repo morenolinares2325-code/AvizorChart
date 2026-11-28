@@ -2,16 +2,17 @@
 
 import Link from "next/link";
 import { CandlestickChart } from "lucide-react";
+import { NEWS_CHIP, NEWS_GALLETA, NEWS_PANEL } from "@/components/news/newsUi";
 import { newsBias, primaryChartSymbol, toChartSymbol, type NewsArticle } from "@/lib/newsApi";
 
 const sentimentStyle: Record<NewsArticle["sentiment"], string> = {
-  Bullish: "border-[#00FF66]/40 bg-[#00FF66]/10 text-[#00FF66]",
+  Bullish: "border-[#C8CCF0]/40 bg-[#C8CCF0]/10 text-[#C8CCF0]",
   Bearish: "border-red-500/40 bg-red-500/10 text-red-400",
   Neutral: "border-zinc-600 bg-zinc-800 text-zinc-300",
 };
 
 const barStyle: Record<NewsArticle["sentiment"], string> = {
-  Bullish: "bg-[#00FF66]",
+  Bullish: "bg-[#C8CCF0]",
   Bearish: "bg-red-500",
   Neutral: "bg-zinc-500",
 };
@@ -27,12 +28,12 @@ export function NewsImpactBlock({ article }: { article: NewsArticle }) {
   const bias = newsBias(article);
   return (
     <section
-      className={`rounded-lg border bg-black p-3 ${
+      className={`${NEWS_PANEL} p-3 ${
         bias.side === "buy"
-          ? "border-[#00FF66]/40"
+          ? "!border-[#00ff87]/35"
           : bias.side === "sell"
-            ? "border-[#FF3366]/40"
-            : "border-[#1F1F2E]"
+            ? "!border-[#FF3366]/40"
+            : ""
       }`}
     >
       <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-zinc-500">
@@ -40,17 +41,17 @@ export function NewsImpactBlock({ article }: { article: NewsArticle }) {
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <span
-          className={`rounded-full border px-2 py-0.5 font-mono text-[11px] font-semibold ${
+          className={`${NEWS_CHIP} px-2 py-0.5 font-mono text-[11px] font-semibold ${
             bias.side === "buy"
-              ? "border-[#00FF66]/40 bg-[#00FF66]/10 text-[#00FF66]"
+              ? "border-[#00ff87]/35 text-[#9dffd0]"
               : bias.side === "sell"
-                ? "border-[#FF3366]/40 bg-[#FF3366]/10 text-[#FF3366]"
+                ? "border-[#FF3366]/40 text-[#FF3366]"
                 : sentimentStyle[article.sentiment]
           }`}
         >
           {bias.label} · fuerza {bias.force}
         </span>
-        <span className={`rounded-full border px-2 py-0.5 font-mono text-[11px] ${sentimentStyle[article.sentiment]}`}>
+        <span className={`${NEWS_CHIP} px-2 py-0.5 font-mono text-[11px] ${sentimentStyle[article.sentiment]}`}>
           {article.sentiment}
         </span>
         <span
@@ -74,7 +75,7 @@ export function NewsImpactBlock({ article }: { article: NewsArticle }) {
             <Link
               key={ticker}
               href={`/grafico?symbol=${encodeURIComponent(toChartSymbol(ticker))}`}
-              className="rounded border border-[#00FF66]/20 bg-[#050508] px-1.5 py-0.5 font-mono text-[11px] text-[#00FF66] hover:border-[#00FF66]/50"
+              className={`${NEWS_CHIP} px-1.5 py-0.5 font-mono text-[11px] text-zinc-200`}
             >
               {ticker}
             </Link>
@@ -86,7 +87,7 @@ export function NewsImpactBlock({ article }: { article: NewsArticle }) {
       {chartSymbol ? (
         <Link
           href={`/grafico?symbol=${encodeURIComponent(chartSymbol)}`}
-          className="mt-3 inline-flex items-center gap-1.5 rounded border border-[#00FF66]/35 bg-[#00FF66]/10 px-2.5 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-[#00FF66] transition hover:bg-[#00FF66]/20"
+          className={`${NEWS_GALLETA} mt-3 inline-flex items-center gap-1.5 px-2.5 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-zinc-200`}
         >
           <CandlestickChart className="h-3.5 w-3.5" aria-hidden />
           Analizar en Mega Gráfico

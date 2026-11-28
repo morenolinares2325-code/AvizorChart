@@ -130,7 +130,9 @@ export function wrapLwChart(
         if (!Number.isFinite(price) || stamp == null || bars.length === 0) {
           return null;
         }
-        return { cat: nearestIndex(bars, stamp), price };
+        const logical = nearestIndex(bars, stamp);
+        const bar = bars[logical];
+        return { cat: bar?.sourceIndex ?? logical, price };
       } catch {
         return null;
       }
@@ -142,7 +144,10 @@ export function wrapLwChart(
         if (!series || bars.length === 0) {
           return null;
         }
-        const logical = Math.max(0, Math.min(bars.length - 1, Math.round(cat)));
+        const logical = logicalIndexForSource(bars, Math.round(cat));
+        if (logical == null) {
+          return null;
+        }
         const x = chart.timeScale().logicalToCoordinate(logical);
         const y = series.priceToCoordinate(price);
         if (x == null || y == null) {

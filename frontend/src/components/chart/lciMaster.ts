@@ -1,5 +1,6 @@
 import { indicatorRegistry, type IndicatorCategory, type IndicatorRegistryEntry } from "lightweight-charts-indicators";
 import type { CatalogItem, CatalogStroke, IndicatorGroupId, IndicatorPane } from "@/components/chart/indicatorCatalog";
+import { DEFAULT_CHART_THEME } from "@/components/chart/chartVisualTheme";
 
 export type LciFamily = "standard" | "community" | "candlestick";
 
@@ -60,6 +61,9 @@ const ES_LABEL: Record<string, string> = {
   "ultimate-osc": "Ultimate Oscillator",
   "stoch-rsi": "Stoch RSI",
   obv: "OBV",
+  "24-hour-volume": "24H Vol",
+  "ma-cross": "Cruce de medias (MA)",
+  vol_hist: "Volumen típico",
   mfi: "MFI",
   "chaikin-mf": "Chaikin Money Flow",
   "accumulation-distribution": "Acumulación / Distribución",
@@ -69,6 +73,7 @@ const ES_LABEL: Record<string, string> = {
   envelope: "Envelope",
   atr: "ATR",
   supertrend: "Supertrend",
+  "supertrend-buy-sell": "SuperTrend BUY/SELL",
   ichimoku: "Ichimoku",
   "parabolic-sar": "Parabolic SAR",
   "williams-alligator": "Alligator",
@@ -107,8 +112,28 @@ function plotColor(color: unknown): string {
   return typeof color === "string" && color.startsWith("#") ? color : "#2962FF";
 }
 
-export function catalogItemFromEntry(entry: IndicatorRegistryEntry): CatalogItem {
-  const strokes: CatalogStroke[] = (entry.plotConfig ?? []).map((plot) => ({
+function strokesForEntry(entry: IndicatorRegistryEntry): CatalogStroke[] {
+  if (entry.id === "24-hour-volume") {
+    return [
+      {
+        key: "up",
+        label: "Buy",
+        color: DEFAULT_CHART_THEME.bull,
+        width: 1,
+        line: "solid",
+        kind: "hist",
+      },
+      {
+        key: "dn",
+        label: "Sell",
+        color: DEFAULT_CHART_THEME.bear,
+        width: 1,
+        line: "solid",
+        kind: "hist",
+      },
+    ];
+  }
+  return (entry.plotConfig ?? []).map((plot) => ({
     key: plot.id,
     label: plot.title || plot.id,
     color: plotColor(plot.color),
@@ -116,6 +141,10 @@ export function catalogItemFromEntry(entry: IndicatorRegistryEntry): CatalogItem
     line: plot.linestyle === "dotted" ? "dotted" : plot.linestyle === "dashed" ? "dashed" : "solid",
     kind: strokeKind(plot.style),
   }));
+}
+
+export function catalogItemFromEntry(entry: IndicatorRegistryEntry): CatalogItem {
+  const strokes = strokesForEntry(entry);
   const numeric = (entry.inputConfig ?? []).filter(
     (input) => (input.type === "int" || input.type === "float") && input.display !== "none",
   );

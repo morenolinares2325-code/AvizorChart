@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AvizorChart · Storyboard Anuncio</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;900&family=Space+Mono:wght@400;700&display=swap');
+
+  :root {
+    --accent: #7c6af7;
+    --accent2: #a78bfa;
+    --gold: #f5c842;
+    --bg: #09090f;
+    --card: #13131e;
+    --border: rgba(124,106,247,0.25);
+    --text: #e4e4f0;
+    --muted: #6b6b8a;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    min-height: 100vh;
+    padding: 48px 24px;
+  }
+
+  .header {
+    text-align: center;
+    margin-bottom: 56px;
+  }
+
+  .logo {
+    font-family: 'Space Mono', monospace;
+    font-size: 13px;
+    letter-spacing: 0.2em;
+    color: var(--accent2);
+    text-transform: uppercase;
+    margin-bottom: 12px;
+  }
+
+  .title {
+    font-size: clamp(28px, 5vw, 48px);
+    font-weight: 900;
+    background: linear-gradient(135deg, #fff 0%, var(--accent2) 60%, var(--gold) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    line-height: 1.1;
+    margin-bottom: 16px;
+  }
+
+  .concept-pill {
+    display: inline-block;
+    background: rgba(124,106,247,0.15);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 8px 20px;
+    font-size: 13px;
+    color: var(--accent2);
+    margin-top: 8px;
+  }
+
+  /* ── Storyboard ── */
+  .storyboard {
+    max-width: 1100px;
+    margin: 0 auto 72px;
+  }
+
+  .storyboard-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 24px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+
+  .scenes {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 24px;
+  }
+
+  .scene {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .scene-visual {
+    width: 100%;
+    aspect-ratio: 16/9;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* ── Scene visuals ── */
+
+  /* S1: cielo oscuro, halcón volando alto */
+  .s1-bg {
+    background: radial-gradient(ellipse at 50% 70%, #1a1040 0%, #05050e 70%);
+    width: 100%; height: 100%;
+    position: absolute;
+    inset: 0;
+  }
+  .s1-stars {
+    position: absolute; inset: 0;
+    background-image:
+      radial-gradient(1px 1px at 15% 20%, #fff 0%, transparent 100%),
+      radial-gradient(1px 1px at 42% 8%, rgba(255,255,255,0.7) 0%, transparent 100%),
+      radial-gradient(1px 1px at 78% 15%, #fff 0%, transparent 100%),
+      radial-gradient(1px 1px at 60% 30%, rgba(255,255,255,0.5) 0%, transparent 100%),
+      radial-gradient(1px 1px at 25% 45%, rgba(255,255,255,0.6) 0%, transparent 100%),
+      radial-gradient(1.5px 1.5px at 88% 5%, #fff 0%, transparent 100%),
+      radial-gradient(1px 1px at 35% 55%, rgba(255,255,255,0.4) 0%, transparent 100%);
+  }
+  .s1-falcon {
+    position: absolute;
+    font-size: 52px;
+    top: 25%;
+    left: 50%;
+    transform: translateX(-50%);
+    filter: drop-shadow(0 0 18px rgba(200,180,255,0.6));
+    animation: soar 3s ease-in-out infinite;
+  }
+  .s1-horizon {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 35%;
+    background: linear-gradient(to top, rgba(10,8,30,1) 0%, transparent 100%);
+  }
+  .s1-chart-faint {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 40%;
+    opacity: 0.12;
+    display: flex;
+    align-items: flex-end;
+    gap: 3px;
+    padding: 0 16px 0;
+  }
+  .s1-bar { background: var(--accent); border-radius: 2px 2px 0 0; flex: 1; }
+
+  @keyframes soar {
+    0%, 100% { transform: translateX(-50%) translateY(0); }
+    50% { transform: translateX(-50%) translateY(-6px); }
+  }
+
+  /* S2: visión del halcón - campo de tickers */
+  .s2-bg {
+    background: #060a10;
+    width: 100%; height: 100%;
+    position: absolute; inset: 0;
+  }
+  .s2-grid {
+    position: absolute; inset: 0;
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    grid-template-rows: repeat(5, 1fr);
+    gap: 2px;
+    padding: 8px;
+  }
+  .s2-cell {
+    border-radius: 3px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 7px;
+    font-family: 'Space Mono', monospace;
+    font-weight: 700;
+    opacity: 0.6;
+  }
+  .s2-cell.red { background: rgba(239,68,68,0.3); color: #f87171; }
+  .s2-cell.grn { background: rgba(34,197,94,0.25); color: #4ade80; }
+  .s2-cell.neu { background: rgba(100,100,120,0.2); color: #888; }
+  .s2-cell.target { background: rgba(245,200,66,0.4); color: var(--gold); border: 1px solid var(--gold); opacity: 1; animation: pulse-cell 1.5s ease infinite; }
+  .s2-crosshair {
+    position: absolute;
+    width: 50px; height: 50px;
+    border: 2px solid var(--gold);
+    border-radius: 50%;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -60%);
+    animation: crosshair 2s ease-in-out infinite;
+  }
+  .s2-crosshair::before, .s2-crosshair::after {
+    content: '';
+    position: absolute;
+    background: var(--gold);
+  }
+  .s2-crosshair::before { width: 1px; height: 10px; top: -11px; left: 50%; transform: translateX(-50%); }
+  .s2-crosshair::after  { width: 10px; height: 1px; left: -11px; top: 50%; transform: translateY(-50%); }
+  @keyframes pulse-cell {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(245,200,66,0.4); }
+    50% { box-shadow: 0 0 0 4px rgba(245,200,66,0); }
+  }
+  @keyframes crosshair {
+    0%, 100% { transform: translate(-50%, -60%); }
+    50% { transform: translate(-50%, -50%); }
+  }
+
+  /* S3: picada - halcón en descenso + gráfico alcista */
+  .s3-bg {
+    background: linear-gradient(160deg, #0d0a20 0%, #060810 100%);
+    width: 100%; height: 100%; position: absolute; inset: 0;
+  }
+  .s3-chart {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 65%;
+    padding: 0 12px;
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+  }
+  .s3-bar { flex: 1; background: rgba(124,106,247,0.4); border-radius: 2px 2px 0 0; }
+  .s3-bar.up { background: rgba(34,197,94,0.5); }
+  .s3-bar.spike { background: #22c55e; box-shadow: 0 0 12px rgba(34,197,94,0.6); }
+  .s3-line {
+    position: absolute;
+    bottom: 0; left: 12px; right: 12px;
+    height: 65%;
+    pointer-events: none;
+  }
+  .s3-falcon {
+    position: absolute;
+    font-size: 44px;
+    top: 10%;
+    left: 55%;
+    transform: rotate(35deg);
+    filter: drop-shadow(0 0 16px rgba(200,180,255,0.7));
+    animation: dive 2s ease-in-out infinite;
+  }
+  @keyframes dive {
+    0%, 100% { top: 10%; filter: drop-shadow(0 0 16px rgba(200,180,255,0.7)); }
+    50% { top: 18%; filter: drop-shadow(0 0 24px rgba(200,180,255,0.9)); }
+  }
+  .s3-alert {
+    position: absolute;
+    top: 10px; right: 10px;
+    background: rgba(34,197,94,0.15);
+    border: 1px solid rgba(34,197,94,0.5);
+    border-radius: 8px;
+    padding: 5px 8px;
+    font-size: 8px;
+    font-family: 'Space Mono', monospace;
+    color: #4ade80;
+  }
+
+  /* S4: captura - impacto con círculo dorado */
+  .s4-bg {
+    background: radial-gradient(circle at 50% 50%, #1a1200 0%, #060810 60%);
+    width: 100%; height: 100%; position: absolute; inset: 0;
+  }
+  .s4-ring1, .s4-ring2, .s4-ring3 {
+    position: absolute;
+    border-radius: 50%;
+    border: 1.5px solid var(--gold);
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    animation: ring-out 2.5s ease-out infinite;
+  }
+  .s4-ring1 { width: 40px; height: 40px; }
+  .s4-ring2 { width: 70px; height: 70px; animation-delay: 0.4s; }
+  .s4-ring3 { width: 100px; height: 100px; animation-delay: 0.8s; }
+  @keyframes ring-out {
+    0% { opacity: 0.9; transform: translate(-50%, -50%) scale(0.5); }
+    100% { opacity: 0; transform: translate(-50%, -50%) scale(1.4); }
+  }
+  .s4-falcon { position: absolute; font-size: 36px; top: 50%; left: 50%; transform: translate(-50%, -55%); filter: drop-shadow(0 0 20px var(--gold)); }
+  .s4-ticker {
+    position: absolute;
+    bottom: 18px; left: 50%;
+    transform: translateX(-50%);
+    background: rgba(245,200,66,0.12);
+    border: 1px solid var(--gold);
+    border-radius: 8px;
+    padding: 5px 14px;
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    color: var(--gold);
+    white-space: nowrap;
+  }
+
+  /* S5: logo final */
+  .s5-bg {
+    background: radial-gradient(ellipse at 50% 50%, #180f40 0%, #09090f 70%);
+    width: 100%; height: 100%; position: absolute; inset: 0;
+  }
+  .s5-glow {
+    position: absolute;
+    width: 180px; height: 180px;
+    background: radial-gradient(circle, rgba(124,106,247,0.25) 0%, transparent 70%);
+    top: 50%; left: 50%;
+    transform: translate(-50%, -55%);
+  }
+  .s5-brand {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+  }
+  .s5-falcon { font-size: 48px; display: block; margin-bottom: 8px; filter: drop-shadow(0 0 20px rgba(167,139,250,0.8)); }
+  .s5-name {
+    font-family: 'Space Mono', monospace;
+    font-size: 18px;
+    font-weight: 700;
+    color: #fff;
+    letter-spacing: 0.05em;
+  }
+  .s5-name span { color: var(--accent2); }
+  .s5-url {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 6px;
+    font-family: 'Space Mono', monospace;
+  }
+  .s5-tagline {
+    font-size: 12px;
+    color: var(--accent2);
+    margin-top: 10px;
+    font-style: italic;
+  }
+
+  /* ── Metadata de cada escena ── */
+  .scene-meta {
+    padding: 16px 18px 18px;
+  }
+
+  .scene-num {
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    color: var(--accent);
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    margin-bottom: 6px;
+  }
+
+  .scene-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: #fff;
+    margin-bottom: 6px;
+  }
+
+  .scene-desc {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.6;
+    margin-bottom: 12px;
+  }
+
+  .scene-duration {
+    display: inline-block;
+    background: rgba(124,106,247,0.1);
+    border: 1px solid rgba(124,106,247,0.3);
+    border-radius: 6px;
+    padding: 3px 10px;
+    font-size: 11px;
+    font-family: 'Space Mono', monospace;
+    color: var(--accent2);
+  }
+
+  /* ── Prompts ── */
+  .prompts-section {
+    max-width: 1100px;
+    margin: 0 auto 72px;
+  }
+
+  .prompt-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px 28px;
+    margin-bottom: 20px;
+  }
+
+  .prompt-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .prompt-badge {
+    background: rgba(124,106,247,0.2);
+    border: 1px solid var(--accent);
+    border-radius: 8px;
+    padding: 4px 12px;
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    color: var(--accent2);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    white-space: nowrap;
+  }
+
+  .prompt-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: #fff;
+  }
+
+  .prompt-text {
+    background: rgba(0,0,0,0.4);
+    border: 1px solid rgba(255,255,255,0.06);
+    border-radius: 10px;
+    padding: 14px 16px;
+    font-family: 'Space Mono', monospace;
+    font-size: 11.5px;
+    line-height: 1.8;
+    color: #c8c8e0;
+    white-space: pre-wrap;
+    user-select: all;
+  }
+
+  .prompt-note {
+    margin-top: 10px;
+    font-size: 11px;
+    color: var(--muted);
+    font-style: italic;
+  }
+
+  /* ── Copy tips ── */
+  .copy-section {
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+
+  .copy-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 16px;
+  }
+
+  .copy-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+  }
+
+  .copy-label {
+    font-size: 10px;
+    font-family: 'Space Mono', monospace;
+    color: var(--accent);
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    margin-bottom: 10px;
+  }
+
+  .copy-line {
+    font-size: 15px;
+    font-weight: 700;
+    color: #fff;
+    line-height: 1.4;
+    margin-bottom: 8px;
+  }
+
+  .copy-sub {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+
+  .divider {
+    max-width: 1100px;
+    margin: 48px auto;
+    border: none;
+    border-top: 1px solid rgba(255,255,255,0.06);
+  }
+
+  .section-title {
+    max-width: 1100px;
+    margin: 0 auto 24px;
+    font-size: 20px;
+    font-weight: 700;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .section-title::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: rgba(255,255,255,0.06);
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo">AvizorChart · Concepto Publicitario</div>
+  <h1 class="title">El Halcón y la Acción</h1>
+  <div class="concept-pill">🦅 El halcón no espera. Avizora. Localiza. Caza.</div>
+</div>
+
+<!-- STORYBOARD -->
+<div class="storyboard">
+  <div class="storyboard-label">Storyboard · 5 Escenas · ~25 segundos</div>
+  <div class="scenes">
+
+    <!-- Escena 1 -->
+    <div class="scene">
+      <div class="scene-visual">
+        <div class="s1-bg"></div>
+        <div class="s1-stars"></div>
+        <div class="s1-chart-faint">
+          <div class="s1-bar" style="height:30%"></div>
+          <div class="s1-bar" style="height:45%"></div>
+          <div class="s1-bar" style="height:38%"></div>
+          <div class="s1-bar" style="height:55%"></div>
+          <div class="s1-bar" style="height:48%"></div>
+          <div class="s1-bar" style="height:62%"></div>
+          <div class="s1-bar" style="height:50%"></div>
+          <div class="s1-bar" style="height:70%"></div>
+          <div class="s1-bar" style="height:65%"></div>
+          <div class="s1-bar" style="height:80%"></div>
+          <div class="s1-bar" style="height:72%"></div>
+          <div class="s1-bar" style="height:90%"></div>
+        </div>
+        <div class="s1-horizon"></div>
+        <div class="s1-falcon">🦅</div>
+      </div>
+      <div class="scene-meta">
+        <div class="scene-num">Escena 01</div>
+        <div class="scene-title">El Halcón sobre el mercado</div>
+        <div class="scene-desc">Halcón blanco sobrevolando alto, bajo un cielo nocturno con estrellas. Fondo: gráficos de mercado difusos, miles de tickers flotando.</div>
+        <span class="scene-duration">0:00 – 0:05</span>
+      </div>
+    </div>
+
+    <!-- Escena 2 -->
+    <div class="scene">
+      <div class="scene-visual">
+        <div class="s2-bg"></div>
+        <div class="s2-grid">
+          <div class="s2-cell red">TSLA</div><div class="s2-cell neu">AMZN</div><div class="s2-cell grn">NVDA</div><div class="s2-cell red">META</div><div class="s2-cell neu">MSFT</div><div class="s2-cell grn">AAPL</div><div class="s2-cell red">GOOG</div><div class="s2-cell neu">AMD</div>
+          <div class="s2-cell neu">COIN</div><div class="s2-cell grn">SHOP</div><div class="s2-cell red">NFLX</div><div class="s2-cell neu">SQ</div><div class="s2-cell grn">CRWD</div><div class="s2-cell target">SMCI</div><div class="s2-cell neu">SNOW</div><div class="s2-cell red">UBER</div>
+          <div class="s2-cell grn">PLTR</div><div class="s2-cell red">RIVN</div><div class="s2-cell neu">ARM</div><div class="s2-cell grn">MSTR</div><div class="s2-cell red">LYFT</div><div class="s2-cell neu">ZM</div><div class="s2-cell grn">NET</div><div class="s2-cell neu">PATH</div>
+          <div class="s2-cell red">RBLX</div><div class="s2-cell neu">DKNG</div><div class="s2-cell grn">ACHR</div><div class="s2-cell neu">GRAB</div><div class="s2-cell red">DASH</div><div class="s2-cell neu">OPEN</div><div class="s2-cell grn">HIMS</div><div class="s2-cell neu">JOBY</div>
+          <div class="s2-cell neu">LCID</div><div class="s2-cell grn">GTLB</div><div class="s2-cell red">IONQ</div><div class="s2-cell neu">SOUN</div><div class="s2-cell grn">RXRX</div><div class="s2-cell neu">BBAI</div><div class="s2-cell red">CLOV</div><div class="s2-cell neu">SPCE</div>
+        </div>
+        <div class="s2-crosshair"></div>
+      </div>
+      <div class="scene-meta">
+        <div class="scene-num">Escena 02</div>
+        <div class="scene-title">Visión del halcón · El campo</div>
+        <div class="scene-desc">POV del halcón: un mosaico de cientos de tickers en rojo/verde/neutro. La mira dorada se mueve entre ellos, escaneando. Un ticker empieza a brillar en dorado.</div>
+        <span class="scene-duration">0:05 – 0:12</span>
+      </div>
+    </div>
+
+    <!-- Escena 3 -->
+    <div class="scene">
+      <div class="scene-visual">
+        <div class="s3-bg"></div>
+        <div class="s3-chart">
+          <div class="s3-bar" style="height:30%"></div>
+          <div class="s3-bar" style="height:38%"></div>
+          <div class="s3-bar" style="height:33%"></div>
+          <div class="s3-bar up" style="height:45%"></div>
+          <div class="s3-bar up" style="height:52%"></div>
+          <div class="s3-bar up" style="height:60%"></div>
+          <div class="s3-bar" style="height:55%"></div>
+          <div class="s3-bar up" style="height:68%"></div>
+          <div class="s3-bar spike" style="height:88%"></div>
+        </div>
+        <div class="s3-falcon">🦅</div>
+        <div class="s3-alert">⚡ BREAKOUT DETECTADO</div>
+      </div>
+      <div class="scene-meta">
+        <div class="scene-num">Escena 03</div>
+        <div class="scene-title">La picada · Localizada</div>
+        <div class="scene-desc">El halcón entra en picada hacia su presa. Detrás, el gráfico de la acción rompe resistencia con volumen. Alert: "BREAKOUT DETECTADO".</div>
+        <span class="scene-duration">0:12 – 0:18</span>
+      </div>
+    </div>
+
+    <!-- Escena 4 -->
+    <div class="scene">
+      <div class="scene-visual">
+        <div class="s4-bg"></div>
+        <div class="s4-ring1"></div>
+        <div class="s4-ring2"></div>
+        <div class="s4-ring3"></div>
+        <div class="s4-falcon">🦅</div>
+        <div class="s4-ticker">📈 NVDA · +8.4% · Score 94/100</div>
+      </div>
+      <div class="scene-meta">
+        <div class="scene-num">Escena 04</div>
+        <div class="scene-title">La captura · Acción localizada</div>
+        <div class="scene-desc">Impacto. Ondas doradas de energía. El ticker aparece con su score. El halcón ha encontrado su presa antes que nadie.</div>
+        <span class="scene-duration">0:18 – 0:22</span>
+      </div>
+    </div>
+
+    <!-- Escena 5 -->
+    <div class="scene">
+      <div class="scene-visual">
+        <div class="s5-bg"></div>
+        <div class="s5-glow"></div>
+        <div class="s5-brand">
+          <span class="s5-falcon">🦅</span>
+          <div class="s5-name">Avizor<span>Chart</span></div>
+          <div class="s5-url">AvizorChart.dev</div>
+          <div class="s5-tagline">"Ve el mercado antes que nadie"</div>
+        </div>
+      </div>
+      <div class="scene-meta">
+        <div class="scene-num">Escena 05</div>
+        <div class="scene-title">Logo · Call to action</div>
+        <div class="scene-desc">Fade in del logo. Halcón estilizado. Tagline. URL. Fondo con resplandor morado suave.</div>
+        <span class="scene-duration">0:22 – 0:27</span>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<hr class="divider">
+
+<!-- PROMPTS PARA GROK -->
+<h2 class="section-title">Prompts para Grok / Aurora</h2>
+
+<div class="prompts-section">
+
+  <div class="prompt-card">
+    <div class="prompt-header">
+      <span class="prompt-badge">Escena 1</span>
+      <span class="prompt-title">El Halcón sobre el mercado</span>
+    </div>
+    <div class="prompt-text">A majestic white falcon soaring high above a vast dark landscape at night, seen from slightly below. The falcon's feathers glow with a subtle violet-purple bioluminescence. Far below, thousands of tiny stock tickers and candlestick charts float like scattered embers across the dark terrain. The sky is deep midnight blue-purple with faint stars. The scene feels epic and cinematic. 8K, photorealistic, dramatic lighting, shallow depth of field, anamorphic lens flare. Color palette: deep navy, purple, white falcon, faint gold accents.</div>
+    <div class="prompt-note">💡 En Grok: añade "motion: soaring, wings spread wide" para animación</div>
+  </div>
+
+  <div class="prompt-card">
+    <div class="prompt-header">
+      <span class="prompt-badge">Escena 2</span>
+      <span class="prompt-title">Visión del halcón · Escáner</span>
+    </div>
+    <div class="prompt-text">First-person point of view from a falcon's eyes, looking down at a vast grid of hundreds of stock market tiles on a dark background. Each tile shows a stock ticker symbol (TSLA, NVDA, AAPL, etc.) glowing red or green, like a thermal heat map. A golden targeting reticle moves across the grid, scanning. One tile in the center glows intensely gold, pulsing, identified as the target. HUD overlay elements, like a fighter pilot's screen. Cinematic, sci-fi aesthetic, high contrast, 8K.</div>
+    <div class="prompt-note">💡 Pide variante con "falcon iris visible in the top corner, reflected grid in the eye"</div>
+  </div>
+
+  <div class="prompt-card">
+    <div class="prompt-header">
+      <span class="prompt-badge">Escena 3</span>
+      <span class="prompt-title">La picada · Breakout</span>
+    </div>
+    <div class="prompt-text">A white falcon in a dramatic high-speed dive, wings tucked, plunging downward at extreme speed. Motion blur on the wings and background. Behind the falcon, a large glowing stock chart fills the frame showing a breakout candle surging upward with volume bars exploding, green light emanating from the chart. The word "BREAKOUT" appears in golden digital letters. Dark background with purple-blue gradient. Epic, cinematic, 8K, high speed photography style, dramatic lighting.</div>
+    <div class="prompt-note">💡 Para Runway: usa "zoom in fast" + "motion blur" en los controles de movimiento</div>
+  </div>
+
+  <div class="prompt-card">
+    <div class="prompt-header">
+      <span class="prompt-badge">Escena 4</span>
+      <span class="prompt-title">La captura · Impacto dorado</span>
+    </div>
+    <div class="prompt-text">A white falcon at the moment of capture, wings spread wide, surrounded by expanding golden energy rings radiating outward like a sonar pulse. The falcon glows with golden light. Below it, a glowing stock ticker card reads "NVDA · +8.4% · Score 94/100" in a futuristic HUD style. The background is deep dark purple with particle effects. The composition is centered and symmetrical. Cinematic, divine, powerful, 8K, fantasy-tech aesthetic, dramatic god rays of gold light.</div>
+    <div class="prompt-note">💡 Añade "vertical format 9:16" si es para Instagram/TikTok</div>
+  </div>
+
+  <div class="prompt-card">
+    <div class="prompt-header">
+      <span class="prompt-badge">Escena 5 · Logo</span>
+      <span class="prompt-title">Branding final</span>
+    </div>
+    <div class="prompt-text">Minimalist logo reveal. A stylized white falcon silhouette, wings spread, centered on a very dark navy background. Below it the text "AvizorChart" in a clean modern font, with ".dev" in purple-violet. A soft purple glow radiates from behind the falcon. Subtle floating candlestick chart particles in the background, very faint. The mood is premium, fintech, sophisticated. 8K, clean, minimal, dark mode aesthetic. The tagline "Ve el mercado antes que nadie" appears in small italic text below.</div>
+    <div class="prompt-note">💡 Usa este prompt también para generar el logo definitivo de la web</div>
+  </div>
+
+  <div class="prompt-card">
+    <div class="prompt-header">
+      <span class="prompt-badge">Bonus · Hero Image</span>
+      <span class="prompt-title">Imagen principal para la web / redes</span>
+    </div>
+    <div class="prompt-text">A powerful white falcon perched on the edge of a dark cliff at night, overlooking a vast cityscape made entirely of glowing stock charts, candlestick patterns and financial data streams. The falcon has violet-glowing eyes, scanning the horizon. The city below pulses with red and green market data. The sky is deep purple with aurora-like light. Text overlay: "AvizorChart.dev" at the bottom. 16:9 cinematic, ultra-detailed, 8K, dark fintech aesthetic, purple and gold color palette, moody dramatic lighting.

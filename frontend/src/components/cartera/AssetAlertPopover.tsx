@@ -100,7 +100,7 @@ export function AssetAlertPopover({ ticker, price, mesaSignal }: AssetAlertPopov
               onChange={(event) =>
                 commit({ ...prefs, priceEnabled: event.target.checked, priceLevel: prefs.priceLevel || price })
               }
-              className="mt-0.5 accent-emerald-500"
+              className="mt-0.5 accent-accent-500"
             />
             <span className="min-w-0 flex-1">
               <span className="block text-xs font-medium text-zinc-200">Alerta de precio</span>
@@ -114,7 +114,7 @@ export function AssetAlertPopover({ ticker, price, mesaSignal }: AssetAlertPopov
                       priceEnabled: true,
                     })
                   }
-                  className="rounded border border-slate-700 bg-[#050508] px-1.5 py-1 font-mono text-[10px] text-zinc-200"
+                  className="rounded border border-slate-700 bg-[#2e2e48] px-1.5 py-1 font-mono text-[10px] text-zinc-200"
                 >
                   <option value="above">≥</option>
                   <option value="below">≤</option>
@@ -130,7 +130,7 @@ export function AssetAlertPopover({ ticker, price, mesaSignal }: AssetAlertPopov
                       priceEnabled: true,
                     })
                   }
-                  className="w-24 rounded border border-slate-700 bg-[#050508] px-2 py-1 font-mono text-xs text-white"
+                  className="w-24 rounded border border-slate-700 bg-[#2e2e48] px-2 py-1 font-mono text-xs text-white"
                 />
               </span>
               <span className="mt-1 block font-mono text-[10px] text-zinc-600">
@@ -150,7 +150,7 @@ export function AssetAlertPopover({ ticker, price, mesaSignal }: AssetAlertPopov
                   mesaSignalBaseline: mesaSignal,
                 })
               }
-              className="mt-0.5 accent-emerald-500"
+              className="mt-0.5 accent-accent-500"
             />
             <span>
               <span className="block text-xs font-medium text-zinc-200">Cambio de señal Mesa</span>

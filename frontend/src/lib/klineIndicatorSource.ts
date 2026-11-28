@@ -88,7 +88,7 @@ export function parseKlineRegister(source: string, nameHint = ""): BuiltIndicato
       source: "close",
       method,
       period: Number.isFinite(period) ? period : 21,
-      color: method === "signal_sell" ? "#FF3366" : "#00FF66",
+      color: method === "signal_sell" ? "#FF3366" : "#C8CCF0",
       width: 1.4,
       pane: method === "rsi" || method === "roc" ? "pane" : pane,
       style: type === "bar" ? "hist" : "line",
@@ -102,7 +102,7 @@ export function parseKlineRegister(source: string, nameHint = ""): BuiltIndicato
       source: "close",
       method: /rsi/i.test(source) ? "rsi" : /atr/i.test(source) ? "atr" : /sma/i.test(source) ? "sma" : "ema",
       period: Number.isFinite(period) ? period : 21,
-      color: "#00FF66",
+      color: "#C8CCF0",
       width: 1.4,
       pane: /rsi|IndicatorSeries\.Normal/i.test(source) ? "pane" : "overlay",
     });

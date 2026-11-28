@@ -9,7 +9,7 @@ export function DevTechAvatar({
 }) {
   return (
     <span
-      className={`relative inline-flex shrink-0 overflow-hidden rounded-full border border-[#2962ff]/50 bg-[#050508] ${
+      className={`relative inline-flex shrink-0 overflow-hidden rounded-full border border-[#2962ff]/50 bg-[#2e2e48] ${
         glow ? "ring-2 ring-[#2962ff]/70 shadow-[0_0_18px_rgba(41,98,255,0.35)]" : ""
       }`}
       style={{ width: size, height: size }}

@@ -118,7 +118,7 @@ export function NewsWorkspace() {
       />
 
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-2">
-        <section className="min-h-0 overflow-y-auto">
+        <section className="min-h-0 overflow-y-auto bg-[#2e2e48]/35">
           {error && !loading ? (
             <div className="flex h-full items-center justify-center p-6">
               <div className="max-w-md rounded border border-red-500/40 bg-black p-4 text-center">
@@ -143,8 +143,8 @@ export function NewsWorkspace() {
           <NewsArticleDetail article={selected} loading={loading} />
           <NewsMarketSidebar articles={filtered} />
         </section>
-        <section className="min-h-0 overflow-hidden bg-black p-2">
-          <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-[#1F1F2E] bg-black p-2">
+        <section className="min-h-0 overflow-hidden bg-[#24243a]/50 p-2">
+          <div className="avizor-news-panel flex h-full min-h-0 flex-col overflow-hidden p-2">
             <WorldTvPlayer channelId={tvChannel} onChannel={setTvChannel} />
           </div>
         </section>

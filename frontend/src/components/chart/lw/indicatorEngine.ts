@@ -987,9 +987,11 @@ export function plotsForSelection(
         );
         break;
       }
-      case "vol_hist":
-        const volUp = style.strokes.up?.color ?? look.volumeBull;
-        const volDn = style.strokes.dn?.color ?? look.volumeBear;
+      case "supertrend_buy_sell":
+        break;
+      case "vol_hist": {
+        const volUp = style.strokes.up?.color ?? look.bull;
+        const volDn = style.strokes.dn?.color ?? look.bear;
         plots.push({
           key: id,
           kind: "hist",
@@ -997,10 +999,13 @@ export function plotsForSelection(
           color: volUp,
           width: 1,
           scaleId: "volume",
+          label: "Volumen",
+          groupTitle: "Volumen",
           values: volumes,
           barColors: bars.map((bar) => (bar.close >= bar.open ? volUp : volDn)),
         });
         break;
+      }
       case "vol_profile": {
         const profile = volumeProfile(bars);
         if (profile) {
@@ -1291,6 +1296,39 @@ export function plotsForSelection(
             item,
           );
         }
+        break;
+      }
+      case "trend_meter": {
+        // Lucky Trend Meter: confluencia de 3 EMAs vs precio actual
+        // period=EMA rápida(7), period2=EMA media(14), period3=EMA lenta(21)
+        const emaFast = ema(closes, period);
+        const emaMed  = ema(closes, period2);
+        const emaSlow = ema(closes, period3);
+        const C_STRONG_BUY  = style.strokes.strong_buy?.color  ?? "#00e676";
+        const C_WEAK_BUY    = style.strokes.weak_buy?.color    ?? "#00bcd4";
+        const C_WEAK_SELL   = style.strokes.weak_sell?.color   ?? "#ff9800";
+        const C_STRONG_SELL = style.strokes.strong_sell?.color ?? "#f6465d";
+        const LTM_BAR = 1;
+        const score: Array<number | null> = closes.map((close, i) => {
+          if (emaFast[i] == null || emaMed[i] == null || emaSlow[i] == null) return null;
+          return (
+            ((emaFast[i] as number) < close ? 1 : 0) +
+            ((emaMed[i] as number) < close ? 1 : 0) +
+            ((emaSlow[i] as number) < close ? 1 : 0)
+          );
+        });
+        plots.push({
+          key: id,
+          kind: "hist",
+          osc: true,
+          color: C_STRONG_BUY,
+          width: style.width ?? 2,
+          values: score.map((v) => (v == null ? null : LTM_BAR)),
+          barColors: score.map((v) =>
+            v == null ? undefined : v === 3 ? C_STRONG_BUY : v === 2 ? C_WEAK_BUY : v === 1 ? C_WEAK_SELL : C_STRONG_SELL,
+          ),
+          guides: [0, LTM_BAR],
+        });
         break;
       }
       default:

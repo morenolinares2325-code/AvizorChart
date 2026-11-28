@@ -414,8 +414,13 @@ for (const row of CHART_UNIVERSE) {
   BY_TICKER.set(row.yahoo, row);
 }
 
+const TICKER_TYPOS: Record<string, string> = {
+  USAJPY: "USDJPY",
+};
+
 export function resolveYahooSymbol(raw: string): string {
-  const ticker = raw.trim().toUpperCase().replace(/\s+/g, "").replace(/\./g, "-");
+  let ticker = raw.trim().toUpperCase().replace(/\s+/g, "").replace(/\./g, "-");
+  ticker = TICKER_TYPOS[ticker] ?? ticker;
   if (ticker === "S&P500" || ticker === "S&P") return "^GSPC";
   const hit = BY_TICKER.get(ticker);
   if (hit) return hit.yahoo;
@@ -423,7 +428,8 @@ export function resolveYahooSymbol(raw: string): string {
 }
 
 export function findChartSymbol(ticker: string): ChartSymbol | undefined {
-  const key = ticker.trim().toUpperCase().replace(/\s+/g, "").replace(/\./g, "-");
+  let key = ticker.trim().toUpperCase().replace(/\s+/g, "").replace(/\./g, "-");
+  key = TICKER_TYPOS[key] ?? key;
   return BY_TICKER.get(key);
 }
 
@@ -471,8 +477,19 @@ export function searchChartUniverse(query: string): ChartSymbol[] {
   return out;
 }
 
+export type UsEquityListing = "nasdaq" | "sp500" | "nyse";
+
+/** Mercado USA del ticker para ojeador (Nasdaq · S&P 500 · NYSE). */
+export function resolveUsEquityListing(ticker: string): UsEquityListing {
+  const row = BY_TICKER.get(ticker.trim().toUpperCase());
+  if (row?.group === "nq100") return "nasdaq";
+  if (row?.group === "nyse") return "nyse";
+  if (row?.group === "sp500") return "sp500";
+  return "sp500";
+}
+
 export function groupLabel(group: ChartAssetGroup): string {
-  if (group === "nq100") return "Nasdaq 100";
+  if (group === "nq100") return "Nasdaq";
   if (group === "sp500") return "S&P 500";
   if (group === "nyse") return "NYSE";
   if (group === "index") return "Índice";

@@ -36,10 +36,10 @@ export function ChartWatchlistsMenu({
         <ChevronDown className={`h-3 w-3 shrink-0 transition ${open ? "rotate-180" : ""}`} />
       </button>
       {open ? (
-        <div data-chrome="menu" className="absolute right-0 top-full z-[80] mt-1 w-56 rounded-lg border border-[#1F1F2E] bg-[#0A0A0F] py-1">
+        <div data-chrome="menu" className="absolute right-0 top-full z-[80] mt-1 w-56 rounded-lg border border-[#38384a] bg-[#3a3a5c] py-1">
           <SectionLabel>Carteras / Listas</SectionLabel>
           {WATCHLISTS.map((list) => (
-            <div key={list.id} className="border-t border-[#1F1F2E] px-2 py-1.5">
+            <div key={list.id} className="border-t border-[#38384a] px-2 py-1.5">
               <button
                 type="button"
                 onClick={() => {
@@ -48,7 +48,7 @@ export function ChartWatchlistsMenu({
                   onToggle();
                 }}
                 className={`mb-1 font-mono text-[11px] ${
-                  list.id === activeList ? "text-[#00FF66]" : "text-zinc-200 hover:text-white"
+                  list.id === activeList ? "text-[#C8CCF0]" : "text-zinc-200 hover:text-white"
                 }`}
               >
                 {list.name}
@@ -65,8 +65,8 @@ export function ChartWatchlistsMenu({
                     }}
                     className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${
                       ticker === symbol
-                        ? "border-[#00FF66]/50 text-[#00FF66]"
-                        : "border-[#1F1F2E] text-zinc-400 hover:text-white"
+                        ? "border-[#C8CCF0]/50 text-[#C8CCF0]"
+                        : "border-[#38384a] text-zinc-400 hover:text-white"
                     }`}
                   >
                     {symbol}

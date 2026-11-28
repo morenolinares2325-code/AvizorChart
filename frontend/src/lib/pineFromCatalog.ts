@@ -196,6 +196,22 @@ ${plotCall("low[1]", "Mínimo", s.l, "plot.style_stepline")}`;
     case "fractals":
       return `${plotCall("ta.pivothigh(high, 2, 2)", "Alto", s.up, "plot.style_circles")}
 ${plotCall("ta.pivotlow(low, 2, 2)", "Bajo", s.dn, "plot.style_circles")}`;
+    case "trend_meter": {
+      const cStrongBuy  = pineColor(s.strong_buy?.color  ?? "#00e676");
+      const cWeakBuy    = pineColor(s.weak_buy?.color    ?? "#00bcd4");
+      const cWeakSell   = pineColor(s.weak_sell?.color   ?? "#ff9800");
+      const cStrongSell = pineColor(s.strong_sell?.color ?? "#f6465d");
+      const w = lineWidth(s.strong_buy);
+      return `// Lucky Trend Meter – confluencia de ${p} EMAs vs precio
+emaFast = ta.ema(close, ${p})
+emaMed  = ta.ema(close, ${p2})
+emaSlow = ta.ema(close, ${p3})
+bullCount = (emaFast < close ? 1 : 0) + (emaMed < close ? 1 : 0) + (emaSlow < close ? 1 : 0)
+barCol = bullCount == 3 ? color.new(color.rgb(${parseInt(cStrongBuy.slice(1,3),16)}, ${parseInt(cStrongBuy.slice(3,5),16)}, ${parseInt(cStrongBuy.slice(5,7),16)}), 0) : bullCount == 2 ? color.new(color.rgb(${parseInt(cWeakBuy.slice(1,3),16)}, ${parseInt(cWeakBuy.slice(3,5),16)}, ${parseInt(cWeakBuy.slice(5,7),16)}), 0) : bullCount == 1 ? color.new(color.rgb(${parseInt(cWeakSell.slice(1,3),16)}, ${parseInt(cWeakSell.slice(3,5),16)}, ${parseInt(cWeakSell.slice(5,7),16)}), 0) : color.new(color.rgb(${parseInt(cStrongSell.slice(1,3),16)}, ${parseInt(cStrongSell.slice(3,5),16)}, ${parseInt(cStrongSell.slice(5,7),16)}), 0)
+plot(na(bullCount) ? na : 1, "Lucky Trend Meter", barCol, ${w}, plot.style_histogram)
+hline(0, "Base", color.gray, hline.style_dotted)
+hline(1, "Nivel", color.gray, hline.style_dotted)`;
+    }
     default:
       return plotCall(`ta.ema(close, ${p})`, item.label, s.main ?? Object.values(s)[0]);
   }

@@ -3,7 +3,14 @@ import time
 from datetime import datetime
 import pandas as pd
 import requests
-from market_sources import fetch_finnhub_quote, load_yfinance_download, load_yfinance_info
+from market_sources import (
+    fetch_finnhub_earnings,
+    fetch_finnhub_quote,
+    fetch_finnhub_recommendations,
+    load_stooq_history,
+    load_yfinance_download,
+    load_yfinance_info,
+)
 
 def parametros_descarga(timeframe: str):
     mapeo = {
@@ -11,8 +18,10 @@ def parametros_descarga(timeframe: str):
         "2H": ("3mo", "1h", 2),
         "3H": ("3mo", "1h", 3),
         "4H": ("3mo", "1h", 4),
+        "6H": ("6mo", "1h", 6),
+        "12H": ("1y", "1h", 12),
         "1D": ("1y", "1d", None),
-        "1S": ("5y", "1wk", None)
+        "1S": ("5y", "1wk", None),
     }
     return mapeo.get(timeframe, ("1y", "1d", None))
 
@@ -54,7 +63,7 @@ def es_ticker_valido(t: str) -> bool:
     return True
 
 def obtener_universo_base():
-    """Descarga el universo de activos combinando S&P 500, Nasdaq-100 y NYSE."""
+    """Universo USA: S&P 500, Nasdaq (Nasdaq-100) y NYSE — los tres mercados del ojeador."""
     tickers = set()
     headers = {"User-Agent": "Mozilla/5.0"}
     
@@ -115,8 +124,7 @@ def obtener_fundamentales(ticker: str) -> dict:
             "forward_pe": g("forwardPE"),
             "roe": g("returnOnEquity"),
             "margen_neto": g("profitMargins"),
-
-"margen_bruto": g("grossMargins"),
+            "margen_bruto": g("grossMargins"),
             "deuda_equity": g("debtToEquity"),
             "market_cap": g("marketCap"),
             "volumen_medio": g("averageVolume"),
@@ -145,3 +153,75 @@ def obtener_fundamentales(ticker: str) -> dict:
         }
     except Exception:
         return {}
+
+# ─── Datos enriquecidos (yFinance + Finnhub earnings + recomendaciones) ───
+
+def obtener_datos_enriquecidos(ticker: str) -> dict:
+    """
+    Combina fundamentales (yFinance) + precio real (Finnhub quote) +
+    earnings históricos + recomendaciones de analistas.
+    Devuelve un dict listo para el frontend — nunca lanza excepción.
+    """
+    # 1. Base fundamentales
+    base = obtener_fundamentales(ticker)
+
+    # 2. Earnings históricos (Finnhub)
+    earnings = []
+    try:
+        raw = fetch_finnhub_earnings(ticker.upper())
+        for e in raw:
+            earnings.append({
+                "periodo":    e.get("period", ""),
+                "eps_real":   e.get("actual"),
+                "eps_est":    e.get("estimate"),
+                "sorpresa":   round(e.get("surprise", 0) or 0, 4),
+                "sorpresa_pct": round(e.get("surprisePercent", 0) or 0, 2),
+            })
+    except Exception:
+        pass
+    base["earnings_historico"] = earnings
+
+    # 3. Recomendaciones analistas (Finnhub)
+    recomendaciones = []
+    try:
+        raw_r = fetch_finnhub_recommendations(ticker.upper())
+        for r in raw_r:
+            recomendaciones.append({
+                "periodo":    r.get("period", ""),
+                "strong_buy": r.get("strongBuy", 0),
+                "buy":        r.get("buy", 0),
+                "hold":       r.get("hold", 0),
+                "sell":       r.get("sell", 0),
+                "strong_sell":r.get("strongSell", 0),
+            })
+    except Exception:
+        pass
+    base["recomendaciones_analistas"] = recomendaciones
+
+    # 4. Resumen de consenso rápido (último mes disponible)
+    if recomendaciones:
+        ultimo = recomendaciones[0]
+        total_r = sum([
+            ultimo["strong_buy"], ultimo["buy"],
+            ultimo["hold"],
+            ultimo["sell"], ultimo["strong_sell"],
+        ])
+        if total_r > 0:
+            score_r = (
+                ultimo["strong_buy"] * 2 + ultimo["buy"] * 1
+                - ultimo["sell"] * 1 - ultimo["strong_sell"] * 2
+            ) / total_r
+            if score_r > 0.5:
+                consenso = "Comprar fuerte"
+            elif score_r > 0.1:
+                consenso = "Comprar"
+            elif score_r > -0.1:
+                consenso = "Mantener"
+            elif score_r > -0.5:
+                consenso = "Vender"
+            else:
+                consenso = "Vender fuerte"
+            base["consenso_analistas"] = consenso
+            base["score_consenso"] = round(score_r, 3)
+
+    return base

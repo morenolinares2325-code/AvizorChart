@@ -1,8 +1,16 @@
 import { buildCustomCondition } from "@/components/chart/chartAlertConditions";
 import { loadChartAlerts, loadNotifyDefaults, saveChartAlerts } from "@/components/chart/chartAlertStore";
 import type { AlertCompare, ChartAlert } from "@/components/chart/chartAlertTypes";
+import { formatDeskPrice } from "@/lib/mesaDeskSnapshot";
 
 const PREFS_KEY = "avizor.cartera.alerts.v1";
+
+export const CARTERA_ALERTS_CHANGED_EVENT = "avizor.cartera.alerts.changed";
+
+export interface TickerAlertSummary {
+  active: boolean;
+  types: string[];
+}
 
 export interface CarteraAssetAlertPrefs {
   ticker: string;
@@ -34,6 +42,43 @@ export function loadCarteraAssetAlerts(): CarteraAssetAlertPrefs[] {
 
 export function saveCarteraAssetAlerts(items: CarteraAssetAlertPrefs[]): void {
   window.localStorage.setItem(PREFS_KEY, JSON.stringify(items));
+  window.dispatchEvent(new Event(CARTERA_ALERTS_CHANGED_EVENT));
+}
+
+export function summarizeAlertsForTicker(ticker: string): TickerAlertSummary {
+  const key = ticker.toUpperCase();
+  const types: string[] = [];
+
+  const prefs = getCarteraAlertForTicker(key);
+  if (prefs?.priceEnabled) {
+    const op = prefs.priceDirection === "above" ? "≥" : "≤";
+    types.push(`Precio ${op} ${formatDeskPrice(prefs.priceLevel)}`);
+  }
+  if (prefs?.mesaSignalEnabled) {
+    types.push("Cambio señal Mesa");
+  }
+
+  const carteraPriceId = `cartera-price-${key}`;
+  for (const alert of loadChartAlerts()) {
+    if (alert.ticker.toUpperCase() !== key || !alert.enabled) {
+      continue;
+    }
+    if (alert.id === carteraPriceId || alert.id.startsWith(carteraPriceId)) {
+      continue;
+    }
+    types.push(chartAlertTypeLabel(alert));
+  }
+
+  return { active: types.length > 0, types };
+}
+
+function chartAlertTypeLabel(alert: ChartAlert): string {
+  if (alert.custom?.plot === "close") {
+    return alert.conditionLabel;
+  }
+  const side = alert.side === "buy" ? "Compra" : "Venta";
+  const short = alert.indicatorLabel.length > 18 ? `${alert.indicatorLabel.slice(0, 16)}…` : alert.indicatorLabel;
+  return `${side} · ${short}`;
 }
 
 export function getCarteraAlertForTicker(ticker: string): CarteraAssetAlertPrefs | undefined {

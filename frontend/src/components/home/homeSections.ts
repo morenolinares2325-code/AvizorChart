@@ -1,11 +1,13 @@
 import type { LucideIcon } from "lucide-react";
 import {
-  CandlestickChart,
+  Bot,
+  ChartCandlestick,
   GraduationCap,
-  Rss,
+  Radio,
   ScanLine,
+  Table2,
   Trophy,
-  Tv,
+  Users,
 } from "lucide-react";
 
 export interface HomeSectionNavItem {
@@ -16,48 +18,62 @@ export interface HomeSectionNavItem {
   icon: LucideIcon;
 }
 
-/** Secciones del landing (hero = 01 implícito). */
+/** Secciones del landing (hero = inicio; 01 equipo, 02 screener, …). */
 export const HOME_SECTION_NAV: HomeSectionNavItem[] = [
   {
-    id: "screener-cuantitativo",
+    id: "equipo",
+    index: "01",
+    title: "Equipo",
+    blurb: "Mesa de analistas y presentación",
+    icon: Users,
+  },
+  {
+    id: "avizorbot",
     index: "02",
+    title: "AvizorBOT",
+    blurb: "Panel web y EA MQL5 para MT5",
+    icon: Bot,
+  },
+  {
+    id: "screener-cuantitativo",
+    index: "03",
     title: "Screener",
     blurb: "Ruptura y cribado cuantitativo",
     icon: ScanLine,
   },
   {
     id: "mega-grafico",
-    index: "03",
+    index: "04",
     title: "Mega Gráfico",
     blurb: "Velas multiactivo e indicadores",
-    icon: CandlestickChart,
+    icon: ChartCandlestick,
+  },
+  {
+    id: "carteras-listas",
+    index: "05",
+    title: "Cartera",
+    blurb: "Listas y ticker grid · Mesa",
+    icon: Table2,
   },
   {
     id: "noticias",
-    index: "04",
-    title: "Noticias",
-    blurb: "RSS, impacto y sentimiento local",
-    icon: Rss,
-  },
-  {
-    id: "tv-en-vivo",
-    index: "05",
-    title: "TV en vivo",
-    blurb: "Canales financieros globales",
-    icon: Tv,
+    index: "06",
+    title: "Noticias / TV",
+    blurb: "Telex, titulares y TV financiera global",
+    icon: Radio,
   },
   {
     id: "trading-league",
-    index: "06",
+    index: "07",
     title: "Trading League",
-    blurb: "Torneos paper vs bots",
+    blurb: "Torneos paper · liga global",
     icon: Trophy,
   },
   {
     id: "academia-comunidad",
-    index: "07",
+    index: "08",
     title: "Academia",
-    blurb: "Formación, comunidad y perfil",
+    blurb: "Maestro de trading, comunidad y perfil",
     icon: GraduationCap,
   },
 ];

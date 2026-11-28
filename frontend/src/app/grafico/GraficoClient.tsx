@@ -8,7 +8,7 @@ const MegaChartWorkspace = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-full min-h-[50vh] items-center justify-center bg-[#050508] font-mono text-xs text-emerald-400">
+      <div className="flex h-full min-h-[50vh] items-center justify-center bg-[#2e2e48] font-mono text-xs text-accent-400">
         Cargando Mega Gráfico…
       </div>
     ),

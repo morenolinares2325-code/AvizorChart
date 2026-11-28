@@ -102,7 +102,7 @@ function spiralPoints(origin: DrawPoint, end: DrawPoint): DrawPoint[] {
 export function renderDrawing(
   drawing: UserDrawing,
   bounds: { width: number; height: number } = { width: 1000, height: 1000 },
-  inkFill = "#050508",
+  inkFill = "#2e2e48",
 ): string {
   const { tool, points: pts, color, complete } = drawing;
   const { width, height } = bounds;
@@ -513,7 +513,7 @@ export function renderDrawing(
         break;
       }
       const box = tradeBoxLayout(drawing);
-      const profit = "#00FF66";
+      const profit = "#C8CCF0";
       const loss = "#FF3366";
       const side = tool === "short_position" ? "SELL" : "BUY";
       parts.push(
@@ -548,7 +548,7 @@ export function renderDrawing(
           `<line x1="${cx}" y1="${open - amp * 0.4}" x2="${cx}" y2="${close + amp * 0.15}" stroke="${color}" stroke-width="${sw}" ${ghost ? `stroke-dasharray="3 3" opacity="0.55"` : ""} />`,
         );
         parts.push(
-          `<rect x="${cx - 4}" y="${Math.min(open, close)}" width="8" height="${Math.max(3, Math.abs(close - open))}" fill="${close < open ? "#00FF66" : "#FF3366"}" fill-opacity="${ghost ? 0.35 : 0.8}" />`,
+          `<rect x="${cx - 4}" y="${Math.min(open, close)}" width="8" height="${Math.max(3, Math.abs(close - open))}" fill="${close < open ? "#C8CCF0" : "#FF3366"}" fill-opacity="${ghost ? 0.35 : 0.8}" />`,
         );
       }
       break;
@@ -629,6 +629,25 @@ export function renderDrawing(
         parts.push(
           `<rect x="${Math.min(a.x, b.x)}" y="${Math.min(a.y, b.y)}" width="${dx}" height="${dy}" fill="${color}" fill-opacity="0.06" stroke="${color}" stroke-width="${sw}" />`,
         );
+      }
+      break;
+    }
+    case "trendline": {
+      if (pts.length >= 2) {
+        const tdx = b.x - a.x;
+        if (Math.abs(tdx) < 0.5) {
+          // Línea casi vertical
+          parts.push(line({ x: a.x, y: 0 }, { x: a.x, y: height }));
+        } else {
+          const slope = (b.y - a.y) / tdx;
+          const leftY  = a.y - a.x * slope;
+          const rightY = leftY + width * slope;
+          const clampY = (y: number) => Math.max(-height * 3, Math.min(height * 4, y));
+          parts.push(line({ x: 0, y: clampY(leftY) }, { x: width, y: clampY(rightY) }));
+        }
+        if (complete && b.price != null) {
+          parts.push(label(b, String(b.price.toFixed(2))));
+        }
       }
       break;
     }

@@ -1,127 +1,64 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { ScreenerResultsTable } from "@/components/screener/ScreenerResultsTable";
-import { ScreenerScanShell } from "@/components/screener/ScreenerScanShell";
-import { thClass } from "@/components/screener/screenerUi";
+import { useSearchParams } from "next/navigation";
+import { EquityFilterPanel } from "@/components/screener/filters/EquityFilterPanel";
+import { ScreenerScanResultsPane } from "@/components/screener/ScreenerScanResultsPane";
+import { useScrollAfterScreenerScan } from "@/hooks/useScrollAfterScreenerScan";
 import { useScreenerScan } from "@/hooks/useScreenerScan";
-import {
-  MULTI_UNIVERSE,
-  type AssetClass,
-  type UniverseAsset,
-} from "@/lib/mockScreenerData";
+import { MULTI_UNIVERSE } from "@/lib/mockScreenerData";
+import { MULTI_CATALOG_STATS } from "@/lib/multiScreenerUniverse";
+import { countActiveSidebarFilters } from "@/lib/screenerUiFilters";
 
-interface MultiAssetTabProps {
-  dispatched: string[];
-  onDispatch: (tickers: string[]) => void;
-}
+export function MultiAssetTab() {
+  const searchParams = useSearchParams();
+  const restoreFromSession = searchParams.get("restore") === "1";
+  const scan = useScreenerScan(MULTI_UNIVERSE, "multi", { restoreFromSession });
 
-type CategoryFilter = "all" | "forex" | "crypto" | "index" | "metal";
-
-const CATEGORIES: { id: CategoryFilter; label: string }[] = [
-  { id: "all", label: "Todos" },
-  { id: "forex", label: "Forex" },
-  { id: "crypto", label: "Cripto" },
-  { id: "index", label: "Índices" },
-  { id: "metal", label: "Metales / Energía" },
-];
-
-function matchesCategory(asset: UniverseAsset, category: CategoryFilter): boolean {
-  if (category === "all") {
-    return true;
-  }
-  if (category === "metal") {
-    return asset.assetClass === "metal" || asset.assetClass === "energy";
-  }
-  return asset.assetClass === (category as AssetClass);
-}
-
-export function MultiAssetTab({ dispatched, onDispatch }: MultiAssetTabProps) {
-  const [category, setCategory] = useState<CategoryFilter>("all");
-  const scoped = useMemo(
-    () => MULTI_UNIVERSE.filter((asset) => matchesCategory(asset, category)),
-    [category],
+  const activeFilterCount = countActiveSidebarFilters(scan.draft);
+  const { scrollRef, triggerScan } = useScrollAfterScreenerScan(
+    scan.runScan,
+    scan.scanning,
+    scan.hasScanned,
   );
-  const scan = useScreenerScan(scoped, "multi");
+  const resultsFocus = scan.hasScanned && !scan.scanning;
 
   return (
-    <ScreenerScanShell
-      variant="multi"
-      filters={scan.draft}
-      onFiltersChange={scan.setDraft}
-      scanning={scan.scanning}
-      onScan={scan.runScan}
-      timeframe={scan.applied.timeframe}
-      resultCount={scan.ranked.length}
-      dispatched={dispatched}
-      toolbar={
-        <div className="flex flex-wrap gap-2">
-          {CATEGORIES.map((item) => {
-            const active = item.id === category;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setCategory(item.id)}
-                className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-all ${
-                  active
-                    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
-                    : "border-zinc-800/80 bg-zinc-950/80 text-zinc-400 hover:border-zinc-700/80 hover:text-zinc-200"
-                }`}
-              >
-                {item.label}
-              </button>
-            );
-          })}
-        </div>
-      }
-    >
-      <ScreenerResultsTable
-        rows={scan.ranked}
-        selected={scan.selected}
-        onToggle={scan.toggle}
-        onToggleAll={scan.toggleAll}
-        onDispatch={onDispatch}
-        scanning={scan.scanning}
-        emptyLabel="Ningún activo multi cumple la tesis de pre-detonación."
-        cupo={scan.cupo}
-        onMarkTop={scan.markTop}
-        extraHead={<th className={thClass}>Sesión / Spread</th>}
-        extraCell={(asset) => (
-          <td className="px-3 py-2">
-            <SessionPills asset={asset} />
-            <p className="mt-1 font-mono text-[10px] tabular-nums text-zinc-500">
-              {asset.spreadBps?.toFixed(1) ?? "—"} bps · BTC {asset.btcCorrelation.toFixed(2)}
-            </p>
-          </td>
-        )}
-      />
-    </ScreenerScanShell>
-  );
-}
+    <div className="flex h-full w-full min-h-0 flex-col overflow-hidden bg-[#2e2e48]">
+      <div
+        ref={scrollRef}
+        className="scrollbar-thin min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-smooth"
+      >
+        <EquityFilterPanel
+          variant="multi"
+          filters={scan.draft}
+          onChange={scan.setDraft}
+          scanning={scan.scanning}
+          onScan={triggerScan}
+          activeFilterCount={activeFilterCount}
+          previewCount={scan.previewCount}
+          scanSummary={scan.scanSummary}
+          postScanFocus={resultsFocus}
+          headerExtra={
+            <span className="rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-1 text-[10px] text-zinc-500">
+              {MULTI_CATALOG_STATS.forex} FX · {MULTI_CATALOG_STATS.crypto} cripto · índices · metales
+            </span>
+          }
+        />
 
-function SessionPills({ asset }: { asset: UniverseAsset }) {
-  const session = asset.session;
-  if (!session) {
-    return <span className="text-zinc-600">—</span>;
-  }
-  return (
-    <div className="flex flex-wrap gap-1">
-      <SessionDot label="NY" open={session.ny} />
-      <SessionDot label="LDN" open={session.london} />
-      <SessionDot label="TKO" open={session.asia} />
+        <ScreenerScanResultsPane
+          scanSummary={scan.scanSummary}
+          scanning={scan.scanning}
+          hasScanned={scan.hasScanned}
+          rows={scan.ranked}
+          selected={scan.selected}
+          onToggle={scan.toggle}
+          onToggleAll={scan.toggleAll}
+          cupo={scan.cupo}
+          onMarkTop={scan.markTop}
+          meta={scan.meta}
+          tableFocus={resultsFocus}
+        />
+      </div>
     </div>
-  );
-}
-
-function SessionDot({ label, open }: { label: string; open: boolean }) {
-  return (
-    <span
-      className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
-        open ? "bg-bull/15 text-bull" : "bg-zinc-800 text-zinc-500"
-      }`}
-    >
-      {label}
-    </span>
   );
 }

@@ -39,13 +39,17 @@ export function TickerCascadeBackdrop() {
   });
 
   return (
-    <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden" aria-hidden>
+    <div
+      data-ticker-cascade
+      className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
+      aria-hidden
+    >
       <img
         src="/fondo-avizor.jpg"
         alt=""
         className="absolute inset-0 h-full w-full object-cover opacity-[0.22]"
       />
-      <div className="absolute inset-0 bg-[#050508]/72" />
+      <div className="absolute inset-0 bg-[#2e2e48]/72" />
       <div className="absolute inset-0 flex justify-between px-1">
         {columns.map((symbols, column) => (
           <div
@@ -60,7 +64,7 @@ export function TickerCascadeBackdrop() {
             {symbols.map((symbol, index) => (
               <span
                 key={`${symbol}-${index}`}
-                className="py-2.5 font-mono text-[10px] font-semibold tracking-[0.2em] text-[#00FF66]"
+                className="py-2.5 font-mono text-[10px] font-semibold tracking-[0.2em] text-[#C8CCF0]"
               >
                 {symbol}
               </span>
@@ -68,7 +72,7 @@ export function TickerCascadeBackdrop() {
           </div>
         ))}
       </div>
-      <div className="absolute inset-0 bg-gradient-to-b from-[#050508]/50 via-transparent to-[#050508]/80" />
+      <div className="absolute inset-0 bg-gradient-to-b from-[#2e2e48]/50 via-transparent to-[#2e2e48]/80" />
     </div>
   );
 }

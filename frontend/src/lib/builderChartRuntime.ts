@@ -1,4 +1,5 @@
 import {
+  createSeriesMarkers,
   HistogramSeries,
   LineSeries,
   type IChartApi,
@@ -130,7 +131,7 @@ function applyFunctionScript(
   if (missing.length > 0) {
     return {
       ok: false,
-      message: `Define ${missing.join(", ")} (p. ej. const ${missing[0]} = 21) o usa overlay(ema(close, 21), { title: "EMA", color: "#00FF66" }).`,
+      message: `Define ${missing.join(", ")} (p. ej. const ${missing[0]} = 21) o usa overlay(ema(close, 21), { title: "EMA", color: "#C8CCF0" }).`,
     };
   }
   let code = autocorrectIndicatorSource(trimmed);
@@ -159,6 +160,7 @@ function applyFunctionScript(
       "high",
       "low",
       "volume",
+      "createSeriesMarkers",
       code,
     ) as (
       chart: IChartApi,
@@ -172,6 +174,7 @@ function applyFunctionScript(
       high: number[],
       low: number[],
       volume: number[],
+      csm: typeof createSeriesMarkers,
     ) => void;
 
     runner(
@@ -186,6 +189,7 @@ function applyFunctionScript(
       data.values.map((row) => row[3]),
       data.values.map((row) => row[2]),
       data.volumes,
+      createSeriesMarkers,
     );
     if (created.length > 0) {
       chartRuntimeStore(chart).set(scriptId, created);

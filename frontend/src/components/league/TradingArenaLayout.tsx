@@ -1,6 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import {
+  defaultArenaSlTp,
+  fmtArenaPrice,
+  parseArenaPriceInput,
+} from "@/lib/arenaTradeLevels";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { ChartLeftRail } from "@/components/chart/ChartLeftRail";
 import { ChartPane } from "@/components/chart/ChartPane";
 import { ChartToolbar } from "@/components/chart/ChartToolbar";
@@ -13,7 +26,6 @@ import type { ChartPriceType } from "@/components/chart/chartPriceTypes";
 import {
   type DrawingId,
   type IndicatorId,
-  type WatchlistId,
 } from "@/components/chart/chartTypes";
 import type { AutoSROptions } from "@/components/chart/ChartAutoSRMenu";
 import {
@@ -30,17 +42,27 @@ import { fetchCandles, type CandlePayload } from "@/lib/marketApi";
 import { findAsset } from "@/lib/mockScreenerData";
 import type { ActiveTournament } from "@/lib/tradingLeagueData";
 import type { ArenaMatchRoll, ArenaParticipant, NarratorLine } from "@/lib/tradingLeagueTypes";
-import { periodForInterval, riskCapsForTournament } from "@/lib/tradingLeagueMatch";
+import {
+  arenaMaxOrderQty,
+  clampArenaOrderQty,
+  periodForInterval,
+  riskCapsForTournament,
+} from "@/lib/tradingLeagueMatch";
 import {
   hitStopOrTarget,
-  multiplier,
   signedPnl,
   sliceCandles,
   type OpenPosition,
   type OrderSide,
   type ReplaySpeed,
 } from "@/lib/replayEngine";
-import { rerank, seedParticipants, tickBots } from "@/lib/tradingLeagueArenaEngine";
+import {
+  rivalHadNewTrade,
+  rerank,
+  arenaRosterSize,
+  seedParticipants,
+  tickBots,
+} from "@/lib/tradingLeagueArenaEngine";
 import {
   callBotEntry,
   callFromRankDelta,
@@ -51,11 +73,44 @@ import {
 } from "@/lib/tradingLeagueNarrator";
 import { TradingArenaBottomBar } from "@/components/league/TradingArenaBottomBar";
 import { TradingArenaCommentator } from "@/components/league/TradingArenaCommentator";
+import { MkFightResultOverlay } from "@/components/league/battle/MkFightResultOverlay";
+import { BattleFightResultOverlay } from "@/components/league/battle/BattleFightResultOverlay";
+import { TournamentWinPanel } from "@/components/league/battle/TournamentWinPanel";
+import { BattleDuelCountdownHud } from "@/components/league/battle/BattleDuelCountdownHud";
+import { BattleGoSplash } from "@/components/league/battle/BattleGoSplash";
+import { MkArenaStageBackdrop } from "@/components/league/battle/MkArenaStageBackdrop";
+import { MkDuelVitalityBars } from "@/components/league/battle/MkHpRulesPanel";
+import {
+  mkArenaBackgroundForRank,
+  mkFightNumberForRank,
+} from "@/lib/mkArenaStages";
+import { mkArenaOpponentProfile } from "@/lib/mkLadderProgress";
+import { computeFighterHp } from "@/lib/mkDuelCombat";
+import type { ArenaExitOptions } from "@/components/league/LeagueWorkspace";
 import { TradingArenaLeaderboard } from "@/components/league/TradingArenaLeaderboard";
+import { MORTAL_KOMBAT_TOURNAMENT_ID } from "@/lib/mortalKombatTradingBracket";
+import { TRADING_BATTLE_TOURNAMENT_ID } from "@/lib/tradingBattleBracket";
+import { getBattleCurrentRound, TRADING_BATTLE_DUEL_MS } from "@/lib/tradingBattleProgress";
+import {
+  MK_BURST_DAMAGE_TO_RIVAL,
+  MK_HEAL_ON_BIG_RUN,
+  qualifiesMkBigRun,
+  resolveMkDuelOutcome,
+  type MkVitalityAdjustments,
+} from "@/lib/mkDuelCombat";
+import { applyMkArenaChartTheme } from "@/lib/mkArenaVisualTheme";
+import {
+  beginArenaNativeSession,
+  endArenaNativeSession,
+  flushNativeQueue,
+} from "@/lib/builderNativeRuntime";
+import { useLeaderboardResize } from "@/components/league/useLeaderboardResize";
+import { ImmersiveMark } from "@/components/layout/ImmersiveMark";
+import { PL_IMMERSIVE } from "@/lib/immersiveChrome";
 import { ArrowLeft } from "lucide-react";
 
 const EMPTY_DRAWINGS = new Set<DrawingId>();
-const LAB_INDICATORS: IndicatorId[] = ["ema20", "ema50", "vol_hist"];
+const LAB_INDICATORS: IndicatorId[] = [];
 
 function toggleSet<T>(current: Set<T>, id: T): Set<T> {
   const next = new Set(current);
@@ -81,11 +136,57 @@ function pushCall(lines: NarratorLine[], call: { text: string; tone: NarratorTon
 interface TradingArenaLayoutProps {
   tournament: ActiveTournament;
   match: ArenaMatchRoll;
-  onExit: () => void;
+  onExit: (options?: ArenaExitOptions) => void;
+}
+
+
+function getDisplayName(): string {
+  if (typeof window === "undefined") return "Tú";
+  try {
+    return localStorage.getItem("avizor_profile_name") ?? "Tú";
+  } catch {
+    return "Tú";
+  }
 }
 
 export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLayoutProps) {
   const mounted = useIsMounted();
+  const isMkTournament = tournament.id === MORTAL_KOMBAT_TOURNAMENT_ID;
+  const isBattleTournament = tournament.id === TRADING_BATTLE_TOURNAMENT_ID;
+
+  const exitToClassification = useCallback(
+    (options?: Pick<ArenaExitOptions, "mkVictory" | "battleVictory">) => {
+      if (isMkTournament) {
+        onExit({ returnMkTournament: true, ...options });
+        return;
+      }
+      if (isBattleTournament) {
+        onExit({ returnBattleTournament: true, ...options });
+        return;
+      }
+      onExit();
+    },
+    [isBattleTournament, isMkTournament, onExit],
+  );
+
+  useLayoutEffect(() => {
+    beginArenaNativeSession();
+    return () => {
+      endArenaNativeSession();
+    };
+  }, []);
+
+  useEffect(() => {
+    document.body.classList.add("avizor-league-arena");
+    if (isMkTournament) {
+      document.body.classList.add("avizor-league-arena-mk");
+    }
+    return () => {
+      document.body.classList.remove("avizor-league-arena");
+      document.body.classList.remove("avizor-league-arena-mk");
+    };
+  }, [isMkTournament]);
+
   const startBalance = tournament.capital;
   const riskCaps = riskCapsForTournament(tournament.id);
   const period = periodForInterval(match.interval);
@@ -104,9 +205,15 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
   const [markers, setMarkers] = useState<TradeChartMarker[]>([]);
   const [botMarkers, setBotMarkers] = useState<TradeChartMarker[]>([]);
   const [qty, setQty] = useState(10);
+  const [slInput, setSlInput] = useState("");
+  const [tpInput, setTpInput] = useState("");
+  const [slEnabled, setSlEnabled] = useState(true);
+  const [tpEnabled, setTpEnabled] = useState(true);
   const [riskBlocked, setRiskBlocked] = useState<string | null>(null);
+  const pendingSideRef = useRef<OrderSide>("buy");
+  const rosterSize = useMemo(() => arenaRosterSize(tournament), [tournament]);
   const [participants, setParticipants] = useState<ArenaParticipant[]>(() =>
-    seedParticipants(tournament, startBalance),
+    seedParticipants(tournament, startBalance, getDisplayName(), arenaRosterSize(tournament)),
   );
   const [narrator, setNarrator] = useState<NarratorLine[]>(() =>
     pushCall([], callWelcome(tournament.title, match.ticker, match.interval)),
@@ -117,14 +224,56 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
   const [locked, setLocked] = useState(false);
   const [userDrawings, setUserDrawings] = useState<UserDrawing[]>([]);
   const [autoSR, setAutoSR] = useState<AutoSROptions>({ horizontal: false, diagonal: false });
-  const [watchlist, setWatchlist] = useState<WatchlistId>("core");
-  const [theme, setTheme] = useState<ChartVisualTheme>(() =>
-    normalizeChartTheme({ ...DEFAULT_CHART_THEME, scheme: "dark" }),
-  );
+  const [theme, setTheme] = useState<ChartVisualTheme>(() => {
+    const base = { ...DEFAULT_CHART_THEME, scheme: "dark" as const };
+    return normalizeChartTheme(
+      isMkTournament ? applyMkArenaChartTheme(base) : base,
+    );
+  });
   const { favorites, onToggleFavorite } = useIndicatorFavorites();
   const prevRankRef = useRef(participants);
+  const sessionBaselineCursor = useRef<number | null>(null);
 
   const visible = useMemo(() => (full ? sliceCandles(full, cursor) : null), [cursor, full]);
+  const chartColumnRef = useRef<HTMLDivElement>(null);
+
+  const mkStage = useMemo(() => {
+    if (!isMkTournament) return null;
+    const opp = mkArenaOpponentProfile();
+    return {
+      url: mkArenaBackgroundForRank(opp.rank),
+      fight: mkFightNumberForRank(opp.rank),
+      rival: opp.name,
+    };
+  }, [isMkTournament, match.ticker, match.interval]);
+
+  const bumpChartLayout = useCallback(() => {
+    requestChartCenter();
+    requestChartRightPad();
+  }, []);
+
+  const { width: leaderboardWidth, onSeparatorPointerDown } = useLeaderboardResize(bumpChartLayout);
+
+  useEffect(() => {
+    if (!visible) {
+      return;
+    }
+    const raf = window.requestAnimationFrame(() => {
+      flushNativeQueue();
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [visible]);
+
+  useEffect(() => {
+    if (!visible) return;
+    const id = window.setTimeout(bumpChartLayout, 80);
+    const id2 = window.setTimeout(bumpChartLayout, 320);
+    return () => {
+      window.clearTimeout(id);
+      window.clearTimeout(id2);
+    };
+  }, [isMkTournament, leaderboardWidth, bumpChartLayout]);
+
   const last = visible?.last ?? 0;
   const lastBar = visible?.values[visible.values.length - 1];
   const lastDate = visible?.dates[visible.dates.length - 1] ?? "";
@@ -138,19 +287,189 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
   const assetName = useMemo(() => findAsset(match.ticker)?.name, [match.ticker]);
 
   const userPnlPct = startBalance > 0 ? ((equity - startBalance) / startBalance) * 100 : 0;
+  const userTradeCount = useMemo(
+    () => markers.filter((m) => m.kind === "entry").length,
+    [markers],
+  );
+  const userWins = useMemo(
+    () => markers.filter((m) => m.kind === "exit" && m.win === true).length,
+    [markers],
+  );
+  const userLosses = useMemo(
+    () => markers.filter((m) => m.kind === "exit" && m.win === false).length,
+    [markers],
+  );
+  const userHasTraded = userTradeCount > 0 || position !== null;
+  const displayUserPnlPct = userHasTraded ? userPnlPct : 0;
+  const displayUserPnlCash = userHasTraded ? equity - startBalance : 0;
+
+  const [mkFightLocked, setMkFightLocked] = useState(false);
+  const [mkFinale, setMkFinale] = useState<"you-win" | "you-lose" | null>(null);
+  const [battleFinale, setBattleFinale] = useState<"you-win" | "you-lose" | null>(null);
+  const [battleFightLocked, setBattleFightLocked] = useState(false);
+  const [showWinPanel, setShowWinPanel] = useState(false);
+  const [goKey, setGoKey] = useState(0);
+  const [duelMsLeft, setDuelMsLeft] = useState<number | null>(null);
+  const duelEndsAtRef = useRef<number | null>(null);
+  const duelLocked = mkFightLocked || battleFightLocked;
+  const [mkYouVitality, setMkYouVitality] = useState<MkVitalityAdjustments>({ heal: 0, burstFromOpponent: 0 });
+  const [mkRivalVitality, setMkRivalVitality] = useState<MkVitalityAdjustments>({ heal: 0, burstFromOpponent: 0 });
+
+  const applyMkBigRunBonus = useCallback(
+    (closed: { entry: number; qty: number; openedIndex?: number }, pnl: number) => {
+      if (!isMkTournament || pnl <= 0) return;
+      const barsHeld = Math.max(0, cursor - (closed.openedIndex ?? cursor));
+      if (!qualifiesMkBigRun(barsHeld, pnl, closed.entry, closed.qty)) return;
+      setMkYouVitality((v) => ({ ...v, heal: (v.heal ?? 0) + MK_HEAL_ON_BIG_RUN }));
+      setMkRivalVitality((v) => ({
+        ...v,
+        burstFromOpponent: (v.burstFromOpponent ?? 0) + MK_BURST_DAMAGE_TO_RIVAL,
+      }));
+      setNarrator((lines) =>
+        pushCall(lines, {
+          text: `Racha ${barsHeld} velas · +${MK_HEAL_ON_BIG_RUN} HP y ${MK_BURST_DAMAGE_TO_RIVAL} de daño extra al rival.`,
+          tone: "hype",
+        }),
+      );
+    },
+    [isMkTournament, cursor],
+  );
 
   const ranked = useMemo(() => {
     const withYou = participants.map((p) =>
-      p.isYou ? { ...p, pnlPct: userPnlPct, pnlCash: equity - startBalance } : p,
+      p.isYou
+        ? {
+            ...p,
+            pnlPct: displayUserPnlPct,
+            pnlCash: displayUserPnlCash,
+            trades: userTradeCount,
+            wins: userWins,
+            losses: userLosses,
+          }
+        : p.trades > 0
+          ? p
+          : { ...p, pnlPct: 0, pnlCash: 0, trades: 0, wins: 0, losses: 0 },
     );
     return rerank(withYou);
-  }, [participants, userPnlPct, equity, startBalance]);
+  }, [participants, displayUserPnlPct, displayUserPnlCash, userTradeCount, userWins, userLosses]);
+
+  const mkRival = useMemo(() => ranked.find((p) => !p.isYou), [ranked]);
+  const mkYou = useMemo(() => ranked.find((p) => p.isYou), [ranked]);
+
+  const mkOutcome = useMemo(() => {
+    if (!isMkTournament || !mkYou || !mkRival) return "pending" as const;
+    return resolveMkDuelOutcome(
+      { wins: mkYou.wins, losses: mkYou.losses },
+      { wins: mkRival.wins, losses: mkRival.losses },
+      { you: mkYouVitality, rival: mkRivalVitality },
+    );
+  }, [isMkTournament, mkYou, mkRival, mkYouVitality, mkRivalVitality]);
+
+  useEffect(() => {
+    if (!isMkTournament || mkOutcome === "pending" || mkFinale) return;
+    setMkFinale(mkOutcome);
+    if (mkOutcome === "you-win") setShowWinPanel(true);
+    setMkFightLocked(true);
+    setPlaying(false);
+    const rivalLabel = mkRival?.name ?? "Tu rival";
+    setNarrator((lines) =>
+      pushNarrator(
+        lines,
+        mkOutcome === "you-win"
+          ? `FATALITY — ${rivalLabel} eliminado. YOU WIN. Avanzas de fase.`
+          : `YOU LOSE — tu vitalidad llegó a cero ante ${rivalLabel}.`,
+        mkOutcome === "you-win" ? "hype" : "warning",
+      ),
+    );
+  }, [isMkTournament, mkOutcome, mkFinale, mkRival?.name]);
+
+  useEffect(() => {
+    if (!isBattleTournament || !full) return;
+    setBattleFinale(null);
+    setBattleFightLocked(false);
+    const endsAt = Date.now() + TRADING_BATTLE_DUEL_MS;
+    duelEndsAtRef.current = endsAt;
+    setDuelMsLeft(TRADING_BATTLE_DUEL_MS);
+    setGoKey((k) => k + 1);
+    setPlaying(true);
+    setSpeed(5);
+    const id = window.setInterval(() => {
+      const left = Math.max(0, (duelEndsAtRef.current ?? endsAt) - Date.now());
+      setDuelMsLeft(left);
+    }, 200);
+    return () => window.clearInterval(id);
+  }, [isBattleTournament, full, match.interval, match.ticker]);
+
+  const battleTimeUpRef = useRef(false);
+
+  useEffect(() => {
+    if (!isBattleTournament || battleFinale || duelMsLeft === null || duelMsLeft > 0) {
+      battleTimeUpRef.current = false;
+      return;
+    }
+    if (!mkYou || !mkRival || battleTimeUpRef.current) return;
+    battleTimeUpRef.current = true;
+    setPlaying(false);
+    setBattleFightLocked(true);
+
+    let userPct = displayUserPnlPct;
+    if (position) {
+      const pnl = signedPnl(position.side, position.entry, last, position.qty, "shares");
+      const eq = balance + pnl;
+      userPct = startBalance > 0 ? ((eq - startBalance) / startBalance) * 100 : 0;
+      setBalance((b) => b + pnl);
+      setMarkers((m) => [
+        ...m,
+        {
+          date: lastDate,
+          price: last,
+          kind: "exit",
+          side: position.side,
+          win: pnl >= 0,
+          label: `TIME ${pnl >= 0 ? "+" : ""}${pnl.toFixed(0)}`,
+        },
+      ]);
+      setPosition(null);
+      setSlInput("");
+      setTpInput("");
+    }
+
+    const rivalPct = mkRival.pnlPct;
+    const outcome =
+      userPct > rivalPct ? "you-win" : userPct < rivalPct ? "you-lose" : "you-lose";
+    setBattleFinale(outcome);
+    if (outcome === "you-win") setShowWinPanel(true);
+    const rivalLabel = mkRival.name;
+    setNarrator((lines) =>
+      pushNarrator(
+        lines,
+        outcome === "you-win"
+          ? `TIME — PnL superior a ${rivalLabel}. YOU WIN. Avanzas de ronda.`
+          : `YOU LOSE — ${rivalLabel} cierra el duelo de 5 min por delante en PnL.`,
+        outcome === "you-win" ? "hype" : "warning",
+      ),
+    );
+  }, [
+    balance,
+    battleFinale,
+    displayUserPnlPct,
+    duelMsLeft,
+    isBattleTournament,
+    last,
+    lastDate,
+    mkRival,
+    mkYou,
+    position,
+    startBalance,
+  ]);
 
   useEffect(() => {
     const controller = new AbortController();
     setFull(null);
     setError(null);
-    setPlaying(false);
+    if (!isBattleTournament) {
+      setPlaying(false);
+    }
     void fetchCandles(match.ticker, match.interval, controller.signal, period)
       .then((payload) => {
         if (controller.signal.aborted) return;
@@ -162,7 +481,13 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
         setError(err instanceof Error ? err.message : "No se pudo cargar el histórico.");
       });
     return () => controller.abort();
-  }, [match.interval, match.ticker, period]);
+  }, [isBattleTournament, match.interval, match.ticker, period]);
+
+  useEffect(() => {
+    if (full && sessionBaselineCursor.current === null) {
+      sessionBaselineCursor.current = cursor;
+    }
+  }, [full, cursor]);
 
   useEffect(() => {
     if (!playing || !full) return;
@@ -174,29 +499,118 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
   }, [playing, speed, full]);
 
   useEffect(() => {
-    if (!position || !lastBar) return;
+    if (duelLocked || !position || !lastBar) return;
     const hit = hitStopOrTarget(lastBar, position);
     if (hit) {
-      const pnl = signedPnl(position.side, position.entry, last, position.qty, "shares");
+      const exitPrice =
+        hit === "sl"
+          ? (position.sl as number)
+          : hit === "tp"
+            ? (position.tp as number)
+            : last;
+      const pnl = signedPnl(position.side, position.entry, exitPrice, position.qty, "shares");
       setBalance((b) => b + pnl);
+      applyMkBigRunBonus(position, pnl);
       setMarkers((m) => [
         ...m,
         {
           date: lastDate,
-          price: last,
+          price: exitPrice,
           kind: "exit",
           side: position.side,
           win: pnl >= 0,
-          label: `OUT ${pnl >= 0 ? "+" : ""}${pnl.toFixed(0)}`,
+          label: `${hit.toUpperCase()} ${pnl >= 0 ? "+" : ""}${pnl.toFixed(0)}`,
         },
       ]);
       setNarrator((lines) => pushCall(lines, callUserExit(pnl, position.side)));
       setPosition(null);
+      setSlInput("");
+      setTpInput("");
     }
-  }, [cursor, last, lastBar, lastDate, position]);
+  }, [cursor, last, lastBar, lastDate, position, duelLocked, applyMkBigRunBonus]);
+
+  const applyLevels = useCallback(
+    (sl: number | null, tp: number | null) => {
+      const nextSl = slEnabled ? sl : null;
+      const nextTp = tpEnabled ? tp : null;
+      setSlInput(nextSl != null ? fmtArenaPrice(nextSl) : "");
+      setTpInput(nextTp != null ? fmtArenaPrice(nextTp) : "");
+      setPosition((pos) => (pos ? { ...pos, sl: nextSl, tp: nextTp } : pos));
+    },
+    [slEnabled, tpEnabled],
+  );
+
+  const onTradeGuideChange = useCallback(
+    (next: { sl: number | null; tp: number | null }) => {
+      applyLevels(slEnabled ? next.sl : null, tpEnabled ? next.tp : null);
+    },
+    [applyLevels, slEnabled, tpEnabled],
+  );
+
+  function handleSlInput(value: string) {
+    if (!slEnabled) return;
+    setSlInput(value);
+    const parsed = parseArenaPriceInput(value);
+    setPosition((pos) => (pos ? { ...pos, sl: parsed } : pos));
+  }
+
+  function handleTpInput(value: string) {
+    if (!tpEnabled) return;
+    setTpInput(value);
+    const parsed = parseArenaPriceInput(value);
+    setPosition((pos) => (pos ? { ...pos, tp: parsed } : pos));
+  }
+
+  function toggleSlEnabled() {
+    setSlEnabled((was) => {
+      const next = !was;
+      if (!next) {
+        setSlInput("");
+        setPosition((p) => (p ? { ...p, sl: null } : p));
+      } else {
+        setPosition((p) => {
+          if (!p) return p;
+          const price =
+            parseArenaPriceInput(slInput) ?? defaultArenaSlTp(p.side, p.entry).sl;
+          setSlInput(fmtArenaPrice(price));
+          return { ...p, sl: price };
+        });
+      }
+      return next;
+    });
+  }
+
+  function toggleTpEnabled() {
+    setTpEnabled((was) => {
+      const next = !was;
+      if (!next) {
+        setTpInput("");
+        setPosition((p) => (p ? { ...p, tp: null } : p));
+      } else {
+        setPosition((p) => {
+          if (!p) return p;
+          const price =
+            parseArenaPriceInput(tpInput) ?? defaultArenaSlTp(p.side, p.entry).tp;
+          setTpInput(fmtArenaPrice(price));
+          return { ...p, tp: price };
+        });
+      }
+      return next;
+    });
+  }
+
+  function presetSlTp() {
+    const refPrice = position?.entry ?? last;
+    if (!refPrice) return;
+    const side = position?.side ?? pendingSideRef.current;
+    const { sl, tp } = defaultArenaSlTp(side, refPrice);
+    applyLevels(slEnabled ? sl : null, tpEnabled ? tp : null);
+  }
 
   useEffect(() => {
     if (!visible || visible.values.length < 2) return;
+    const baseline = sessionBaselineCursor.current;
+    if (baseline === null || cursor <= baseline) return;
     const prev = visible.values[visible.values.length - 2];
     const cur = visible.values[visible.values.length - 1];
     const open = prev[1];
@@ -204,21 +618,26 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
     const deltaPct = open ? ((close - open) / open) * 100 : 0;
 
     setParticipants((prevP) => {
-      const ticked = tickBots(prevP, deltaPct, cursor);
-      const next = rerank(
-        ticked.map((p) => (p.isYou ? { ...p, pnlPct: userPnlPct, pnlCash: equity - startBalance } : p)),
+      const ticked = tickBots(prevP, deltaPct, cursor, startBalance);
+      const merged = ticked.map((p) =>
+        p.isYou
+          ? {
+              ...p,
+              pnlPct: displayUserPnlPct,
+              pnlCash: displayUserPnlCash,
+              trades: userTradeCount,
+              wins: userWins,
+              losses: userLosses,
+            }
+          : p.trades > 0
+            ? p
+            : { ...p, pnlPct: 0, pnlCash: 0, trades: 0, wins: 0, losses: 0 },
       );
-      const playCall = callFromRankDelta(prevRankRef.current, next);
-      if (playCall) {
-        setNarrator((lines) => pushCall(lines, playCall));
-      }
-      prevRankRef.current = next;
-
-      if (Math.random() < 0.14 && lastDate) {
-        const bot = next.find((b) => b.isBot && Math.random() < 0.5) ?? next.find((b) => b.isBot);
-        if (bot) {
-          const side: OrderSide = Math.random() > 0.5 ? "buy" : "sell";
-          setNarrator((lines) => pushCall(lines, callBotEntry(bot.name, side, match.ticker)));
+      const newTraders = rivalHadNewTrade(prevP, ticked);
+      for (const rival of newTraders) {
+        const side: OrderSide = Math.random() > 0.5 ? "buy" : "sell";
+        setNarrator((lines) => pushCall(lines, callBotEntry(rival.name, side, match.ticker)));
+        if (lastDate) {
           setBotMarkers((bm) =>
             [
               ...bm,
@@ -227,32 +646,56 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
                 price: last,
                 kind: "entry" as const,
                 side,
-                label: bot.name.slice(0, 8),
+                label: rival.name.slice(0, 12),
               },
             ].slice(-40),
           );
         }
       }
-      return next;
+      const next = rerank(merged);
+      const playCall = callFromRankDelta(prevRankRef.current, next);
+      if (playCall) {
+        setNarrator((lines) => pushCall(lines, playCall));
+      }
+      prevRankRef.current = next;
+      return merged;
     });
-  }, [cursor, visible, last, lastDate, userPnlPct, equity, startBalance]);
+  }, [
+    cursor,
+    visible,
+    last,
+    lastDate,
+    displayUserPnlPct,
+    displayUserPnlCash,
+    userTradeCount,
+    userWins,
+    userLosses,
+    startBalance,
+    match.ticker,
+  ]);
 
-  function maxAllowedQty(price: number): number {
-    const cap = startBalance * riskCaps.maxPositionPct * riskCaps.maxLeverage;
-    if (price <= 0) return 0;
-    return Math.floor(cap / (price * multiplier("shares")));
-  }
+  const maxOrderQty = useMemo(
+    () => arenaMaxOrderQty(startBalance, riskCaps, last),
+    [startBalance, riskCaps, last],
+  );
+
+  useEffect(() => {
+    setQty((current) => clampArenaOrderQty(current, maxOrderQty));
+  }, [maxOrderQty]);
 
   const openOrder = useCallback(
     (side: OrderSide) => {
-      if (!visible || !lastBar || position) return;
-      const allowed = maxAllowedQty(last);
+      if (duelLocked || !visible || !lastBar || position) return;
+      const allowed = arenaMaxOrderQty(startBalance, riskCaps, last);
       const size = Math.min(qty, allowed);
       if (size < 1) {
         setRiskBlocked("Size supera el tope de riesgo del torneo.");
         return;
       }
       setRiskBlocked(null);
+      pendingSideRef.current = side;
+      const stop = slEnabled ? parseArenaPriceInput(slInput) : null;
+      const take = tpEnabled ? parseArenaPriceInput(tpInput) : null;
       const id = `u-${Date.now()}`;
       setPosition({
         id,
@@ -260,8 +703,8 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
         qty: size,
         unit: "shares",
         entry: last,
-        sl: null,
-        tp: null,
+        sl: stop,
+        tp: take,
         openedAt: lastDate,
         openedIndex: cursor,
       });
@@ -271,13 +714,30 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
       ]);
       setNarrator((lines) => pushCall(lines, callUserEntry(side, match.ticker, last, size)));
     },
-    [visible, lastBar, position, last, qty, lastDate, cursor, match.ticker],
+    [
+      visible,
+      lastBar,
+      position,
+      last,
+      qty,
+      slInput,
+      tpInput,
+      slEnabled,
+      tpEnabled,
+      lastDate,
+      cursor,
+      match.ticker,
+      startBalance,
+      riskCaps,
+      duelLocked,
+    ],
   );
 
   function closeManual() {
-    if (!position) return;
+    if (duelLocked || !position) return;
     const pnl = signedPnl(position.side, position.entry, last, position.qty, "shares");
     setBalance((b) => b + pnl);
+    applyMkBigRunBonus(position, pnl);
     setMarkers((m) => [
       ...m,
       {
@@ -291,6 +751,8 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
     ]);
     setNarrator((lines) => pushCall(lines, callUserExit(pnl, position.side)));
     setPosition(null);
+    setSlInput("");
+    setTpInput("");
   }
 
   function step() {
@@ -304,29 +766,64 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
   }
 
   const tradeGuide = position
-    ? { entry: position.entry, sl: position.sl, tp: position.tp, side: position.side }
+    ? {
+        entry: position.entry,
+        sl: slEnabled ? position.sl : null,
+        tp: tpEnabled ? position.tp : null,
+        side: position.side,
+      }
     : null;
+
+  const slPlaceholder = last
+    ? fmtArenaPrice(defaultArenaSlTp(pendingSideRef.current, last).sl)
+    : undefined;
+  const tpPlaceholder = last
+    ? fmtArenaPrice(defaultArenaSlTp(pendingSideRef.current, last).tp)
+    : undefined;
 
   const allMarkers = useMemo(() => [...markers, ...botMarkers], [markers, botMarkers]);
 
   return (
-    <div
-      className="avizor-terminal flex min-h-[calc(100vh-3.5rem)] flex-col overflow-hidden"
-      data-scheme={theme.scheme}
-      style={chromeVars(theme) as CSSProperties}
-    >
-      <div className="flex h-10 shrink-0 items-center gap-3 border-b border-[#1F1F2E] bg-[#0A0A0F] px-3">
+    <>
+      <ImmersiveMark />
+      <div
+        className={[
+          "avizor-terminal avizor-league-terminal relative flex h-full min-h-0 w-full flex-col overflow-hidden",
+          isMkTournament ? "avizor-mk-arena-terminal" : "",
+        ].join(" ")}
+        data-mk-arena={isMkTournament ? "true" : undefined}
+        data-scheme={theme.scheme}
+        style={chromeVars(theme) as CSSProperties}
+      >
+      <div
+        className={`avizor-arena-topbar flex h-10 shrink-0 items-center gap-3 border-b px-3 ${PL_IMMERSIVE} ${
+          isMkTournament
+            ? "border-orange-950/80 bg-gradient-to-r from-[#1a0608] via-[#2d0c0c] to-[#1a0508]"
+            : "border-[#38384a] bg-[#3a3a5c]"
+        }`}
+      >
         <button
           type="button"
-          onClick={onExit}
-          className="inline-flex items-center gap-1.5 font-mono text-[11px] text-zinc-400 hover:text-[#00FF66]"
+          onClick={() => exitToClassification()}
+          className={`inline-flex items-center gap-1.5 font-mono text-[11px] ${
+            isMkTournament ? "text-orange-200/70 hover:text-amber-200" : "text-zinc-400 hover:text-[#C8CCF0]"
+          }`}
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          Lobby
+          {isMkTournament ? "Clasificación" : "Lobby"}
         </button>
         <span className="font-mono text-[11px] text-zinc-500">|</span>
-        <span className="truncate font-mono text-[11px] text-zinc-200">{tournament.title}</span>
-        <span className="ml-auto font-mono text-[11px] text-bull" suppressHydrationWarning>
+        <span
+          className={`truncate font-mono text-[11px] ${
+            isMkTournament ? "font-semibold text-amber-100" : "text-zinc-200"
+          }`}
+        >
+          {tournament.title}
+        </span>
+        <span
+          className={`ml-auto font-mono text-[11px] ${isMkTournament ? "text-amber-300" : "text-bull"}`}
+          suppressHydrationWarning
+        >
           Equity {mounted ? equity.toLocaleString("en-US", { maximumFractionDigits: 0 }) : equity.toFixed(0)}
         </span>
       </div>
@@ -356,9 +853,6 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
         assetName={assetName}
         autoSR={autoSR}
         onAutoSR={setAutoSR}
-        agentBrief={agentBrief}
-        watchlist={watchlist}
-        onWatchlist={setWatchlist}
         split={1}
         onSplit={() => undefined}
         onUndock={() => undefined}
@@ -367,7 +861,7 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
         onScheme={applyScheme}
       />
 
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 w-full min-w-0 flex-1 overflow-hidden">
         <ChartLeftRail
           tool={drawTool}
           magnet={magnet}
@@ -382,10 +876,83 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
           onRightPad={requestChartRightPad}
         />
 
-        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-          <TradingArenaCommentator lines={narrator} />
+        <div
+          ref={chartColumnRef}
+          className={`relative min-h-0 min-w-0 flex-1 overflow-hidden ${
+            isMkTournament ? "bg-transparent" : "bg-[var(--avizor-chrome,#0b0e14)]"
+          }`}
+        >
+          {isMkTournament && mkStage ? (
+            <MkArenaStageBackdrop
+              src={mkStage.url}
+              fightNumber={mkStage.fight}
+              label={`Escenario ${mkStage.fight}: ${mkStage.rival}`}
+            />
+          ) : null}
+          {isMkTournament && mkYou && mkRival && !mkFinale ? (
+            <MkDuelVitalityBars
+              variant="hud"
+              className="absolute left-1/2 top-4 z-[55] w-[min(97%,50rem)] -translate-x-1/2 sm:top-5"
+              youName="Tú"
+              rivalName={mkRival.name}
+              youHp={computeFighterHp(mkYou.wins, mkYou.losses, mkRival.wins, mkYouVitality)}
+              rivalHp={computeFighterHp(mkRival.wins, mkRival.losses, mkYou.wins, mkRivalVitality)}
+            />
+          ) : null}
+          {/* GO! y FINISH! splash — todos los torneos */}
+          {!mkFinale && (
+            <BattleGoSplash
+              key={goKey}
+              msLeft={duelMsLeft}
+              isBattleDuel={isBattleTournament}
+            />
+          )}
+          {isBattleTournament && duelMsLeft !== null && !battleFinale && mkRival ? (
+            <BattleDuelCountdownHud
+              msLeft={duelMsLeft}
+              round={getBattleCurrentRound()}
+              rivalName={mkRival.name}
+            />
+          ) : null}
+          {showWinPanel ? (
+            <TournamentWinPanel
+              tournamentName={tournament.title}
+              rivalName={mkRival?.name ?? "Rival"}
+              finalPnlPct={displayUserPnlPct}
+              finalPnlCash={displayUserPnlCash}
+              markers={markers}
+              style={isMkTournament ? "mk" : "battle"}
+              onClose={() => {
+                setShowWinPanel(false);
+                if (battleFinale === "you-win") exitToClassification({ battleVictory: true });
+                else if (mkFinale === "you-win") exitToClassification({ mkVictory: true });
+              }}
+            />
+          ) : null}
+          {battleFinale && !showWinPanel ? (
+            <BattleFightResultOverlay
+              outcome={battleFinale}
+              rivalName={mkRival?.name ?? "Rival"}
+              round={getBattleCurrentRound()}
+              onReturnToTournament={() =>
+                exitToClassification({ battleVictory: battleFinale === "you-win" })
+              }
+            />
+          ) : null}
+          {mkFinale && !showWinPanel ? (
+            <MkFightResultOverlay
+              outcome={mkFinale}
+              rivalName={mkRival?.name ?? "Rival"}
+              onReturnToTournament={() =>
+                exitToClassification({ mkVictory: mkFinale === "you-win" })
+              }
+            />
+          ) : null}
+          <div className="absolute inset-0 z-[2] min-h-[200px]">
           {visible ? (
             <ChartPane
+              goldMetalFrame={!isMkTournament}
+              mkStageFrame={isMkTournament}
               ticker={match.ticker}
               interval={match.interval}
               period={period}
@@ -396,13 +963,17 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
               theme={theme}
               drawTool={drawTool}
               magnet={magnet}
-              locked={locked}
+              locked={locked || Boolean(position)}
               userDrawings={userDrawings}
               onUserDrawings={setUserDrawings}
               focused
               onFocus={() => undefined}
               dataOverride={visible}
               tradeGuide={tradeGuide}
+              tradeGuideDraggable={Boolean(position)}
+              tradeSlEnabled={slEnabled}
+              tradeTpEnabled={tpEnabled}
+              onTradeGuideChange={onTradeGuideChange}
               tradeMarkers={allMarkers}
               chartType={chartType}
               onToggleIndicator={(id) => setIndicators(Array.from(toggleSet(indicatorSet, id)))}
@@ -413,16 +984,39 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
               onToggleFavorite={onToggleFavorite}
             />
           ) : (
-            <div className="flex flex-1 items-center justify-center font-mono text-xs text-zinc-500">
+            <div className="flex h-full flex-1 items-center justify-center font-mono text-xs text-zinc-500">
               {error ?? "Cargando arena…"}
             </div>
           )}
+          </div>
+          <TradingArenaCommentator lines={narrator} />
         </div>
 
-        <TradingArenaLeaderboard rows={ranked} mounted={mounted} />
+        {!isMkTournament ? (
+          <div
+            className="relative flex h-full shrink-0 flex-col"
+            style={{ width: leaderboardWidth }}
+          >
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Redimensionar panel de clasificación"
+              title="Arrastrar para cambiar ancho"
+              className="absolute left-0 top-0 z-20 h-full w-2 -translate-x-1/2 cursor-col-resize touch-none bg-transparent hover:bg-amber-400/20 active:bg-amber-400/35"
+              onPointerDown={onSeparatorPointerDown}
+            />
+            <TradingArenaLeaderboard
+              rows={ranked}
+              mounted={mounted}
+              rosterCap={rosterSize}
+              tournamentId={tournament.id}
+            />
+          </div>
+        ) : null}
       </div>
 
       <TradingArenaBottomBar
+        mkArena={isMkTournament}
         barOpen={barOpen}
         onToggleBar={() => setBarOpen((v) => !v)}
         playing={playing}
@@ -432,16 +1026,35 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
         onSpeed={setSpeed}
         cursor={visible?.count ?? 0}
         total={full?.values.length ?? 0}
-        canTrade={Boolean(visible)}
+        canTrade={Boolean(visible) && !duelLocked && (isBattleTournament ? (duelMsLeft ?? 1) > 0 : true)}
         hasPosition={Boolean(position)}
-        onBuy={() => openOrder("buy")}
-        onSell={() => openOrder("sell")}
+        onBuy={() => {
+          pendingSideRef.current = "buy";
+          openOrder("buy");
+        }}
+        onSell={() => {
+          pendingSideRef.current = "sell";
+          openOrder("sell");
+        }}
         onClose={closeManual}
         qty={qty}
-        onQty={setQty}
+        maxQty={maxOrderQty}
+        onQty={(n) => setQty(clampArenaOrderQty(n, maxOrderQty))}
+        sl={slInput}
+        tp={tpInput}
+        onSl={handleSlInput}
+        onTp={handleTpInput}
+        slPlaceholder={slPlaceholder}
+        tpPlaceholder={tpPlaceholder}
+        onPresetLevels={last ? presetSlTp : undefined}
+        slEnabled={slEnabled}
+        tpEnabled={tpEnabled}
+        onToggleSl={toggleSlEnabled}
+        onToggleTp={toggleTpEnabled}
         riskCaps={riskCaps}
         riskBlocked={riskBlocked}
       />
-    </div>
+      </div>
+    </>
   );
 }

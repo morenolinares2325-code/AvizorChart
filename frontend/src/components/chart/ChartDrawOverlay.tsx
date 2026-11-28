@@ -19,10 +19,16 @@ import {
   hitTestDrawing,
   renderDrawing,
   tradeBoxHandles,
+  tradeBoxLayout,
   tradeBoxReadyToCommit,
   translateTradeBox,
 } from "@/components/chart/drawGeometry";
-import { beginPlotPan } from "@/components/chart/chartScaleInteraction";
+import {
+  beginPlotPan,
+  beginPriceScaleStretch,
+  handleChartWheel,
+  isPriceScalePointer,
+} from "@/components/chart/chartScaleInteraction";
 import { pointerOnChart, projectPoint } from "@/components/chart/drawProjection";
 import type { OhlcBar } from "@/lib/chartMath";
 
@@ -51,6 +57,19 @@ interface PaintInputs {
 
 function newId(): string {
   return `d-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+/** Panel «Indicadores» (esquina superior izquierda del pane). */
+function hitsActiveIndicatorsHud(clientX: number, clientY: number, pane: HTMLElement | null): boolean {
+  if (!pane) {
+    return false;
+  }
+  const rect = pane.getBoundingClientRect();
+  const left = rect.left + 8;
+  const top = rect.top + 36;
+  const width = 188;
+  const height = Math.min(rect.height * 0.42, 256);
+  return clientX >= left && clientX <= left + width && clientY >= top && clientY <= top + height;
 }
 
 function defaultLabel(tool: DrawToolId): string | undefined {
@@ -89,7 +108,7 @@ function layerHtml(
   size: { width: number; height: number },
   scheme: "dark" | "light",
 ): string {
-  const bg = scheme === "light" ? "#ffffff" : "#050508";
+  const bg = scheme === "light" ? "#ffffff" : "#2e2e48";
   let html = "";
   for (const item of live) {
     const opacity = selectedId && item.id !== selectedId ? 0.55 : 1;
@@ -104,7 +123,7 @@ function layerHtml(
     const anchors = isTradeBox(selected.tool) ? tradeBoxHandles(selected) : selected.points;
     const light = scheme === "light";
     for (const anchor of anchors) {
-      html += `<g style="pointer-events:auto"><circle cx="${anchor.x}" cy="${anchor.y}" r="14" fill="rgba(0,229,255,0.2)" /><circle cx="${anchor.x}" cy="${anchor.y}" r="6" fill="${light ? "#ffffff" : "#0A0A0F"}" stroke="${light ? "#18181b" : "#00E5FF"}" stroke-width="2" /></g>`;
+      html += `<g style="pointer-events:auto"><circle cx="${anchor.x}" cy="${anchor.y}" r="14" fill="rgba(0,229,255,0.2)" /><circle cx="${anchor.x}" cy="${anchor.y}" r="6" fill="${light ? "#ffffff" : "#3a3a5c"}" stroke="${light ? "#3a3a5c" : "#00E5FF"}" stroke-width="2" /></g>`;
     }
   }
   return html;
@@ -123,9 +142,11 @@ export function ChartDrawOverlay({
 }: ChartDrawOverlayProps) {
   const [draft, setDraft] = useState<UserDrawing | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [priceScaleHover, setPriceScaleHover] = useState(false);
   const [size, setSize] = useState({ width: 1000, height: 600 });
   const wrapRef = useRef<HTMLDivElement>(null);
   const layerRef = useRef<SVGGElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
   const paintSigRef = useRef("");
   const paintInputsRef = useRef<PaintInputs>({
     chart,
@@ -141,11 +162,16 @@ export function ChartDrawOverlay({
   const dragRef = useRef(false);
   const handleDragRef = useRef<{ id: string; index: number } | null>(null);
   const boxMoveRef = useRef<{ id: string; anchor: DrawPoint; base: DrawPoint[] } | null>(null);
+  const drawingMoveRef = useRef<{ id: string; anchor: DrawPoint; base: DrawPoint[] } | null>(null);
   const panRef = useRef<ReturnType<typeof beginPlotPan>>(null);
   const drawingsPushRaf = useRef(0);
   const pendingDrawingsPush = useRef<UserDrawing[] | null>(null);
   const def = findTool(tool);
   const drawingMode = tool !== "cursor" && !locked;
+  const hasTradeBoxes = drawings.some((item) => isTradeBox(item.tool));
+  const cursorPanCapture = tool === "cursor" && !locked && !hasTradeBoxes && !selectedId;
+  const overlayCapturesPointer =
+    drawingMode || Boolean(selectedId) || hasTradeBoxes || cursorPanCapture;
   drawingsRef.current = drawings;
 
   /**
@@ -252,6 +278,19 @@ export function ChartDrawOverlay({
     return pointerOnChart(chart, event.clientX, event.clientY, magnet, values, dates);
   }
 
+  function onWheel(event: React.WheelEvent<SVGSVGElement>) {
+    const pane = wrapRef.current?.parentElement ?? null;
+    if (hitsActiveIndicatorsHud(event.clientX, event.clientY, pane)) {
+      return;
+    }
+    if (!chart || !overlayCapturesPointer) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    handleChartWheel(chart, event.nativeEvent, { onView: paint });
+  }
+
   function pushDrawings(next: UserDrawing[], immediate = false) {
     drawingsRef.current = next;
     pendingDrawingsPush.current = next;
@@ -327,6 +366,10 @@ export function ChartDrawOverlay({
   }
 
   function onPointerDown(event: React.PointerEvent<SVGSVGElement>) {
+    const pane = wrapRef.current?.parentElement ?? null;
+    if (hitsActiveIndicatorsHud(event.clientX, event.clientY, pane)) {
+      return;
+    }
     if (event.button === 1 || event.button === 2 || event.altKey) {
       event.preventDefault();
       const session = beginPlotPan(chart, event.clientX, event.clientY, { onView: paint });
@@ -351,11 +394,81 @@ export function ChartDrawOverlay({
           continue;
         }
         const projected = projectDrawing(chart, item, size.width, size.height, dates);
+        const box = tradeBoxLayout(projected);
+
+        // Comprobar si el click está dentro de la caja
+        const inBox =
+          point.x >= box.left - 4 &&
+          point.x <= box.right + 4 &&
+          point.y >= Math.min(box.tpTop, box.slTop) - 4 &&
+          point.y <= Math.max(box.tpTop + box.tpHeight, box.slTop + box.slHeight) + 4;
+
+        if (!inBox) continue;
+
+        // Si el click está en el INTERIOR de la caja (lejos de bordes izq/dcha),
+        // activar body-drag directamente sin revisar handles.
+        // Los handles sólo se activan si el click está cerca del borde izq o dcho (≤ 14px).
+        const nearLeftEdge = point.x <= box.left + 14;
+        const nearRightEdge = point.x >= box.right - 14;
+
+        if (!nearLeftEdge && !nearRightEdge) {
+          // Interior: body drag
+          setSelectedId(item.id);
+          boxMoveRef.current = {
+            id: item.id,
+            anchor: point,
+            base: item.points.map((anchor) => ({ ...anchor })),
+          };
+          if (svgRef.current) svgRef.current.style.cursor = "grabbing";
+          try {
+            event.currentTarget.setPointerCapture(event.pointerId);
+          } catch {
+            /* ignore */
+          }
+          return;
+        }
+
+        // Cerca de borde: comprobar handle específico
         const anchors = tradeBoxHandles(projected);
-        const handleIndex = anchors.findIndex((anchor) => Math.hypot(anchor.x - point.x, anchor.y - point.y) <= 20);
+        const handleIndex = anchors.findIndex((anchor) => Math.hypot(anchor.x - point.x, anchor.y - point.y) <= 14);
         if (handleIndex >= 0) {
           setSelectedId(item.id);
           handleDragRef.current = { id: item.id, index: handleIndex };
+          try {
+            event.currentTarget.setPointerCapture(event.pointerId);
+          } catch {
+            /* ignore */
+          }
+          return;
+        }
+
+        // Borde pero sin handle cercano: body drag igualmente
+        setSelectedId(item.id);
+        boxMoveRef.current = {
+          id: item.id,
+          anchor: point,
+          base: item.points.map((anchor) => ({ ...anchor })),
+        };
+        if (svgRef.current) svgRef.current.style.cursor = "grabbing";
+        try {
+          event.currentTarget.setPointerCapture(event.pointerId);
+        } catch {
+          /* ignore */
+        }
+        return;
+      }
+    }
+
+    // Handles del dibujo seleccionado (no TradeBox) — arrastrar ancla individual
+    if (selectedId && !draftRef.current && !locked) {
+      const selItem = drawingsRef.current.find((d) => d.id === selectedId && !isTradeBox(d.tool));
+      if (selItem) {
+        const projected = projectDrawing(chart, selItem, size.width, size.height, dates);
+        const handleIndex = projected.points.findIndex(
+          (anchor) => Math.hypot(anchor.x - point.x, anchor.y - point.y) <= 20,
+        );
+        if (handleIndex >= 0) {
+          handleDragRef.current = { id: selItem.id, index: handleIndex };
           try {
             event.currentTarget.setPointerCapture(event.pointerId);
           } catch {
@@ -369,11 +482,15 @@ export function ChartDrawOverlay({
     if (!draftRef.current) {
       const hit = Array.from(drawingsRef.current)
         .reverse()
-        .find((item) => hitTestDrawing(projectDrawing(chart, item, size.width, size.height, dates), point));
+        // Las trade boxes se gestionan completamente en el bloque anterior
+        .find((item) => !isTradeBox(item.tool) && hitTestDrawing(projectDrawing(chart, item, size.width, size.height, dates), point));
       if (hit) {
         setSelectedId(hit.id);
-        if (isTradeBox(hit.tool) && !locked) {
-          boxMoveRef.current = {
+        if (false) {
+          // (bloque trade box movido arriba)
+        } else if (!locked) {
+          // Arrastrar dibujo normal (líneas, flechas, notas, etc.)
+          drawingMoveRef.current = {
             id: hit.id,
             anchor: point,
             base: hit.points.map((anchor) => ({ ...anchor })),
@@ -390,8 +507,15 @@ export function ChartDrawOverlay({
     }
 
     if (tool === "cursor" || locked || !drawingMode || !def) {
-      const session = beginPlotPan(chart, event.clientX, event.clientY, { onView: paint });
+      if (event.button !== 0 && event.button !== 1 && !event.altKey) {
+        return;
+      }
+      const onPriceColumn = chart ? isPriceScalePointer(chart, event.clientX, event.clientY) : false;
+      const session = onPriceColumn
+        ? beginPriceScaleStretch(chart, event.clientX, event.clientY, { onView: paint })
+        : beginPlotPan(chart, event.clientX, event.clientY, { onView: paint });
       if (session) {
+        event.preventDefault();
         panRef.current = session;
         try {
           event.currentTarget.setPointerCapture(event.pointerId);
@@ -458,7 +582,57 @@ export function ChartDrawOverlay({
     }
   }
 
+  /** Actualiza el cursor del SVG sin re-render de React, basado en hover. */
+  function updateHoverCursor(point: DrawPoint | null) {
+    const svg = svgRef.current;
+    if (!svg) return;
+    // Si hay drag/pan activo, no cambiar
+    if (boxMoveRef.current || drawingMoveRef.current || handleDragRef.current || panRef.current) return;
+    if (!point || !chart) {
+      svg.style.cursor = "";
+      return;
+    }
+    // Cursores para trade boxes: igual lógica que onPointerDown
+    if (!locked) {
+      for (const item of [...drawingsRef.current].reverse()) {
+        if (!isTradeBox(item.tool)) continue;
+        const projected = projectDrawing(chart, item, size.width, size.height, dates);
+        const box = tradeBoxLayout(projected);
+        const inBox =
+          point.x >= box.left - 4 &&
+          point.x <= box.right + 4 &&
+          point.y >= Math.min(box.tpTop, box.slTop) - 4 &&
+          point.y <= Math.max(box.tpTop + box.tpHeight, box.slTop + box.slHeight) + 4;
+        if (!inBox) continue;
+
+        const nearLeftEdge = point.x <= box.left + 14;
+        const nearRightEdge = point.x >= box.right - 14;
+        if (!nearLeftEdge && !nearRightEdge) {
+          svg.style.cursor = "grab";
+          return;
+        }
+        // Cerca de borde: comprobar handle
+        const anchors = tradeBoxHandles(projected);
+        const handleIndex = anchors.findIndex((a) => Math.hypot(a.x - point.x, a.y - point.y) <= 14);
+        if (handleIndex >= 0) {
+          svg.style.cursor = handleIndex === 3 ? "ew-resize" : "ns-resize";
+          return;
+        }
+        // En borde pero sin handle: grab
+        svg.style.cursor = "grab";
+        return;
+      }
+    }
+    svg.style.cursor = "";
+  }
+
   function onPointerMove(event: React.PointerEvent<SVGSVGElement>) {
+    if (tool === "cursor" && chart && !panRef.current) {
+      const onPrice = isPriceScalePointer(chart, event.clientX, event.clientY);
+      if (onPrice !== priceScaleHover) {
+        setPriceScaleHover(onPrice);
+      }
+    }
     if (panRef.current) {
       panRef.current.move(event.clientX, event.clientY, event.shiftKey);
       return;
@@ -502,6 +676,33 @@ export function ChartDrawOverlay({
       );
       return;
     }
+    // Mover dibujo normal completo (todos sus puntos)
+    const drawingMove = drawingMoveRef.current;
+    if (drawingMove) {
+      const deltaCat = (point.cat ?? 0) - (drawingMove.anchor.cat ?? 0);
+      const deltaPrice =
+        point.price != null && drawingMove.anchor.price != null
+          ? point.price - drawingMove.anchor.price
+          : 0;
+      pushDrawings(
+        drawingsRef.current.map((item) => {
+          if (item.id !== drawingMove.id) return item;
+          return {
+            ...item,
+            points: drawingMove.base.map((p) => ({
+              ...p,
+              cat: p.cat != null ? p.cat + deltaCat : p.cat,
+              price: p.price != null ? p.price + deltaPrice : p.price,
+            })),
+          };
+        }),
+      );
+      return;
+    }
+
+    // Actualizar cursor de hover cuando no hay drag activo
+    updateHoverCursor(point);
+
     const current = draftRef.current;
     if (!drawingMode || !current) {
       return;
@@ -547,6 +748,14 @@ export function ChartDrawOverlay({
     }
     if (boxMoveRef.current) {
       boxMoveRef.current = null;
+      if (svgRef.current) svgRef.current.style.cursor = "";
+      if (pendingDrawingsPush.current) {
+        pushDrawings(pendingDrawingsPush.current, true);
+      }
+      return;
+    }
+    if (drawingMoveRef.current) {
+      drawingMoveRef.current = null;
       if (pendingDrawingsPush.current) {
         pushDrawings(pendingDrawingsPush.current, true);
       }
@@ -590,23 +799,26 @@ export function ChartDrawOverlay({
               scheme === "light" ? "0 8px 24px rgba(24,24,27,0.12)" : "0 8px 24px rgba(0,0,0,0.35)",
           }}
         >
-          <span className="font-semibold" style={{ color: scheme === "light" ? "#18181b" : "#f4f4f5" }}>
+          <span className="font-semibold" style={{ color: scheme === "light" ? "#3a3a5c" : "#f4f4f5" }}>
             {def?.label}
           </span>
           <span> · {hint}</span>
-          {magnet ? <span style={{ color: scheme === "light" ? "#166534" : "#00FF66" }}> · Imán</span> : null}
+          {magnet ? <span style={{ color: scheme === "light" ? "#166534" : "#C8CCF0" }}> · Imán</span> : null}
         </div>
       ) : null}
       <svg
+        ref={svgRef}
         className="absolute inset-0 h-full w-full"
         style={{
-          pointerEvents: drawingMode || selectedId || drawings.some((item) => isTradeBox(item.tool)) ? "auto" : "none",
-          cursor: cursorForTool(tool, locked),
+          pointerEvents: overlayCapturesPointer ? "auto" : "none",
+          cursor:
+            tool === "cursor" && priceScaleHover ? "ns-resize" : cursorForTool(tool, locked),
         }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        onWheel={onWheel}
         onContextMenu={(event) => event.preventDefault()}
       >
         <defs>

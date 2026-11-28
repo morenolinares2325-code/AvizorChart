@@ -6,14 +6,15 @@ export interface NavItem {
 }
 
 export const PRIMARY_NAV: readonly NavItem[] = [
-  { href: "/screener", label: "Screener" },
-  { href: "/grafico", label: "Mega Gráfico" },
-  { href: "/cartera", label: "Cartera" },
-  { href: "/noticias", label: "Noticias/TV" },
-  { href: "/league", label: "League" },
-  { href: "/comunidad", label: "Comunidad" },
-  { href: "/academia", label: "Academia" },
-  { href: "/perfil", label: "Zona Privada", perfilTab: "cuenta" },
+  { href: "/screener",  label: "Screener"  },
+  { href: "/avizorbot", label: "AvizorBot" },
+  { href: "/grafico",   label: "Chart"     },
+  { href: "/cartera",   label: "Portfolio" },
+  { href: "/noticias",  label: "News & TV" },
+  { href: "/league",    label: "League"    },
+  { href: "/comunidad", label: "Community" },
+  { href: "/academia",  label: "Academy"   },
+  { href: "/perfil",    label: "Private",  perfilTab: "cuenta" },
 ] as const;
 
 export function isPrimaryNavActive(

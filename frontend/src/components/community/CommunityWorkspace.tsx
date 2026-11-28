@@ -1,7 +1,8 @@
 "use client";
 
-import { Globe2, Users } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Globe2, MessagesSquare, Sparkles, Users } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   AMBASSADORS,
   partnerPagesGrouped,
@@ -9,6 +10,26 @@ import {
   type CommunityTab,
   type PartnerPage,
 } from "@/lib/communityData";
+import { PL_IMMERSIVE } from "@/lib/immersiveChrome";
+import {
+  CARD_GOLD_METAL,
+  CARD_GREY_METAL,
+  COMMUNITY_TAB,
+  TEXT_GOLD_HOVER,
+} from "@/lib/uiClasses";
+
+const TABS: { id: CommunityTab; label: string; short: string; icon: LucideIcon }[] = [
+  { id: "embajadores", label: "Embajadores AvizorChart", short: "Embajadores", icon: Sparkles },
+  { id: "webs", label: "Webs Trading", short: "Webs", icon: Globe2 },
+  { id: "foros", label: "Foros", short: "Foros", icon: MessagesSquare },
+];
+
+const AMBASSADOR_ACCENTS = [
+  "from-amber-500/25 via-transparent to-transparent",
+  "from-emerald-500/20 via-transparent to-transparent",
+  "from-sky-500/22 via-transparent to-transparent",
+  "from-fuchsia-500/18 via-transparent to-transparent",
+] as const;
 
 export function CommunityWorkspace() {
   const [tab, setTab] = useState<CommunityTab>("embajadores");
@@ -18,41 +39,54 @@ export function CommunityWorkspace() {
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-transparent">
-      <header className="pointer-events-none flex h-11 shrink-0 items-center gap-2 border-b border-zinc-800/80 bg-[#0A0A0F]/75 pl-12 pr-3 backdrop-blur-md">
-        <div className="pointer-events-auto flex min-w-0 flex-1 items-center gap-2">
-          <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-zinc-500">Comunidad</p>
-          <div className="flex h-8 overflow-x-auto rounded border border-zinc-800 p-0.5">
-            {(
-              [
-                { id: "embajadores", label: "Embajadores AvizorChart" },
-                { id: "webs", label: "Webs Trading" },
-                { id: "foros", label: "Foros" },
-              ] as const
-            ).map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setTab(item.id)}
-                className={`shrink-0 rounded px-2.5 font-mono text-[11px] transition ${
-                  tab === item.id ? "bg-zinc-800 text-white" : "text-zinc-500 hover:text-zinc-200"
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
+      <header
+        className={`pointer-events-none flex min-h-[3.75rem] shrink-0 items-center gap-3 border-b border-[#6e6ea8]/45 bg-gradient-to-r from-[#2e2e48] via-[#353550] to-[#2e2e48] py-2 shadow-[0_4px_20px_rgba(0,0,0,0.18)] ${PL_IMMERSIVE} pr-4 backdrop-blur-md`}
+      >
+        <div className="pointer-events-auto flex min-w-0 flex-1 items-center gap-3 sm:gap-4">
+          <div className="hidden min-w-[7.5rem] flex-col gap-0.5 sm:flex">
+            <span className="avizor-section-mark" aria-hidden />
+            <p className="font-mono text-[11px] font-bold uppercase tracking-[0.22em] text-[#d0d4f8]">
+              Comunidad
+            </p>
           </div>
+          <nav
+            className="avizor-community-nav-shell flex min-w-0 flex-1 items-center overflow-x-auto"
+            aria-label="Secciones de comunidad"
+          >
+            {TABS.map((item) => {
+              const active = tab === item.id;
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTab(item.id)}
+                  data-community-tab={item.id}
+                  data-active={active ? "true" : "false"}
+                  title={item.label}
+                  className={`${COMMUNITY_TAB} shrink-0 font-mono uppercase`}
+                >
+                  <Icon className="avizor-community-tab__icon" aria-hidden strokeWidth={2} />
+                  <span className="hidden md:inline">{item.label}</span>
+                  <span className="md:hidden">{item.short}</span>
+                </button>
+              );
+            })}
+          </nav>
         </div>
       </header>
 
       {tab === "embajadores" ? <Ambassadors applied={applied} onApply={() => setApplied(true)} /> : null}
       {tab === "webs" ? (
         <ResourceDirectory
+          title="Webs Trading"
           intro="Directorio de webs de trading y análisis. AvizorChart no es afiliado: recursos públicos para contrastar criterio."
           groups={partnerGroups}
         />
       ) : null}
       {tab === "foros" ? (
         <ResourceDirectory
+          title="Foros"
           intro="Foros y comunidades externas de trading. Enlaces oficiales; abren en nueva pestaña."
           groups={forumGroups}
         />
@@ -61,20 +95,42 @@ export function CommunityWorkspace() {
   );
 }
 
+function CommunityIntroCard({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <article className={`relative overflow-hidden rounded-2xl p-5 sm:p-6 ${CARD_GREY_METAL}`}>
+      {title ? (
+        <h2
+          className={`relative z-[2] font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#e8e8f4] ${TEXT_GOLD_HOVER}`}
+        >
+          {title}
+        </h2>
+      ) : null}
+      <div className={`relative z-[2] ${title ? "mt-3" : ""} max-w-3xl text-sm leading-relaxed text-zinc-100`}>
+        {children}
+      </div>
+    </article>
+  );
+}
+
 function ResourceDirectory({
+  title,
   intro,
   groups,
 }: {
+  title: string;
   intro: string;
   groups: { category: string; pages: PartnerPage[] }[];
 }) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-4 pb-8">
-      <p className="max-w-2xl text-sm text-zinc-400">{intro}</p>
+      <CommunityIntroCard title={title}>
+        <p>{intro}</p>
+      </CommunityIntroCard>
       <div className="mt-6 space-y-8">
         {groups.map((group) => (
           <section key={group.category}>
-            <h2 className="border-b border-zinc-800/80 pb-2 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-400/90">
+            <h2 className="flex items-center gap-2 border-b border-[#6e6ea8]/35 pb-2 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#d0d4f8]">
+              <Globe2 className="h-3.5 w-3.5 text-amber-200/80" strokeWidth={2} />
               {group.category}
             </h2>
             <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -84,16 +140,16 @@ function ResourceDirectory({
                   href={page.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="rounded-xl border border-zinc-800 bg-zinc-950 p-3 transition hover:border-zinc-600"
+                  className={`group relative overflow-hidden rounded-2xl p-3.5 transition duration-200 hover:-translate-y-0.5 ${CARD_GOLD_METAL} bg-gradient-to-br from-[#3a3a5c]/85 via-[#2e2e48] to-[#252538] hover:brightness-[1.02]`}
                 >
-                  <p className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
-                    <Globe2 className="h-4 w-4 shrink-0 text-emerald-400" />
+                  <p className="relative z-[2] flex items-center gap-2 text-sm font-semibold text-zinc-50">
+                    <Globe2 className="h-4 w-4 shrink-0 text-amber-200/90 transition group-hover:text-amber-100" />
                     {page.name}
                   </p>
-                  <p className="mt-1 font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+                  <p className="relative z-[2] mt-1 font-mono text-[10px] uppercase tracking-wider text-[#b8bcd8]">
                     {page.kind}
                   </p>
-                  <p className="mt-2 text-xs leading-relaxed text-zinc-400">{page.blurb}</p>
+                  <p className="relative z-[2] mt-2 text-xs leading-relaxed text-zinc-200/90">{page.blurb}</p>
                 </a>
               ))}
             </div>
@@ -106,69 +162,114 @@ function ResourceDirectory({
 
 function Ambassadors({ applied, onApply }: { applied: boolean; onApply: () => void }) {
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto p-4">
-      <h2 className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-400/90">
-        Embajadores AvizorChart
-      </h2>
-      <p className="mt-2 max-w-2xl text-sm leading-relaxed text-zinc-400">
-        Los Embajadores AvizorChart son traders profesionales seleccionados por su trayectoria, conocimiento y
-        valores dentro de los mercados financieros. No son señalistas ni afiliados comerciales — son referentes
-        reales de la comunidad que representan la filosofía de AvizorChart en sus mercados, disciplinas y
-        regiones. Cada embajador aporta su visión, experiencia y audiencia a una colaboración conjunta donde el
-        crecimiento es mutuo.
-      </p>
-      <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {AMBASSADORS.map((person) => (
-          <article key={person.id} className="rounded-xl border border-zinc-800 bg-zinc-950 p-3">
-            <p className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
-              <Users className="h-4 w-4 text-emerald-400" />
-              {person.name}
-            </p>
-            <p className="mt-1 font-mono text-[11px] text-sky-400">{person.handle}</p>
-            <p className="mt-2 text-xs text-zinc-400">
-              {person.region} · {person.focus}
-            </p>
-            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-zinc-800">
-              <div className="h-full bg-emerald-500" style={{ width: `${person.xp}%` }} />
-            </div>
-            <p className="mt-1 font-mono text-[10px] text-zinc-500">XP {person.xp}</p>
-          </article>
-        ))}
+    <div className="min-h-0 flex-1 overflow-y-auto p-4 pb-8">
+      <CommunityIntroCard title="Embajadores AvizorChart">
+        <p>
+          Los Embajadores AvizorChart son traders profesionales seleccionados por su trayectoria, conocimiento y
+          valores dentro de los mercados financieros. No son señalistas ni afiliados comerciales — son referentes
+          reales de la comunidad que representan la filosofía de AvizorChart en sus mercados, disciplinas y regiones.
+        </p>
+        <p className="mt-3 text-zinc-200/95">
+          Cada embajador aporta su visión, experiencia y audiencia a una colaboración conjunta donde el crecimiento es
+          mutuo.
+        </p>
+      </CommunityIntroCard>
+
+      <div className="mt-5 flex items-center gap-2 px-0.5">
+        <Sparkles className="h-4 w-4 text-amber-300/90" strokeWidth={2} />
+        <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[#d0d4f8]">
+          Plantilla destacada
+        </p>
       </div>
+
+      <div className="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {AMBASSADORS.map((person, index) => {
+          const accent = AMBASSADOR_ACCENTS[index % AMBASSADOR_ACCENTS.length]!;
+          const initial = person.name
+            .split(" ")
+            .map((part) => part[0])
+            .join("")
+            .slice(0, 2)
+            .toUpperCase();
+          return (
+            <article
+              key={person.id}
+              className={`group relative overflow-hidden rounded-2xl p-4 transition duration-200 hover:-translate-y-1 hover:brightness-[1.03] ${CARD_GOLD_METAL} bg-gradient-to-br from-[#3a3a5c]/90 via-[#2e2e48] to-[#1e1e30]`}
+            >
+              <div
+                className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${accent} opacity-80`}
+                aria-hidden
+              />
+              <div className="relative z-[2] flex items-start gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-400/35 bg-gradient-to-br from-amber-500/20 to-zinc-900/80 font-mono text-xs font-bold text-amber-100 shadow-[0_0_16px_rgba(251,191,36,0.2)]">
+                  {initial}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-1.5 text-sm font-semibold text-zinc-50">
+                    <Users className="h-3.5 w-3.5 shrink-0 text-amber-200/85" />
+                    <span className="truncate">{person.name}</span>
+                  </p>
+                  <p className="mt-0.5 truncate font-mono text-[11px] font-medium text-sky-300">{person.handle}</p>
+                </div>
+              </div>
+              <p className="relative z-[2] mt-3 text-xs leading-relaxed text-zinc-200">
+                <span className="font-medium text-amber-100/90">{person.region}</span>
+                <span className="text-zinc-400"> · </span>
+                {person.focus}
+              </p>
+              <div className="relative z-[2] mt-4">
+                <div className="flex items-center justify-between font-mono text-[10px] text-zinc-400">
+                  <span>Experiencia</span>
+                  <span className="font-bold tabular-nums text-amber-200">XP {person.xp}</span>
+                </div>
+                <div className="mt-1.5 h-2 overflow-hidden rounded-full border border-white/[0.06] bg-zinc-900/80">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-amber-600 via-amber-400 to-yellow-200 shadow-[0_0_12px_rgba(251,191,36,0.45)]"
+                    style={{ width: `${person.xp}%` }}
+                  />
+                </div>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+
       <form
-        className="mt-6 max-w-lg rounded-xl border border-zinc-800 bg-zinc-950 p-4"
+        className={`group relative mt-8 max-w-lg overflow-hidden rounded-2xl p-5 ${CARD_GREY_METAL}`}
         onSubmit={(event) => {
           event.preventDefault();
           onApply();
         }}
       >
-        <p className="text-sm font-semibold text-zinc-100">¿Quieres ser Embajador?</p>
-        <p className="mt-2 text-xs leading-relaxed text-zinc-400">
-          Si eres trader profesional y compartes los valores de AvizorChart, puedes solicitar formar parte del
-          programa. Revisamos cada solicitud personalmente.
-        </p>
-        <input
-          required
-          placeholder="Nombre"
-          className="mt-3 w-full rounded border border-zinc-800 bg-[#08090d] px-3 py-2 text-sm outline-none"
-        />
-        <input
-          required
-          placeholder="Handle de X"
-          className="mt-2 w-full rounded border border-zinc-800 bg-[#08090d] px-3 py-2 text-sm outline-none"
-        />
-        <textarea
-          required
-          rows={3}
-          placeholder="Por qué quieres representar el método Avizor"
-          className="mt-2 w-full rounded border border-zinc-800 bg-[#08090d] px-3 py-2 text-sm outline-none"
-        />
-        <button
-          type="submit"
-          className="mt-3 rounded bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white"
-        >
-          {applied ? "Solicitud enviada" : "Enviar solicitud"}
-        </button>
+        <div className="relative z-[2]">
+          <p className={`text-sm font-semibold text-zinc-50 ${TEXT_GOLD_HOVER}`}>¿Quieres ser Embajador?</p>
+          <p className="mt-2 text-xs leading-relaxed text-zinc-100/90">
+            Si eres trader profesional y compartes los valores de AvizorChart, puedes solicitar formar parte del
+            programa. Revisamos cada solicitud personalmente.
+          </p>
+          <input
+            required
+            placeholder="Nombre"
+            className="mt-4 w-full rounded-lg border border-[#6e6ea8]/45 bg-[#161622]/90 px-3 py-2 text-sm text-zinc-100 outline-none placeholder:text-zinc-500 focus:border-amber-400/45"
+          />
+          <input
+            required
+            placeholder="Handle de X"
+            className="mt-2 w-full rounded-lg border border-[#6e6ea8]/45 bg-[#161622]/90 px-3 py-2 text-sm text-zinc-100 outline-none placeholder:text-zinc-500 focus:border-amber-400/45"
+          />
+          <textarea
+            required
+            rows={3}
+            placeholder="Por qué quieres representar AvizorChart.dev como embajador"
+            className="mt-2 w-full rounded-lg border border-[#6e6ea8]/45 bg-[#161622]/90 px-3 py-2 text-sm text-zinc-100 outline-none placeholder:text-zinc-500 focus:border-amber-400/45"
+          />
+          <button
+            type="submit"
+            className="mt-4 rounded-lg border border-amber-400/50 bg-gradient-to-r from-amber-600/90 to-amber-500/80 px-4 py-2 text-sm font-bold text-[#1a1408] shadow-[0_0_20px_rgba(251,191,36,0.25)] transition hover:brightness-110"
+          >
+            {applied ? "Solicitud enviada" : "Enviar solicitud"}
+          </button>
+        </div>
       </form>
     </div>
   );

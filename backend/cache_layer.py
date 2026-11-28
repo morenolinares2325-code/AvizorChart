@@ -21,17 +21,35 @@ TTL_FINNHUB_QUOTE = 30
 TTL_FINNHUB_NEWS = 15 * 60
 TTL_YF_CANDLES = 60 * 60
 TTL_YF_FUNDAMENTALS = 24 * 60 * 60
+TTL_STOOQ_CANDLES   = 60 * 60
+TTL_FINNHUB_EARNINGS = 6 * 60 * 60
+TTL_FINNHUB_RECO     = 6 * 60 * 60
 
 BUCKET_TTL = {
     "finnhub_quote": TTL_FINNHUB_QUOTE,
     "finnhub_news": TTL_FINNHUB_NEWS,
     "yfinance_candles": TTL_YF_CANDLES,
     "yfinance_fundamentals": TTL_YF_FUNDAMENTALS,
+    "stooq_candles":        TTL_STOOQ_CANDLES,
+    "finnhub_earnings":     TTL_FINNHUB_EARNINGS,
+    "finnhub_reco":         TTL_FINNHUB_RECO,
 }
 
 _lock = threading.Lock()
 _fresh: dict[str, TTLCache] = {}
-_last_good: dict[str, tuple[Any, str, float]] = {}
+# Último valor bueno de cada clave, para servirlo si el origen falla. Acotado: antes era un
+# dict sin límite que retenía para siempre cada DataFrame de cada ticker/periodo consultado.
+_LAST_GOOD_MAX = 512
+_LAST_GOOD_TTL = 48 * 60 * 60
+_last_good: TTLCache = TTLCache(maxsize=_LAST_GOOD_MAX, ttl=_LAST_GOOD_TTL)
+
+
+def _track(hit: bool = False, miss: bool = False, save: bool = False) -> None:
+    try:
+        from call_tracker import track_cache
+        track_cache(hit=hit, miss=miss, save=save)
+    except Exception:
+        pass
 _hits = 0
 _misses = 0
 _stale_hits = 0
@@ -72,6 +90,7 @@ def remember(bucket: str, ttl: int, key: str, loader: Callable[[], Any]) -> tupl
         if cache_key in cache:
             _hits += 1
             logger.info("cache HIT bucket=%s key=%s", bucket, key)
+            _track(hit=True)
             return cache[cache_key], "HIT"
         if cache_key in _last_good:
             logger.info("cache EXPIRE bucket=%s key=%s", bucket, key)
@@ -94,6 +113,7 @@ def remember(bucket: str, ttl: int, key: str, loader: Callable[[], Any]) -> tupl
         cache = _bucket_cache(bucket, ttl)
         cache[cache_key] = value
         _last_good[cache_key] = (value, bucket, now + ttl)
+    _track(miss=True, save=True)
     logger.info("cache MISS bucket=%s key=%s ttl=%ss", bucket, key, ttl)
     return value, "MISS"
 
@@ -141,7 +161,7 @@ def cache_stats() -> dict[str, Any]:
         for name, ttl in BUCKET_TTL.items():
             soonest: float | None = None
             entries = 0
-            for _cache_key, (_value, slot_bucket, expires_at) in _last_good.items():
+            for _cache_key, (_value, slot_bucket, expires_at) in list(_last_good.items()):
                 if slot_bucket != name:
                     continue
                 entries += 1

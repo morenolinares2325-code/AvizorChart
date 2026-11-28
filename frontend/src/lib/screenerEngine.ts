@@ -6,18 +6,192 @@ import {
   type FilterVariant,
   type SignalTiming,
   type SupertrendState,
-  type Timeframe,
   type UniverseAsset,
 } from "@/lib/mockScreenerData";
+import { ANY } from "@/lib/screenerFilterOptions";
+import { computeAvizorInflectionScore } from "@/lib/screenerAvizorScore";
+import { matchesQuickSidebarFilters } from "@/lib/screenerQuickFilters";
+import { matchesUiSidebarFilters } from "@/lib/screenerUiFilters";
 
-export type RewardRiskOption = "1:2" | "1:3" | "1:4";
-export type RiskPerTradeOption = 0.5 | 1 | 1.5 | 2;
+export type ScreenerScanTimeframe = "3H" | "4H" | "6H" | "12H" | "1D" | "1W";
+
+export const SCREENER_SCAN_TIMEFRAMES: ScreenerScanTimeframe[] = [
+  "3H",
+  "4H",
+  "6H",
+  "12H",
+  "1D",
+  "1W",
+];
+
+/** Etiquetas UI del marco temporal del ojeador (1 semana → 1S). */
+export const SCREENER_TIMEFRAME_LABELS: Record<ScreenerScanTimeframe, string> = {
+  "3H": "3H",
+  "4H": "4H",
+  "6H": "6H",
+  "12H": "12H",
+  "1D": "1D",
+  "1W": "1S",
+};
+
+export function coerceScreenerScanTimeframe(value: string): ScreenerScanTimeframe {
+  const normalized = value === "1S" ? "1W" : value;
+  if (SCREENER_SCAN_TIMEFRAMES.includes(normalized as ScreenerScanTimeframe)) {
+    return normalized as ScreenerScanTimeframe;
+  }
+  return "1D";
+}
+export type RewardRiskOption = "1:1" | "1:1.5" | "1:2" | "1:2.5" | "1:3" | "1:4" | "1:5";
+export type RiskPerTradeOption =
+  | 0.25
+  | 0.5
+  | 0.75
+  | 1
+  | 1.25
+  | 1.5
+  | 2
+  | 2.5
+  | 3
+  | 4
+  | 5
+  | 6
+  | 7.5
+  | 10;
+export type AccountMode = "personal" | "funded";
+
+/** Límites de cuenta (personal o fondeo) con interruptor por regla. */
+export interface AccountRiskCaps {
+  enforceTotalDrawdown: boolean;
+  maxDrawdownPct: number;
+  enforceDailyDrawdown: boolean;
+  maxDailyDrawdownPct: number;
+  enforceMaxProfit: boolean;
+  maxProfitPct: number;
+}
+
+/** Personal no aplica reglas de prop firm; se guarda por compatibilidad de preset. */
+export const DEFAULT_PERSONAL_RISK: AccountRiskCaps = {
+  enforceTotalDrawdown: false,
+  maxDrawdownPct: 6,
+  enforceDailyDrawdown: false,
+  maxDailyDrawdownPct: 3,
+  enforceMaxProfit: false,
+  maxProfitPct: 10,
+};
+
+const PERSONAL_RISK_INACTIVE: AccountRiskCaps = DEFAULT_PERSONAL_RISK;
+
+export const DEFAULT_FUNDED_RISK: AccountRiskCaps = {
+  enforceTotalDrawdown: true,
+  maxDrawdownPct: 10,
+  enforceDailyDrawdown: true,
+  maxDailyDrawdownPct: 5,
+  enforceMaxProfit: true,
+  maxProfitPct: 10,
+};
+
+export function getActiveAccountRisk(filters: ScreenerFilters): AccountRiskCaps {
+  return filters.accountMode === "funded" ? filters.fundedRisk : PERSONAL_RISK_INACTIVE;
+}
+
+export function getActiveAccountBalance(filters: ScreenerFilters): string {
+  return filters.accountMode === "funded"
+    ? filters.fundedAccountBalance
+    : filters.personalAccountBalance;
+}
+
+export function parseAccountBalanceUsd(raw: string): number | null {
+  const normalized = raw.replace(/[\s,$€]/g, "").replace(",", ".");
+  if (normalized.trim() === "") return null;
+  const n = Number(normalized);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** Presets v1 guardaban maxDrawdownPct plano en la raíz. */
+export function normalizeScreenerFilters(
+  input: Partial<ScreenerFilters> & {
+    maxDrawdownPct?: number;
+    maxDailyDrawdownPct?: number;
+  },
+): ScreenerFilters {
+  const merged: ScreenerFilters = {
+    ...DEFAULT_SCREENER_FILTERS,
+    ...input,
+    personalRisk: {
+      ...DEFAULT_PERSONAL_RISK,
+      ...(input.personalRisk ?? {}),
+    },
+    fundedRisk: {
+      ...DEFAULT_FUNDED_RISK,
+      ...(input.fundedRisk ?? {}),
+    },
+  };
+  if (input.maxDrawdownPct != null && input.personalRisk == null) {
+    merged.personalRisk = {
+      ...merged.personalRisk,
+      maxDrawdownPct: input.maxDrawdownPct,
+    };
+  }
+  if (input.maxDailyDrawdownPct != null && input.personalRisk == null) {
+    merged.personalRisk = {
+      ...merged.personalRisk,
+      maxDailyDrawdownPct: input.maxDailyDrawdownPct,
+    };
+  }
+  merged.timeframe = coerceScreenerScanTimeframe(String(merged.timeframe));
+  merged.scanDeliveryCount = coerceDeliveryCount(Number(merged.scanDeliveryCount));
+  merged.uiUniverse = coerceUiUniverse(String(merged.uiUniverse));
+  return merged;
+}
+
+export function coerceUiUniverse(value: string): string {
+  if (value === "ndx100" || value === "nasdaq100") return "nasdaq";
+  if (value === "r1000" || value === "r2000" || value === "all") return ANY;
+  if (
+    value === "nasdaq" ||
+    value === "sp500" ||
+    value === "nyse" ||
+    value === "forex" ||
+    value === "index" ||
+    value === "crypto" ||
+    value === "metal"
+  ) {
+    return value;
+  }
+  return ANY;
+}
+export type AvizorStateFilter = "any" | "pre-alert" | "detonated";
+export type QuickMoveWindow = "any" | "1d" | "3d" | "5d" | "1w" | "1m";
+export type QuickTradeSide = "any" | "buy" | "sell" | "both";
+export type QuickSmaFilter =
+  | "any"
+  | "price-above-sma20"
+  | "price-below-sma20"
+  | "price-above-sma50"
+  | "price-below-sma50"
+  | "price-above-sma200"
+  | "price-below-sma200"
+  | "sma50-above-sma200"
+  | "sma50-below-sma200";
 export type CupoSize = 1 | 5 | 10 | 20;
+
+/** Acciones entregadas tras el cribado (top por score). */
+export type ScreenerDeliveryCount = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+
+export const DEFAULT_SCAN_DELIVERY: ScreenerDeliveryCount = 5;
+
+export function coerceDeliveryCount(value: number): ScreenerDeliveryCount {
+  const n = Math.round(value);
+  if (n < 1) return 1;
+  if (n > 10) return 10;
+  return n as ScreenerDeliveryCount;
+}
 
 export type TechnicalKind =
   | "supertrend"
   | "squeeze"
   | "ma-cross"
+  | "bollinger"
   | "rsi"
   | "macd"
   | "atr"
@@ -27,6 +201,13 @@ export type TechnicalKind =
   | "williams"
   | "cci"
   | "adx";
+
+export type MaCrossCondition =
+  | "cross-bars"
+  | "proximity"
+  | "price-above"
+  | "price-below"
+  | "touch-or-breakout";
 
 export type FundamentalKind =
   | "market-cap"
@@ -42,6 +223,7 @@ export const TECHNICAL_CATALOG: { kind: TechnicalKind; label: string }[] = [
   { kind: "supertrend", label: "Supertrend" },
   { kind: "squeeze", label: "Bollinger / Keltner Squeeze" },
   { kind: "ma-cross", label: "Cruces EMA / SMA" },
+  { kind: "bollinger", label: "Bandas de Bollinger" },
   { kind: "rsi", label: "RSI" },
   { kind: "macd", label: "MACD" },
   { kind: "atr", label: "ATR / ADR%" },
@@ -87,9 +269,21 @@ export interface MaCrossModule {
   type: "EMA" | "SMA";
   fast: number;
   slow: number;
-  condition: "cross-bars" | "proximity";
+  /** Media de referencia para precio encima/debajo o ruptura. */
+  reference: "fast" | "slow";
+  condition: MaCrossCondition;
   bars: number;
   proximityPct: number;
+}
+
+export interface BollingerModule {
+  id: string;
+  kind: "bollinger";
+  length: number;
+  deviation: number;
+  condition: "near-upper" | "near-lower" | "squeeze" | "expansion" | "mid";
+  /** Distancia a la banda o al centro, en %. */
+  bandPct: number;
 }
 
 export interface RsiModule {
@@ -159,6 +353,7 @@ export type TechnicalModule =
   | SupertrendModule
   | SqueezeModule
   | MaCrossModule
+  | BollingerModule
   | RsiModule
   | MacdModule
   | AtrModule
@@ -236,15 +431,104 @@ export interface PatternModule {
 }
 
 export interface ScreenerFilters {
-  timeframe: Timeframe;
+  timeframe: ScreenerScanTimeframe;
+  /** Nº de tickers entregados tras cribado (top score). */
+  scanDeliveryCount: ScreenerDeliveryCount;
+  accountMode: AccountMode;
+  /** Saldo / equity de la cuenta personal (USD). */
+  personalAccountBalance: string;
+  /** Saldo / equity de la cuenta de fondeo (USD). */
+  fundedAccountBalance: string;
+  personalRisk: AccountRiskCaps;
+  fundedRisk: AccountRiskCaps;
   minRR: RewardRiskOption;
   riskPerTradePct: RiskPerTradeOption;
-  maxDrawdownPct: number;
+  maxConcurrentPositions: string;
   skipHighImpactNews: boolean;
   minPrice: string;
   maxPrice: string;
+  minMarketCapB: string;
+  maxMarketCapB: string;
   minAtrPct: string;
   nearKeyLevel: boolean;
+  /** Filtros ligeros (menor coste API) — pestaña Mercado. */
+  uiQuickVolume: string;
+  uiQuickMoveWindow: QuickMoveWindow;
+  uiQuickMoveMinPct: string;
+  uiQuickSma: QuickSmaFilter;
+  uiQuickSide: QuickTradeSide;
+  uiAvgVolume: string;
+  uiRvol: string;
+  uiChangeToday: string;
+  uiGap: string;
+  uiAtrBand: string;
+  uiRsi: string;
+  uiSupertrend: string;
+  uiEma921: string;
+  uiEma50200: string;
+  uiSqueeze: string;
+  uiBollinger: string;
+  uiMacd: string;
+  uiUniverse: string;
+  uiSector: string;
+  uiCapBand: string;
+  uiPe: string;
+  uiEarnings: string;
+  uiShortFloat: string;
+  uiInsider: string;
+  uiAnalyst: string;
+  uiDividend: string;
+  uiChartPattern: string;
+  uiDivergence: string;
+  uiCandle: string;
+
+  // ── Cuenta adicional ──────────────────────────────────────
+  maxDailyLossPct: string;
+  maxTradesPerDay: string;
+  dailyProfitTargetPct: string;
+  maxLeverage: string;
+  trailingDrawdownPct: string;
+  // ── Fundamental extendido ────────────────────────────────
+  uiForwardPe: string;
+  uiPeg: string;
+  uiPs: string;
+  uiPb: string;
+  uiRoe: string;
+  uiRoa: string;
+  uiRoi: string;
+  uiGrossMargin: string;
+  uiNetMargin: string;
+  uiDebtEquity: string;
+  uiEpsGrowth: string;
+  uiSalesGrowth: string;
+  uiCurrentRatio: string;
+  uiFloat: string;
+  uiSharesOutstanding: string;
+  uiTargetPrice: string;
+  uiInsiderTrans: string;
+  uiPayoutRatio: string;
+  uiStoch: string;
+  uiWilliams: string;
+  uiCci: string;
+  uiAdx: string;
+  // ── Riesgo / rendimiento (pestaña Fundamental) ───────────
+  uiBeta: string;
+  uiVolatility: string;
+  uiPerformancePeriod: string;
+  // ── Técnico extendido ────────────────────────────────────
+  uiHighLow52W: string;
+  uiHighLow50D: string;
+  uiChangeFromOpen: string;
+  // ── Avizor propios ───────────────────────────────────────
+  uiVwap: string;
+  uiIchimoku: string;
+  uiOrderBlock: string;
+  uiMarketStructure: string;
+  uiFibonacci: string;
+  // ── Geográfico ───────────────────────────────────────────
+  uiCountry: string;
+  uiIndustry: string;
+  avizorState: AvizorStateFilter;
   technicals: TechnicalModule[];
   fundamentals: FundamentalModule[];
   patterns: PatternModule[];
@@ -259,15 +543,98 @@ export interface ScreenerFilters {
 export const PRESET_STORAGE_KEY = "avizor.screener.filters.v2";
 
 export const DEFAULT_SCREENER_FILTERS: ScreenerFilters = {
-  timeframe: "1H",
+  timeframe: "1D",
+  scanDeliveryCount: DEFAULT_SCAN_DELIVERY,
+  accountMode: "personal",
+  personalAccountBalance: "10000",
+  fundedAccountBalance: "100000",
+  personalRisk: DEFAULT_PERSONAL_RISK,
+  fundedRisk: DEFAULT_FUNDED_RISK,
   minRR: "1:2",
   riskPerTradePct: 2,
-  maxDrawdownPct: 6,
-  skipHighImpactNews: true,
+  maxConcurrentPositions: "5",
+  skipHighImpactNews: false,
   minPrice: "",
   maxPrice: "",
+  minMarketCapB: "",
+  maxMarketCapB: "",
   minAtrPct: "",
   nearKeyLevel: false,
+  uiQuickVolume: ANY,
+  uiQuickMoveWindow: "any",
+  uiQuickMoveMinPct: "",
+  uiQuickSma: "any",
+  uiQuickSide: "any",
+  uiAvgVolume: ANY,
+  uiRvol: ANY,
+  uiChangeToday: ANY,
+  uiGap: ANY,
+  uiAtrBand: ANY,
+  uiRsi: ANY,
+  uiSupertrend: ANY,
+  uiEma921: ANY,
+  uiEma50200: ANY,
+  uiSqueeze: ANY,
+  uiBollinger: ANY,
+  uiMacd: ANY,
+  uiUniverse: ANY,
+  uiSector: ANY,
+  uiCapBand: ANY,
+  uiPe: ANY,
+  uiEarnings: ANY,
+  uiShortFloat: ANY,
+  uiInsider: ANY,
+  uiAnalyst: ANY,
+  uiDividend: ANY,
+  uiChartPattern: ANY,
+  uiDivergence: ANY,
+  uiCandle: ANY,
+
+  // ── Cuenta adicional ──────────────────────────────────────
+  maxDailyLossPct: "any",
+  maxTradesPerDay: "any",
+  dailyProfitTargetPct: "any",
+  maxLeverage: "1",
+  trailingDrawdownPct: "any",
+  // ── Fundamental extendido ────────────────────────────────
+  uiForwardPe: "any",
+  uiPeg: "any",
+  uiPs: "any",
+  uiPb: "any",
+  uiRoe: "any",
+  uiRoa: "any",
+  uiRoi: "any",
+  uiGrossMargin: "any",
+  uiNetMargin: "any",
+  uiDebtEquity: "any",
+  uiEpsGrowth: "any",
+  uiSalesGrowth: "any",
+  uiCurrentRatio: "any",
+  uiFloat: "any",
+  uiSharesOutstanding: "any",
+  uiTargetPrice: "any",
+  uiInsiderTrans: "any",
+  uiPayoutRatio: "any",
+  uiStoch: ANY,
+  uiWilliams: ANY,
+  uiCci: ANY,
+  uiAdx: ANY,
+  uiBeta: "any",
+  uiVolatility: "any",
+  uiPerformancePeriod: "any",
+  uiHighLow52W: "any",
+  uiHighLow50D: "any",
+  uiChangeFromOpen: "any",
+  // ── Avizor propios ───────────────────────────────────────
+  uiVwap: "any",
+  uiIchimoku: "any",
+  uiOrderBlock: "any",
+  uiMarketStructure: "any",
+  uiFibonacci: "any",
+  // ── Geográfico ───────────────────────────────────────────
+  uiCountry: "any",
+  uiIndustry: "any",
+  avizorState: "any",
   technicals: [],
   fundamentals: [],
   patterns: [],
@@ -297,10 +664,13 @@ export function createTechnical(kind: TechnicalKind): TechnicalModule {
         type: "EMA",
         fast: 9,
         slow: 21,
+        reference: "slow",
         condition: "proximity",
         bars: 3,
         proximityPct: 1.5,
       };
+    case "bollinger":
+      return { id, kind, length: 20, deviation: 2, condition: "squeeze", bandPct: 1.5 };
     case "rsi":
       return { id, kind, period: 14, oversold: 30, overbought: 70, divergence: "none" };
     case "macd":
@@ -353,21 +723,26 @@ export function createPattern(pattern: ChartPattern): PatternModule {
   };
 }
 
-const TIMEFRAME_RANK: Record<Timeframe, number> = {
-  "1H": 1,
+const TIMEFRAME_RANK: Record<ScreenerScanTimeframe, number> = {
+  "3H": 1.5,
   "4H": 2,
+  "6H": 2.25,
+  "12H": 2.5,
   "1D": 3,
   "1W": 4,
 };
 
 function rrFloor(option: RewardRiskOption): number {
-  if (option === "1:4") {
-    return 4;
-  }
-  if (option === "1:3") {
-    return 3;
-  }
-  return 2;
+  const map: Record<RewardRiskOption, number> = {
+    "1:1": 1,
+    "1:1.5": 1.5,
+    "1:2": 2,
+    "1:2.5": 2.5,
+    "1:3": 3,
+    "1:4": 4,
+    "1:5": 5,
+  };
+  return map[option] ?? 2;
 }
 
 function parseOptionalNumber(value: string): number | null {
@@ -393,17 +768,53 @@ function matchesTechnical(asset: UniverseAsset, module: TechnicalModule): boolea
         return asset.squeeze === "expanding";
       }
       return asset.squeeze === "none" && asset.rvol >= 1.2;
-    case "ma-cross":
+    case "ma-cross": {
+      const pct = module.proximityPct;
+      const slowRef = module.reference === "slow" || module.slow >= module.fast;
       if (module.condition === "cross-bars") {
         return asset.barsSinceMaCross <= module.bars;
       }
-      if (module.fast <= 21 && module.slow <= 50) {
-        return asset.emaCross === "9/21" || asset.maProximityPct < module.proximityPct;
+      if (module.condition === "proximity") {
+        return asset.maProximityPct < pct;
       }
-      if (module.slow >= 50) {
-        return asset.emaCross === "50/200" || asset.maProximityPct < module.proximityPct;
+      if (module.condition === "price-above") {
+        if (slowRef && module.slow >= 50) {
+          return asset.regime === "risk-on" || asset.ema19Near;
+        }
+        return asset.ema19Near || asset.changePct > 0;
       }
-      return asset.ema19Near || asset.maProximityPct < module.proximityPct;
+      if (module.condition === "price-below") {
+        if (slowRef && module.slow >= 50) {
+          return asset.regime === "risk-off" || (!asset.ema19Near && asset.changePct < 0);
+        }
+        return !asset.ema19Near && asset.changePct < 0;
+      }
+      if (module.condition === "touch-or-breakout") {
+        return (
+          asset.maProximityPct < pct ||
+          asset.barsSinceMaCross <= module.bars ||
+          asset.keyLevelDistancePct < pct
+        );
+      }
+      return asset.maProximityPct < pct;
+    }
+    case "bollinger":
+      switch (module.condition) {
+        case "near-upper":
+          // bbPctB > 100 = precio por encima de banda superior
+          return asset.bbPctB >= (100 - module.bandPct);
+        case "near-lower":
+          // bbPctB < 0 = precio por debajo de banda inferior
+          return asset.bbPctB <= module.bandPct;
+        case "squeeze":
+          return asset.squeeze === "ready";
+        case "expansion":
+          return asset.squeeze === "expanding";
+        case "mid":
+          return asset.bbPctB >= (50 - module.bandPct) && asset.bbPctB <= (50 + module.bandPct);
+        default:
+          return true;
+      }
     case "rsi":
       if (module.divergence === "bull") {
         return asset.rsi <= module.oversold + 8 && asset.volumePressure === "buy";
@@ -483,16 +894,23 @@ export function matchesScreenerFilters(
   filters: ScreenerFilters,
   variant: FilterVariant,
 ): boolean {
-  if (TIMEFRAME_RANK[asset.setupTimeframe] < TIMEFRAME_RANK[filters.timeframe]) {
+  if (
+    variant !== "equity" &&
+    TIMEFRAME_RANK[asset.setupTimeframe] < TIMEFRAME_RANK[filters.timeframe]
+  ) {
     return false;
   }
-  if (asset.setupRR < rrFloor(filters.minRR)) {
+  if (variant !== "equity" && asset.setupRR < rrFloor(filters.minRR)) {
     return false;
   }
-  if (asset.compatibleRiskPct > filters.riskPerTradePct) {
+  if (variant !== "equity" && asset.compatibleRiskPct > filters.riskPerTradePct) {
     return false;
   }
-  if (asset.maxDrawdownOk > filters.maxDrawdownPct) {
+  const risk = getActiveAccountRisk(filters);
+  if (risk.enforceTotalDrawdown && asset.maxDrawdownOk > risk.maxDrawdownPct) {
+    return false;
+  }
+  if (risk.enforceMaxProfit && asset.profitTargetLoadPct > risk.maxProfitPct) {
     return false;
   }
   if (
@@ -557,6 +975,13 @@ export function matchesScreenerFilters(
     }
   }
 
+  if (!matchesQuickSidebarFilters(asset, filters)) {
+    return false;
+  }
+  if (!matchesUiSidebarFilters(asset, filters)) {
+    return false;
+  }
+
   return true;
 }
 
@@ -567,11 +992,27 @@ export function filterUniverse(
 ): UniverseAsset[] {
   return universe
     .filter((asset) => matchesScreenerFilters(asset, filters, variant))
+    .map((asset) => ({
+      ...asset,
+      score: computeAvizorInflectionScore(asset, filters.uiQuickSide),
+    }))
     .sort((a, b) => b.score - a.score);
 }
 
-export function takeTopCandidates(rows: UniverseAsset[], cupo: CupoSize): UniverseAsset[] {
-  return rows.slice(0, cupo);
+export function takeTopCandidates(
+  rows: UniverseAsset[],
+  cupo: CupoSize | ScreenerDeliveryCount | number,
+): UniverseAsset[] {
+  const n = typeof cupo === "number" ? coerceDeliveryCount(cupo) : cupo;
+  return rows.slice(0, n);
+}
+
+export function filterUniverseForDelivery(
+  universe: UniverseAsset[],
+  filters: ScreenerFilters,
+  variant: FilterVariant,
+): UniverseAsset[] {
+  return takeTopCandidates(filterUniverse(universe, filters, variant), filters.scanDeliveryCount);
 }
 
 export function pairCorrelationBreach(holdings: UniverseAsset[], maxPair: number): boolean {

@@ -4,17 +4,30 @@ import { useCallback, useState } from "react";
 
 const FAV_KEY = "avizor.chart.indicator-favs.v1";
 export const SCRIPT_FAV_PREFIX = "script:";
+export const NATIVE_FAV_PREFIX = "native:";
 
 export function scriptFavoriteId(scriptId: string): string {
   return `${SCRIPT_FAV_PREFIX}${scriptId}`;
+}
+
+export function nativeFavoriteId(instanceId: string): string {
+  return `${NATIVE_FAV_PREFIX}${instanceId}`;
 }
 
 export function isScriptFavorite(id: string): boolean {
   return id.startsWith(SCRIPT_FAV_PREFIX);
 }
 
+export function isNativeFavorite(id: string): boolean {
+  return id.startsWith(NATIVE_FAV_PREFIX);
+}
+
 export function scriptIdFromFavorite(id: string): string {
   return isScriptFavorite(id) ? id.slice(SCRIPT_FAV_PREFIX.length) : id;
+}
+
+export function nativeInstanceIdFromFavorite(id: string): string {
+  return isNativeFavorite(id) ? id.slice(NATIVE_FAV_PREFIX.length) : id;
 }
 
 export function loadIndicatorFavorites(): string[] {

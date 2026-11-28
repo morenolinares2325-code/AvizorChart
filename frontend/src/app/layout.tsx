@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { ChromeFrame } from "@/components/layout/ChromeFrame";
 import { LiveTvShell } from "@/components/news/LiveTvShell";
+import { AuthProvider } from "@/context/AuthContext";
 import "./globals.css";
 
 const geistSans = localFont({
@@ -34,11 +35,13 @@ export default function RootLayout({
     <html lang="es" className="dark" suppressHydrationWarning>
       <body
         suppressHydrationWarning
-        className={`${geistSans.variable} ${geistMono.variable} min-h-screen bg-[#050508] font-sans text-white antialiased`}
+        className={`${geistSans.variable} ${geistMono.variable} min-h-screen bg-[#2e2e48] font-sans text-white antialiased`}
       >
-        <LiveTvShell>
-          <ChromeFrame>{children}</ChromeFrame>
-        </LiveTvShell>
+        <AuthProvider>
+          <LiveTvShell>
+            <ChromeFrame>{children}</ChromeFrame>
+          </LiveTvShell>
+        </AuthProvider>
       </body>
     </html>
   );

@@ -4,7 +4,7 @@ export function HeroSection() {
   return (
     <section
       id="hero"
-      className="relative min-h-[calc(100vh-3.5rem)] overflow-hidden border-b border-zinc-800/80 scroll-mt-14"
+      className="relative min-h-[calc(100vh-4.5rem)] overflow-hidden border-b border-[#6e6ea8]/50 scroll-mt-[4.5rem] market-glow"
     >
       <HeroAnimatedScene />
     </section>

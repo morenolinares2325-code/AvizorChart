@@ -74,6 +74,7 @@ export function universeAssetForTicker(ticker: string): UniverseAsset {
     hoursToHighImpactNews: null,
     compatibleRiskPct: 1,
     maxDrawdownOk: 8,
+    profitTargetLoadPct: 5,
     btcCorrelation: 0.3,
     pe: 20,
     forwardPe: 18,

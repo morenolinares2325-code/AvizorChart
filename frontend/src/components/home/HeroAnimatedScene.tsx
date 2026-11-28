@@ -1,20 +1,34 @@
 "use client";
 
-import Image from "next/image";
+import dynamic from "next/dynamic";
+import { HomeClientErrorBoundary } from "@/components/home/HomeClientErrorBoundary";
+
+const MarketGlobe = dynamic(
+  () => import("@/components/home/MarketGlobe").then((m) => m.MarketGlobe),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        className="absolute inset-0 bg-gradient-to-b from-[#141c28] to-[#1a2433]"
+        aria-hidden
+      />
+    ),
+  },
+);
 
 export function HeroAnimatedScene() {
   return (
-    <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
-      <Image
-        src="/fondo-avizor.jpg"
-        alt=""
-        fill
-        priority
-        sizes="100vw"
-        className="object-cover object-center opacity-85"
-      />
-      <div className="absolute inset-0 bg-gradient-to-t from-zinc-950/85 via-zinc-950/35 to-zinc-950/55" />
-      <div className="absolute inset-x-0 bottom-0 h-48 bg-gradient-to-t from-zinc-950 via-zinc-950/90 to-transparent" />
-    </div>
+    <HomeClientErrorBoundary
+      fallback={
+        <div className="flex h-full min-h-[50vh] items-center justify-center bg-[#1a2433] px-4 text-center text-sm text-zinc-400">
+          Mapa mundial no disponible. Recarga la página; no requiere backend.
+        </div>
+      }
+    >
+      <div className="absolute inset-0 z-[2] overflow-hidden" aria-hidden>
+        <MarketGlobe />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#2e2e48] via-[#2e2e48]/40 to-transparent" />
+      </div>
+    </HomeClientErrorBoundary>
   );
 }

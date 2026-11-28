@@ -122,7 +122,7 @@ export function ChartLeftRail({
     <aside
       ref={railRef}
       data-chrome="rail"
-      className="relative z-30 flex w-11 shrink-0 flex-col items-center gap-0.5 border-r border-[#1F1F2E] bg-[#050508] py-2"
+      className="relative z-30 flex w-11 shrink-0 flex-col items-center gap-0.5 border-r border-[#38384a] bg-[#2e2e48] py-2"
     >
       {DRAW_GROUPS.map((group) => {
         const Icon = GROUP_ICONS[group.id];
@@ -157,7 +157,7 @@ export function ChartLeftRail({
               }}
               className={`flex h-8 w-8 items-center justify-center rounded-md transition ${
                 selected || open
-                  ? "bg-[#00FF66]/10 text-[#00FF66] shadow-[inset_0_0_0_1px_rgba(0,255,102,0.32)]"
+                  ? "bg-[#C8CCF0]/10 text-[#C8CCF0] shadow-[inset_0_0_0_1px_rgba(0,255,102,0.32)]"
                   : "text-zinc-200 hover:bg-white/[0.06] hover:text-white"
               }`}
             >
@@ -170,7 +170,7 @@ export function ChartLeftRail({
                 title="Centrar gráfico"
                 aria-label="Centrar gráfico"
                 onClick={onCenter}
-                className="mt-0.5 flex h-8 w-8 items-center justify-center rounded-md border border-[#00FF66]/30 text-[#00FF66] shadow-[0_0_12px_rgba(0,255,102,0.12)] hover:bg-[#00FF66]/10"
+                className="mt-0.5 flex h-8 w-8 items-center justify-center rounded-md border border-[#C8CCF0]/30 text-[#C8CCF0] shadow-[0_0_12px_rgba(0,255,102,0.12)] hover:bg-[#C8CCF0]/10"
               >
                 <LocateFixed className="h-[17px] w-[17px]" strokeWidth={1.75} />
               </button>
@@ -179,7 +179,7 @@ export function ChartLeftRail({
                 title="Espacio a la derecha de la última vela"
                 aria-label="Espacio a la derecha de la última vela"
                 onClick={onRightPad}
-                className="mt-0.5 flex h-8 w-8 items-center justify-center rounded-md text-zinc-200 hover:bg-white/[0.06] hover:text-[#00FF66]"
+                className="mt-0.5 flex h-8 w-8 items-center justify-center rounded-md text-zinc-200 hover:bg-white/[0.06] hover:text-[#C8CCF0]"
               >
                 <ArrowRightFromLine className="h-[17px] w-[17px]" strokeWidth={1.75} />
               </button>
@@ -193,8 +193,8 @@ export function ChartLeftRail({
                 }}
                 className={`mt-0.5 flex h-8 w-8 items-center justify-center rounded-md ${
                   tool === "long_position"
-                    ? "bg-[#00FF66]/12 text-[#00FF66] shadow-[inset_0_0_0_1px_rgba(0,255,102,0.35)]"
-                    : "text-zinc-200 hover:bg-white/[0.06] hover:text-[#00FF66]"
+                    ? "bg-[#C8CCF0]/12 text-[#C8CCF0] shadow-[inset_0_0_0_1px_rgba(0,255,102,0.35)]"
+                    : "text-zinc-200 hover:bg-white/[0.06] hover:text-[#C8CCF0]"
                 }`}
               >
                 <TrendingUp className="h-[17px] w-[17px]" strokeWidth={1.75} />
@@ -221,12 +221,12 @@ export function ChartLeftRail({
             {group.flyout && open ? (
               <div
                 data-chrome="menu"
-                className={`absolute left-[calc(100%+6px)] z-40 max-h-[min(72vh,560px)] w-[22.5rem] overflow-y-auto rounded-lg border border-[#1F1F2E] bg-[#0A0A0F] py-1.5 ${
+                className={`absolute left-[calc(100%+6px)] z-40 max-h-[min(72vh,560px)] w-[22.5rem] overflow-y-auto rounded-lg border border-[#38384a] bg-[#3a3a5c] py-1.5 ${
                   group.id === "forecast" || group.id === "text" || group.id === "waves" ? "bottom-0" : "top-0"
                 }`}
               >
                 {group.sections.map((section, index) => (
-                  <div key={section.title} className={index > 0 ? "mt-0.5 border-t border-[#1F1F2E]/80" : ""}>
+                  <div key={section.title} className={index > 0 ? "mt-0.5 border-t border-[#38384a]/80" : ""}>
                     <SectionLabel>{section.title}</SectionLabel>
                     <ul>
                       {section.tools.map((item) => {
@@ -236,7 +236,7 @@ export function ChartLeftRail({
                           <li key={item.id}>
                             <div
                               className={`group flex w-full items-center gap-1 px-1.5 py-0.5 ${
-                                on ? "bg-[#00FF66]/10" : "hover:bg-white/[0.035]"
+                                on ? "bg-[#C8CCF0]/10" : "hover:bg-white/[0.035]"
                               }`}
                             >
                               <button
@@ -246,7 +246,7 @@ export function ChartLeftRail({
                                   onOpenGroup(null);
                                 }}
                                 className={`flex min-w-0 flex-1 items-center gap-2.5 px-1.5 py-1.5 text-left text-[13px] leading-tight tracking-tight transition ${
-                                  on ? "text-zinc-200" : "text-zinc-200 group-hover:text-[#00FF66]"
+                                  on ? "text-zinc-200" : "text-zinc-200 group-hover:text-[#C8CCF0]"
                                 }`}
                               >
                                 <DrawToolGlyph id={item.id} active={on} />
@@ -262,7 +262,7 @@ export function ChartLeftRail({
                               </button>
                               <span
                                 title={item.hint}
-                                className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-[#1F1F2E] text-[10px] text-zinc-500"
+                                className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-[#38384a] text-[10px] text-zinc-500"
                               >
                                 <CircleHelp className="h-3 w-3" />
                               </span>

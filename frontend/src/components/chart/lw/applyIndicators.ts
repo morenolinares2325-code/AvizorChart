@@ -16,7 +16,13 @@ import { computeBuiltSeries, type BuiltIndicator } from "@/components/chart/char
 import { evalPineRecipe } from "@/lib/pineEngine";
 import type { ChartVisualTheme } from "@/components/chart/chartVisualTheme";
 import type { LwBar } from "@/components/chart/lw/engine";
+import { isAvizorNativeIndicator } from "@/components/chart/avizorNativeCatalog";
+import type { IndicatorSettingsMap } from "@/components/chart/chartIndicatorSettings";
+import type { IndicatorId } from "@/components/chart/chartTypes";
+import { plotsForSelection, type CatalogPlot } from "@/components/chart/lw/indicatorEngine";
+import { lciEntry } from "@/components/chart/lciMaster";
 import { inferOscillatorGuides } from "@/components/chart/lw/indicatorEngine";
+import { clampVolumeSensitivity } from "@/lib/chartVolumeSensitivity";
 import { makePaneAllocator, type PaneAllocator } from "@/components/chart/lw/lciPaneAdapter";
 import type { OhlcBar } from "@/lib/chartMath";
 import { PINE_THEME, runOakSourceOnBars, splitOakRuns, type OakScriptJob } from "@/services/pineEngineService";
@@ -50,6 +56,42 @@ interface OverlaySpec {
   groupTitle?: string;
   guides?: number[];
   osc?: boolean;
+  /** Histograma de volumen en la franja inferior del panel de velas (estilo TradingView). */
+  volumeOverlay?: boolean;
+}
+
+/** Franja inferior estilo TradingView (velas arriba, volumen abajo). */
+export const VOLUME_OVERLAY_MAIN_BOTTOM = 0.24;
+export const VOLUME_OVERLAY_SCALE_TOP = 0.74;
+export const VOLUME_OVERLAY_SCALE_BOTTOM = 0.01;
+
+function volumeHistogramPriceFormat(
+  data: OverlaySpec["data"],
+): { type: "custom"; formatter: (value: number) => string; minMove: number } {
+  const nums = data.map((row) => row.value).filter((value): value is number => Number.isFinite(value));
+  const peak = nums.length ? Math.max(...nums) : 0;
+  const useCompact = peak >= 1_000_000;
+  const formatter = (value: number) => {
+    const abs = Math.abs(value);
+    if (useCompact && abs >= 1_000_000) {
+      return `${(value / 1_000_000).toFixed(abs >= 10_000_000 ? 0 : 1)}M`;
+    }
+    if (abs >= 1_000) {
+      return `${(value / 1_000).toFixed(abs >= 10_000 ? 0 : 1)}K`;
+    }
+    return String(Math.round(value));
+  };
+  return { type: "custom", formatter, minMove: 1 };
+}
+
+function volumeHistAutoscale(data: OverlaySpec["data"], sensitivity = 1) {
+  const nums = data.map((row) => row.value).filter((value): value is number => Number.isFinite(value));
+  const max = nums.length ? Math.max(...nums) : 1;
+  const headroom = Math.max(max * 0.05, 1);
+  const gain = clampVolumeSensitivity(sensitivity);
+  return () => ({
+    priceRange: { minValue: 0, maxValue: (max + headroom) / gain },
+  });
 }
 
 function evalPineBuilt(item: BuiltIndicator, ohlc: OhlcBar[], volumes: number[]): Array<number | null> {
@@ -202,20 +244,45 @@ function viewsFromSpecs(specs: OverlaySpec[]): OscPaneView[] {
   return Array.from(map.values());
 }
 
-export function layoutChartPanes(chart: IChartApi, look: ChartVisualTheme): void {
+export interface LayoutChartPanesOptions {
+  volumeOverlay?: boolean;
+}
+
+/** Último número de paneles por gráfico; solo se reinician proporciones al cambiar el recuento. */
+const paneCountByChart = new WeakMap<IChartApi, number>();
+
+export function layoutChartPanes(
+  chart: IChartApi,
+  look: ChartVisualTheme,
+  options?: LayoutChartPanesOptions,
+): void {
   const panes = chart.panes?.() ?? [];
   if (panes.length === 0) {
     return;
   }
+  const volumeOverlay = Boolean(options?.volumeOverlay);
+  const prevPaneCount = paneCountByChart.get(chart);
+  const paneCountChanged = prevPaneCount !== panes.length;
   const extra = panes.length - 1;
   panes[0]?.setStretchFactor?.(extra === 0 ? 1 : Math.max(3.6, extra * 2.2));
   for (let index = 1; index < panes.length; index += 1) {
     const pane = panes[index];
     pane?.setStretchFactor?.(1);
+  }
+  if (paneCountChanged || prevPaneCount === undefined) {
+    paneCountByChart.set(chart, panes.length);
+  }
+  if (!paneCountChanged && prevPaneCount !== undefined) {
+    return;
+  }
+  for (let index = 1; index < panes.length; index += 1) {
+    const pane = panes[index];
     pane?.setPreserveEmptyPane?.(false);
     try {
+      const oscScale = pane?.priceScale("right");
+      const oscAuto = oscScale?.options().autoScale ?? true;
       pane?.priceScale("right").applyOptions({
-        autoScale: true,
+        autoScale: oscAuto,
         borderVisible: true,
         borderColor: look.grid,
         visible: true,
@@ -229,20 +296,28 @@ export function layoutChartPanes(chart: IChartApi, look: ChartVisualTheme): void
     }
   }
   try {
-    chart.priceScale("right").applyOptions({
-      autoScale: true,
+    const mainScale = chart.priceScale("right");
+    const mainAuto = mainScale.options().autoScale ?? true;
+    mainScale.applyOptions({
+      autoScale: mainAuto,
       borderVisible: true,
       borderColor: look.grid,
       visible: true,
-      scaleMargins: { top: 0.08, bottom: 0.08 },
+      scaleMargins: volumeOverlay
+        ? { top: 0.06, bottom: VOLUME_OVERLAY_MAIN_BOTTOM }
+        : { top: 0.08, bottom: 0.08 },
     });
   } catch {
     /* main scale */
   }
   try {
     chart.priceScale("volume").applyOptions({
-      scaleMargins: { top: 0.8, bottom: 0 },
+      autoScale: true,
+      scaleMargins: volumeOverlay
+        ? { top: VOLUME_OVERLAY_SCALE_TOP, bottom: VOLUME_OVERLAY_SCALE_BOTTOM }
+        : { top: 0.82, bottom: 0 },
       visible: false,
+      borderVisible: false,
     });
   } catch {
     /* volume scale appears only with the volume series */
@@ -325,6 +400,75 @@ export function splitAlignedRuns(
   return runs;
 }
 
+function catalogPlotsToSpecs(
+  bars: LwBar[],
+  plots: CatalogPlot[],
+  allocPane: PaneAllocator,
+): OverlaySpec[] {
+  const specs: OverlaySpec[] = [];
+  for (const plot of plots) {
+    const overlay = plot.kind === "line" && !plot.osc && plot.scaleId !== "volume";
+    const paneIndex = allocPane(`native:${plot.key}`, overlay);
+    const meta = {
+      label: plot.label ?? plot.groupTitle ?? plot.key,
+      groupTitle: plot.groupTitle ?? plot.label ?? plot.key,
+      osc: plot.osc,
+      guides: plot.guides,
+    };
+    if (plot.kind === "hist") {
+      const volumeOverlay = plot.scaleId === "volume";
+      specs.push({
+        key: plot.key,
+        kind: "hist",
+        pane: volumeOverlay ? 0 : paneIndex,
+        color: plot.color,
+        width: plot.width,
+        scaleId: volumeOverlay ? "volume" : plot.scaleId,
+        volumeOverlay,
+        data: histOnBars(bars, plot.values, (value, index) => plot.barColors?.[index] ?? plot.color),
+        ...meta,
+      });
+      continue;
+    }
+    if (plot.kind === "dots") {
+      const data = splitAlignedRuns(bars, plot.values).flat();
+      if (data.length === 0) {
+        continue;
+      }
+      specs.push({
+        key: plot.key,
+        kind: "dots",
+        pane: overlay ? 0 : paneIndex,
+        color: plot.color,
+        width: plot.width,
+        lastValue: false,
+        data,
+        ...meta,
+        osc: false,
+        guides: undefined,
+      });
+      continue;
+    }
+    const runs = splitAlignedRuns(bars, plot.values);
+    runs.forEach((data, index) => {
+      specs.push({
+        key: runs.length === 1 ? plot.key : `${plot.key}#${index}`,
+        kind: "line",
+        pane: paneIndex,
+        color: plot.color,
+        width: plot.width,
+        steps: plot.steps,
+        line: plot.line,
+        lastValue: paneIndex === 0 && index === runs.length - 1,
+        data,
+        ...meta,
+        guides: index === 0 ? meta.guides : undefined,
+      });
+    });
+  }
+  return specs;
+}
+
 function histOnBars(
   bars: LwBar[],
   values: Array<number | null | undefined>,
@@ -374,12 +518,24 @@ function addLineSeries(
   );
 }
 
+function nativeIndicatorSelection(indicators: Set<IndicatorId>): Set<IndicatorId> {
+  const out = new Set<IndicatorId>();
+  for (const id of Array.from(indicators)) {
+    if (isAvizorNativeIndicator(id) && !lciEntry(id)) {
+      out.add(id);
+    }
+  }
+  return out;
+}
+
 function specsFor(
   bars: LwBar[],
   look: ChartVisualTheme,
   built: BuiltIndicator[],
   oakJobs: OakScriptJob[] = [],
   allocPane: PaneAllocator = makePaneAllocator(),
+  catalogIndicators?: Set<IndicatorId>,
+  catalogSettings?: IndicatorSettingsMap,
 ): OverlaySpec[] {
   const specs: OverlaySpec[] = [];
   const ohlc = ohlcOf(bars);
@@ -586,6 +742,14 @@ function specsFor(
     }
   }
 
+  if (catalogIndicators && catalogSettings) {
+    const natives = nativeIndicatorSelection(catalogIndicators);
+    if (natives.size > 0) {
+      const plots = plotsForSelection(bars, natives, catalogSettings, look);
+      specs.push(...catalogPlotsToSpecs(bars, plots, allocPane));
+    }
+  }
+
   pinGuidesToFirstSeries(specs);
   for (const [pane, levels] of Array.from(extraGuides.entries())) {
     const host = specs.find((spec) => spec.pane === pane);
@@ -605,8 +769,19 @@ export function syncLwIndicators(
   built: BuiltIndicator[],
   oakJobs: OakScriptJob[] = [],
   allocPane: PaneAllocator = makePaneAllocator(),
+  catalogIndicators?: Set<IndicatorId>,
+  catalogSettings?: IndicatorSettingsMap,
+  volumeSensitivity = 1,
 ): OscPaneView[] {
-  const specs = specsFor(bars, look, built, oakJobs, allocPane);
+  const specs = specsFor(
+    bars,
+    look,
+    built,
+    oakJobs,
+    allocPane,
+    catalogIndicators,
+    catalogSettings,
+  );
   const keep = new Set(specs.map((item) => item.key));
   const guides = guideByChart.get(chart) ?? new Map<string, IPriceLine[]>();
   guideByChart.set(chart, guides);
@@ -651,8 +826,14 @@ export function syncLwIndicators(
       store.delete(spec.key);
       series = undefined;
     }
-    const oscFormat = spec.pane > 0 || spec.osc ? oscPriceFormat(spec.data) : undefined;
-    const autoscale = spec.guides?.length ? oscAutoscale(spec.guides) : undefined;
+    const volumeFormat = spec.volumeOverlay ? volumeHistogramPriceFormat(spec.data) : undefined;
+    const oscFormat =
+      !spec.volumeOverlay && (spec.pane > 0 || spec.osc) ? oscPriceFormat(spec.data) : undefined;
+    const autoscale = spec.volumeOverlay
+      ? volumeHistAutoscale(spec.data, volumeSensitivity)
+      : spec.guides?.length
+        ? oscAutoscale(spec.guides)
+        : undefined;
     if (!series) {
       if (spec.kind === "hist") {
         series = chart.addSeries(
@@ -661,15 +842,24 @@ export function syncLwIndicators(
             color: spec.color,
             priceLineVisible: false,
             lastValueVisible: false,
-            ...(spec.pane > 0 ? { base: 0 } : {}),
+            ...(spec.pane > 0 || spec.volumeOverlay ? { base: 0 } : {}),
+            ...(volumeFormat ? { priceFormat: volumeFormat } : {}),
             ...(oscFormat ? { priceFormat: oscFormat } : {}),
             ...(autoscale ? { autoscaleInfoProvider: autoscale } : {}),
             ...(spec.scaleId ? { priceScaleId: spec.scaleId } : {}),
           },
           spec.pane,
         );
-        if (spec.scaleId === "volume") {
-          series.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+        if (spec.volumeOverlay) {
+          series.priceScale().applyOptions({
+            autoScale: true,
+            scaleMargins: {
+              top: VOLUME_OVERLAY_SCALE_TOP,
+              bottom: VOLUME_OVERLAY_SCALE_BOTTOM,
+            },
+            visible: false,
+            borderVisible: false,
+          });
         }
       } else {
         series = addLineSeries(chart, {
@@ -703,21 +893,44 @@ export function syncLwIndicators(
       series.applyOptions({
         color: spec.color,
         priceScaleId: spec.scaleId ?? "right",
+        lastValueVisible: false,
+        ...(volumeFormat ? { priceFormat: volumeFormat } : {}),
         ...(oscFormat ? { priceFormat: oscFormat } : {}),
         ...(autoscale ? { autoscaleInfoProvider: autoscale } : {}),
       });
+      if (spec.volumeOverlay) {
+        series.priceScale().applyOptions({
+          autoScale: true,
+          scaleMargins: {
+            top: VOLUME_OVERLAY_SCALE_TOP,
+            bottom: VOLUME_OVERLAY_SCALE_BOTTOM,
+          },
+          visible: false,
+          borderVisible: false,
+        });
+      }
     }
     series.setData(spec.data as never);
     syncGuideLines(chart, series, spec.key, spec.guides, look);
     slots.set(spec.key, spec.pane);
   }
-  layoutChartPanes(chart, look);
+  layoutChartPanes(chart, look, {
+    volumeOverlay: specs.some((item) => item.volumeOverlay),
+  });
   return viewsFromSpecs(specs);
 }
 
+export type ChartPriceLevel = {
+  price: number;
+  color: string;
+  title: string;
+  lineWidth?: number;
+  lineStyle?: number;
+};
+
 export function applyPriceLevels(
   series: ISeriesApi<"Candlestick" | "Bar" | "Line" | "Area">,
-  levels: Array<{ price: number; color: string; title: string }>,
+  levels: ChartPriceLevel[],
   existing: IPriceLine[] = [],
 ): IPriceLine[] {
   for (const line of existing) {
@@ -736,8 +949,8 @@ export function applyPriceLevels(
       series.createPriceLine({
         price: level.price,
         color: level.color,
-        lineWidth: 1,
-        lineStyle: 2,
+        lineWidth: level.lineWidth ?? 1,
+        lineStyle: level.lineStyle ?? 2,
         axisLabelVisible: true,
         title: level.title,
       }),

@@ -10,12 +10,13 @@ import {
   type SenseiPick,
   type SenseiTone,
 } from "@/lib/senseiBank";
+import type { SenseiMarketHints } from "@/lib/senseiMarketContext";
 
 export type { SenseiMemory, SenseiPick };
 export { emptySenseiMemory, rememberSensei };
 
 export interface CoachRequest {
-  kind: "open" | "entry" | "close" | "chat";
+  kind: "open" | "entry" | "close" | "chat" | "levels";
   ticker: string;
   interval: string;
   side: OrderSide;
@@ -30,6 +31,7 @@ export interface CoachRequest {
   streak: number;
   pnl?: number;
   reason?: ClosedTrade["reason"];
+  market?: SenseiMarketHints;
 }
 
 export interface CoachReply {
@@ -56,6 +58,11 @@ function ctxFrom(req: CoachRequest): SenseiCtx {
     pnl: req.pnl,
     streak: req.streak,
     thesis: req.thesis,
+    trend: req.market?.trend,
+    volumeNote: req.market?.volumeNote,
+    patternNote: req.market?.patternNote,
+    support: req.market?.support ?? null,
+    resistance: req.market?.resistance ?? null,
   };
 }
 
@@ -68,6 +75,9 @@ function bucketFor(req: CoachRequest): SenseiBucket {
   }
   if (req.kind === "entry") {
     return "thesis";
+  }
+  if (req.kind === "levels") {
+    return "levels";
   }
   if (req.reason === "sl") {
     return "sl";

@@ -4,18 +4,18 @@ import { williamsR } from "@/lib/chartMath";
 export const DOMENEC_DEFAULT = "#808080";
 
 export const DOMENEC_LEGEND = [
-  { color: "#00ff00", label: "Verde bajista" },
-  { color: "#78b946", label: "Verde bo alcista" },
-  { color: "#466446", label: "Verde fosc alcista" },
-  { color: "#fffa00", label: "Groc alcista no força" },
-  { color: "#fa8c00", label: "Taronja bajista no força" },
-  { color: "#ff0000", label: "Vermell alcista" },
-  { color: "#d23c82", label: "Rosa bajista" },
-  { color: "#642832", label: "Marró fort bajista" },
-  { color: "#00ffff", label: "Blau cyan alcista no força" },
-  { color: "#1eb4e6", label: "Blau clar bajista no força" },
-  { color: "#ff00ff", label: "Cruce bajista" },
-  { color: "#000096", label: "Cruce alcista" },
+  { color: "#00ff00", label: "Verde: rebote en zona bajista" },
+  { color: "#78b946", label: "Verde claro: impulso alcista" },
+  { color: "#466446", label: "Verde oscuro: tendencia alcista" },
+  { color: "#fffa00", label: "Amarillo: debilitamiento alcista" },
+  { color: "#fa8c00", label: "Naranja: debilitamiento bajista" },
+  { color: "#ff0000", label: "Rojo: presión vendedora" },
+  { color: "#d23c82", label: "Rosa: retroceso bajista" },
+  { color: "#642832", label: "Marrón: bajista fuerte" },
+  { color: "#00ffff", label: "Cian: rebote alcista débil" },
+  { color: "#1eb4e6", label: "Azul claro: rebote bajista débil" },
+  { color: "#ff00ff", label: "Cruce bajista del %R −50" },
+  { color: "#000096", label: "Cruce alcista del %R −50" },
 ] as const;
 
 const WPR_LEN = 40;

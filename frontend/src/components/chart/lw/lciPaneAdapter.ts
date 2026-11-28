@@ -3,9 +3,12 @@ import { IndicatorRenderer } from "lightweight-charts-indicators/render";
 import type { IndicatorRegistryEntry } from "lightweight-charts-indicators";
 import type { Bar } from "oakscriptjs";
 import { indicatorStyle, type IndicatorSettingsMap } from "@/components/chart/chartIndicatorSettings";
+import { DEFAULT_CHART_THEME } from "@/components/chart/chartVisualTheme";
 import type { IndicatorId } from "@/components/chart/chartTypes";
 import type { LwBar } from "@/components/chart/lw/engine";
 import { lciEntry } from "@/components/chart/lciMaster";
+import { isMaCrossIndicator, withMaCrossCircleMarkers } from "@/components/chart/lw/lciMaCrossMarkers";
+import { is24HourVolumeIndicator, with24HourVolumeBarColors } from "@/components/chart/lw/lci24HourVolume";
 
 export interface LciPaneView {
   pane: number;
@@ -93,18 +96,41 @@ export function inputsFor(entry: IndicatorRegistryEntry, id: IndicatorId, settin
   return inputs;
 }
 
+type PlotRenderOverride = {
+  color?: string;
+  lineWidth?: number;
+  visible?: boolean;
+  style?: string;
+};
+
 function plotOverrides(entry: IndicatorRegistryEntry, id: IndicatorId, settings: IndicatorSettingsMap) {
   const strokes = indicatorStyle(id, settings).strokes;
-  const plots: Record<string, { color?: string; lineWidth?: number }> = {};
+  const plots: Record<string, PlotRenderOverride> = {};
   for (const plot of entry.plotConfig ?? []) {
     const stroke = strokes[plot.id];
-    if (!stroke) {
-      continue;
+    if (stroke) {
+      plots[plot.id] = {
+        color: stroke.color,
+        lineWidth: Math.max(1, Math.min(4, Math.round(stroke.width))),
+      };
     }
-    plots[plot.id] = {
-      color: stroke.color,
-      lineWidth: Math.max(1, Math.min(4, Math.round(stroke.width))),
-    };
+    if (isMaCrossIndicator(entry) && plot.id === "plot2") {
+      plots[plot.id] = {
+        ...plots[plot.id],
+        visible: false,
+      };
+    }
+    if (is24HourVolumeIndicator(entry) && plot.id === "plot0") {
+      const style = indicatorStyle(id, settings);
+      plots.plot0 = {
+        ...plots.plot0,
+        color: style.strokes.up?.color ?? style.color,
+        style: "histogram",
+      };
+    }
+  }
+  if (isMaCrossIndicator(entry) && !plots.plot2) {
+    plots.plot2 = { visible: false };
   }
   return plots;
 }
@@ -194,12 +220,14 @@ export function syncLciIndicators(
       slot.pane = pane;
     }
     const inputs = inputsFor(entry, raw, settings);
-    let result: { plots?: Record<string, Array<{ value?: number }>> };
+    let result: { plots?: Record<string, Array<{ value?: number }>>; markers?: unknown[] };
     try {
-      result = entry.calculate(data, inputs) as { plots?: Record<string, Array<{ value?: number }>> };
+      result = entry.calculate(data, inputs) as typeof result;
     } catch {
       continue;
     }
+    result = withMaCrossCircleMarkers(entry, result, data) as typeof result;
+    result = with24HourVolumeBarColors(entry, result, data, raw, settings) as typeof result;
     try {
       slot.renderer.render(entry, result as never, data, {
         inputs,
@@ -228,10 +256,15 @@ export function syncLciIndicators(
       if (last == null) {
         return;
       }
+      const legendColor = is24HourVolumeIndicator(entry)
+        ? (indicatorStyle(raw, settings).strokes.up?.color ?? DEFAULT_CHART_THEME.bull)
+        : typeof plot.color === "string"
+          ? plot.color
+          : "#2962FF";
       items.push({
         key,
         label: plot.title || plot.id,
-        color: typeof plot.color === "string" ? plot.color : "#2962FF",
+        color: legendColor,
         last,
       });
     });

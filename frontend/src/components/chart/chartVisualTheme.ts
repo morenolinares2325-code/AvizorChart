@@ -112,7 +112,7 @@ export const LIGHT_CHROME: Pick<
   | "chromeBorder"
   | "chromeMenu"
 > = {
-  uiText: "#18181b",
+  uiText: "#3a3a5c",
   uiMuted: "#3f3f46",
   uiAccent: "#166534",
   chromeTop: "#ffffff",
@@ -143,7 +143,7 @@ export const LIGHT_CANVAS: Pick<
   | "crosshairColor"
 > = {
   grid: "#d4d4d8",
-  axis: "#18181b",
+  axis: "#3a3a5c",
   background: "#ffffff",
   backgroundTo: "#eef2f7",
   backgroundMode: "solid",
@@ -231,7 +231,7 @@ export const BACKGROUND_PRESETS = [
   {
     id: "deep",
     label: "Oscuro profundo",
-    background: "#050508",
+    background: "#2e2e48",
     backgroundTo: "#0A0F1D",
     backgroundMode: "vertical" as const,
   },
@@ -246,21 +246,21 @@ export const BACKGROUND_PRESETS = [
     id: "radial",
     label: "Radial terminal",
     background: "#14301f",
-    backgroundTo: "#050508",
+    backgroundTo: "#2e2e48",
     backgroundMode: "radial" as const,
   },
   {
     id: "carbon",
     label: "Negro carbón",
-    background: "#050508",
-    backgroundTo: "#050508",
+    background: "#2e2e48",
+    backgroundTo: "#2e2e48",
     backgroundMode: "solid" as const,
   },
   {
     id: "ember",
     label: "Carbón ámbar",
     background: "#1A1208",
-    backgroundTo: "#050508",
+    backgroundTo: "#2e2e48",
     backgroundMode: "radial" as const,
   },
 ] as const;
@@ -359,7 +359,7 @@ const NEON_COLOR_KEYS = [
 ] as const;
 
 export const NEON_PALETTE: Pick<ChartVisualTheme, (typeof NEON_COLOR_KEYS)[number]> = {
-  bull: "#00FF66",
+  bull: "#C8CCF0",
   bear: "#FF007F",
   outlineBull: "#39FF14",
   outlineBear: "#FF073A",
@@ -375,12 +375,12 @@ export const NEON_PALETTE: Pick<ChartVisualTheme, (typeof NEON_COLOR_KEYS)[numbe
   ema20: "#00F5FF",
   ema50: "#DFFF00",
   ema200: "#BF00FF",
-  bidColor: "#00FF66",
+  bidColor: "#C8CCF0",
   askColor: "#FF007F",
-  crosshairColor: "#00FF66",
+  crosshairColor: "#C8CCF0",
   uiText: "#D7FFE8",
   uiMuted: "#7CFFB2",
-  uiAccent: "#00FF66",
+  uiAccent: "#C8CCF0",
   chromeTop: "#04140C",
   chromePanel: "#071A12",
   chromeBorder: "#0F3D28",
@@ -465,9 +465,9 @@ export const VISUAL_PALETTES: {
     id: "matrix",
     label: "Matrix Green",
     hint: "Fósforo",
-    swatches: ["#00FF66", "#003B14", "#7CFFB2"],
+    swatches: ["#C8CCF0", "#003B14", "#7CFFB2"],
     theme: {
-      bull: "#00FF66",
+      bull: "#C8CCF0",
       bear: "#007A33",
       outlineBull: "#39FF14",
       outlineBear: "#14532D",
@@ -480,11 +480,11 @@ export const VISUAL_PALETTES: {
       backgroundMode: "radial",
       volumeBull: "rgba(0,255,102,0.4)",
       volumeBear: "rgba(20,83,45,0.45)",
-      ema20: "#00FF66",
+      ema20: "#C8CCF0",
       ema50: "#4ADE80",
       ema200: "#14532D",
-      crosshairColor: "#00FF66",
-      uiAccent: "#00FF66",
+      crosshairColor: "#C8CCF0",
+      uiAccent: "#C8CCF0",
       neon: 5,
       paletteId: "matrix",
     },
@@ -520,7 +520,8 @@ export const VISUAL_PALETTES: {
 
 export function applyVisualPalette(theme: ChartVisualTheme, id: VisualPaletteId): ChartVisualTheme {
   const preset = VISUAL_PALETTES.find((item) => item.id === id) ?? VISUAL_PALETTES[0];
-  return normalizeChartTheme({ ...theme, ...preset.theme, paletteId: id });
+  const { background: _bg, backgroundTo: _bgTo, backgroundMode: _bgMode, ...paletteColors } = preset.theme;
+  return normalizeChartTheme({ ...theme, ...paletteColors, paletteId: id });
 }
 
 export function normalizeNeon(value: unknown): number {
@@ -665,9 +666,13 @@ export function applyNeonTheme(theme: ChartVisualTheme): ChartVisualTheme {
           axis: glow(theme.axis, light ? 0 : 0.22),
           volumeBull: mixColor(theme.volumeBull, theme.bull, amount * 0.45),
           volumeBear: mixColor(theme.volumeBear, theme.bear, amount * 0.45),
-          background: light ? theme.background : mixColor(theme.background, "#010104", Math.min(1, amount * 0.7)),
-          backgroundTo: light ? theme.backgroundTo : mixColor(theme.backgroundTo, "#000000", amount * 0.55),
-          backgroundMode: light || amount <= 0.2 ? theme.backgroundMode : "radial",
+          background: light
+            ? theme.background
+            : mixColor(theme.background, "#010104", Math.min(1, amount * 0.45)),
+          backgroundTo: light
+            ? theme.backgroundTo
+            : mixColor(theme.backgroundTo, "#000000", amount * 0.35),
+          backgroundMode: theme.backgroundMode,
           ema20: glow(theme.ema20, 0.3),
           ema50: glow(theme.ema50, 0.28),
           ema200: glow(theme.ema200, 0.28),
@@ -722,38 +727,56 @@ export function chromeVars(theme: ChartVisualTheme): Record<string, string> {
   };
 }
 
+export type ChartLayoutBackground =
+  | { kind: "solid"; color: string }
+  | { kind: "vertical"; topColor: string; bottomColor: string }
+  | { kind: "transparent" };
+
+/** Fondo del canvas LW según modo (horizontal/radial van en el contenedor CSS). */
+export function chartLayoutBackground(theme: ChartVisualTheme): ChartLayoutBackground {
+  const look = applyVisualTheme(theme);
+  if (look.backgroundMode === "solid") {
+    return { kind: "solid", color: look.background };
+  }
+  if (look.backgroundMode === "vertical") {
+    return { kind: "vertical", topColor: look.background, bottomColor: look.backgroundTo };
+  }
+  return { kind: "transparent" };
+}
+
 export function chartSurfaceStyle(theme: ChartVisualTheme): {
   backgroundColor: string;
   backgroundImage: string;
   backgroundSize: string;
 } {
+  const look = applyVisualTheme(theme);
   const dots =
-    theme.gridHorizontal || theme.gridVertical
-      ? `radial-gradient(${theme.grid} 0.7px, transparent 0.7px)`
+    look.gridHorizontal || look.gridVertical
+      ? `radial-gradient(${look.grid} 0.7px, transparent 0.7px)`
       : "none";
-  if (theme.backgroundMode === "vertical") {
+  if (look.backgroundMode === "vertical") {
     return {
-      backgroundColor: theme.backgroundTo,
-      backgroundImage: `linear-gradient(180deg, ${theme.background} 0%, ${theme.backgroundTo} 100%), ${dots}`,
+      backgroundColor: "transparent",
+      backgroundImage: dots,
+      backgroundSize: "18px 18px",
+    };
+  }
+  if (look.backgroundMode === "horizontal") {
+    return {
+      backgroundColor: look.backgroundTo,
+      backgroundImage: `linear-gradient(90deg, ${look.background} 0%, ${look.backgroundTo} 100%), ${dots}`,
       backgroundSize: "auto, 18px 18px",
     };
   }
-  if (theme.backgroundMode === "horizontal") {
+  if (look.backgroundMode === "radial") {
     return {
-      backgroundColor: theme.backgroundTo,
-      backgroundImage: `linear-gradient(90deg, ${theme.background} 0%, ${theme.backgroundTo} 100%), ${dots}`,
-      backgroundSize: "auto, 18px 18px",
-    };
-  }
-  if (theme.backgroundMode === "radial") {
-    return {
-      backgroundColor: theme.backgroundTo,
-      backgroundImage: `radial-gradient(ellipse at 50% 18%, ${theme.background} 0%, ${theme.backgroundTo} 72%), ${dots}`,
+      backgroundColor: look.backgroundTo,
+      backgroundImage: `radial-gradient(ellipse at 50% 18%, ${look.background} 0%, ${look.backgroundTo} 72%), ${dots}`,
       backgroundSize: "auto, 18px 18px",
     };
   }
   return {
-    backgroundColor: theme.background,
+    backgroundColor: look.background,
     backgroundImage: dots,
     backgroundSize: "18px 18px",
   };

@@ -91,6 +91,37 @@ export function saveUserPortfolios(portfolios: UserPortfolio[]): void {
   window.localStorage.setItem(KEY, JSON.stringify(portfolios));
 }
 
+export const USER_PORTFOLIOS_EVENT = "avizor.private.portfolios";
+
+/** Añade el símbolo a la lista «Acciones Core» (o la primera lista de acciones). */
+export function appendTickerToDefaultWatchlist(ticker: string): boolean {
+  if (typeof window === "undefined") {
+    return false;
+  }
+  const sym = ticker.trim().toUpperCase();
+  if (!sym) {
+    return false;
+  }
+  const portfolios = loadUserPortfolios();
+  const idx =
+    portfolios.findIndex((p) => p.id === "core") >= 0
+      ? portfolios.findIndex((p) => p.id === "core")
+      : portfolios.findIndex((p) => p.kind === "acciones");
+  if (idx < 0) {
+    return false;
+  }
+  const list = portfolios[idx];
+  if (list.tickers.includes(sym)) {
+    return false;
+  }
+  const next = portfolios.map((item, i) =>
+    i === idx ? { ...item, tickers: [...item.tickers, sym] } : item,
+  );
+  saveUserPortfolios(next);
+  window.dispatchEvent(new Event(USER_PORTFOLIOS_EVENT));
+  return true;
+}
+
 export function newPortfolio(category: ListCategory = "acciones"): UserPortfolio {
   const meta = LIST_CATEGORIES.find((item) => item.id === category);
   const kind: PortfolioKind =

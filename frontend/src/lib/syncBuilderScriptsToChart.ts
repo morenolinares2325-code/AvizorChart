@@ -21,17 +21,21 @@ export function customIndicatorScriptId(record: CustomIndicatorRecord): string {
 /** Asegura que cada indicador de avizor_custom_indicators aparezca en avizor.chart.scripts.v1 */
 export function syncCustomIndicatorsToScriptLibrary(): SavedScript[] {
   const custom = loadCustomIndicators();
+  let library = loadSavedScripts();
   if (custom.length === 0) {
-    return loadSavedScripts();
+    return library;
   }
 
-  let library = loadSavedScripts();
   let changed = false;
 
   for (const item of custom) {
-    const id = customIndicatorScriptId(item);
+    const id = item.scriptId?.trim() || customIndicatorScriptId(item);
     const dsl = compileBuilderTypeScript(item.codigo, item.nombre);
-    const existing = library.find((script) => script.id === id);
+    const byId = library.find((script) => script.id === id);
+    const byName = library.find(
+      (script) => script.name.trim().toLowerCase() === item.nombre.trim().toLowerCase(),
+    );
+    const existing = byId ?? byName;
 
     const nextScript: SavedScript = {
       id,
@@ -47,11 +51,12 @@ export function syncCustomIndicatorsToScriptLibrary(): SavedScript[] {
 
     if (
       !existing ||
+      existing.id !== id ||
       existing.name !== nextScript.name ||
       existing.source !== nextScript.source ||
       existing.plots.length !== nextScript.plots.length
     ) {
-      library = [nextScript, ...library.filter((row) => row.id !== id)];
+      library = [nextScript, ...library.filter((row) => row.id !== id && row.id !== existing?.id)];
       changed = true;
     }
 

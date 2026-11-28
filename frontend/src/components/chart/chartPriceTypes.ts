@@ -2,7 +2,7 @@ import type { OhlcBar } from "@/lib/chartMath";
 
 export const CHART_PRICE_TYPES = [
   { id: "candles", label: "Velas Japonesas", hint: "Candlestick estándar" },
-  { id: "domenec", label: "Velas Domenec", hint: "Williams %R 40 + ADX 7" },
+  { id: "domenec", label: "Velas Domenec", hint: "%R de Williams (40) y ADX (7)" },
   { id: "heikin", label: "Heikin Ashi", hint: "Velas suavizadas de tendencia" },
   { id: "line", label: "Línea", hint: "Cierre continuo" },
   { id: "area", label: "Área", hint: "Cierre con degradado" },

@@ -105,7 +105,7 @@ const COLOR = {
   candles: "#00E5FF",
   abcd: "#A78BFA",
   elliott: "#F472B6",
-  geo: "#00FF66",
+  geo: "#C8CCF0",
   bear: "#FF3366",
 } as const;
 
@@ -333,7 +333,7 @@ export function buildPatternEchartsLayer(hits: PatternOverlay[], n: number): Pat
         value: mark.label,
         symbol: "circle",
         symbolSize: 8,
-        itemStyle: { color: hit.color, borderColor: "#050508", borderWidth: 1 },
+        itemStyle: { color: hit.color, borderColor: "#2e2e48", borderWidth: 1 },
         label: { ...labelStyle, formatter: mark.label, position: "top" },
       });
     }

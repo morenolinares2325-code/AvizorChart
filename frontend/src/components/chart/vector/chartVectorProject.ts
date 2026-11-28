@@ -203,7 +203,7 @@ function polylineHtml(chart: ChartEngine, item: VectorPolyline, debug: boolean):
   if (debug && item.points[0]) {
     const px = projectVectorPoint(chart, item.points[0]);
     if (px) {
-      html += `<circle cx="${px.x.toFixed(1)}" cy="${px.y.toFixed(1)}" r="4" fill="#00FF66" stroke="#fff" stroke-width="1" />`;
+      html += `<circle cx="${px.x.toFixed(1)}" cy="${px.y.toFixed(1)}" r="4" fill="#C8CCF0" stroke="#fff" stroke-width="1" />`;
     }
   }
   return html;

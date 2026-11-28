@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+import sys
 import os
 from pathlib import Path
 from typing import Literal, Optional
@@ -8,12 +10,13 @@ from dotenv import load_dotenv
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-try:
-    from groq import Groq
-except ImportError:  # pragma: no cover
-    Groq = None  # type: ignore
-
 load_dotenv(Path(__file__).resolve().parents[1] / ".env", override=True)
+
+# ─── Importar ai_router desde la raíz del backend ────────────────────────
+_BACKEND = Path(__file__).resolve().parents[1]
+if str(_BACKEND) not in sys.path:
+    sys.path.insert(0, str(_BACKEND))
+from ai_router import ask_ai
 
 router = APIRouter(prefix="/api/academy", tags=["Academia"])
 
@@ -29,7 +32,7 @@ class CoachIn(BaseModel):
     qty: float = 1
     unit: Literal["shares", "lots"] = "shares"
     balance: float = 100000
-    thesis: str = ""
+    thesis: str = Field("", max_length=2000)
     pnl: Optional[float] = None
     reason: Optional[str] = None
     startBalance: float = 100000
@@ -47,19 +50,17 @@ class CoachOut(BaseModel):
 
 
 def _groq_text(prompt: str) -> Optional[str]:
-    api_key = os.environ.get("GROQ_API_KEY", "")
-    if not api_key or Groq is None:
-        return None
+    """Llama al motor IA con fallback automático (Groq → Gemini → OpenRouter → ...)."""
     try:
-        client = Groq(api_key=api_key)
-        chat = client.chat.completions.create(
-            messages=[{"role": "user", "content": prompt}],
-            model="openai/gpt-oss-120b",
-            temperature=0.78,
-            max_tokens=220,
-        )
-        text = (chat.choices[0].message.content or "").strip()
-        return text or None
+        loop = asyncio.get_event_loop()
+        if loop.is_running():
+            import concurrent.futures
+            with concurrent.futures.ThreadPoolExecutor() as pool:
+                fut = pool.submit(asyncio.run, ask_ai(prompt, agente="coach_academia"))
+                r = fut.result(timeout=30)
+        else:
+            r = loop.run_until_complete(ask_ai(prompt, agente="coach_academia"))
+        return (r.get("response") or "").strip() or None
     except Exception:
         return None
 

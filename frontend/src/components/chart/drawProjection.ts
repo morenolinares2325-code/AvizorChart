@@ -29,8 +29,11 @@ export function pixelToAnchor(
   _dates?: string[],
 ): DrawPoint {
   const mapped = chart.convertFromPixel(px, py);
-  let cat = mapped?.cat ?? 0;
-  let price = mapped?.price ?? 0;
+  if (!mapped) {
+    // Pixel fuera del área del gráfico — retorna punto sin cat/price
+    return { x: px, y: py };
+  }
+  let { cat, price } = mapped;
   if (magnet) {
     cat = Math.round(cat);
     if (values && values.length > 0) {

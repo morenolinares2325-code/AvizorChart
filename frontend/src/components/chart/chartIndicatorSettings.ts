@@ -93,9 +93,23 @@ export function mergeIndicatorPatch(
 }
 
 export function indicatorNumFields(id: IndicatorId): IndicatorNumField[] {
+  if (id === "supertrend-buy-sell") {
+    return [];
+  }
+  if (id === "vol_hist") {
+    return [
+      {
+        key: "mult",
+        label: "Volume sensitivity %",
+        min: 35,
+        max: 1000,
+        step: 5,
+      },
+    ];
+  }
   const item = CATALOG_BY_ID.get(id);
   if (!item) {
-    return [WIDTH];
+    return [];
   }
   const fields: IndicatorNumField[] = [];
   if (item.period != null) {

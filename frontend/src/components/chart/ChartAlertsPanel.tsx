@@ -186,17 +186,17 @@ export function ChartAlertsPanel({ ticker, interval, indicators, settings, quote
         Elige BUY o SELL y una regla sobre los indicadores de {ticker} · {interval}.
       </p>
       {options.length === 0 ? (
-        <p className="rounded-md border border-[#1F1F2E] bg-[#050508] px-2 py-2 font-mono text-[10px] leading-4 text-zinc-400">
+        <p className="rounded-md border border-[#38384a] bg-[#2e2e48] px-2 py-2 font-mono text-[10px] leading-4 text-zinc-400">
           Añade un indicador al gráfico (RSI, MACD, Supertrend…) para configurar alertas.
         </p>
       ) : (
-        <div className="space-y-2 rounded-md border border-[#1F1F2E] bg-[#050508] p-2">
+        <div className="space-y-2 rounded-md border border-[#38384a] bg-[#2e2e48] p-2">
           <label className="block">
             <span className="mb-1 block font-mono text-[9px] uppercase tracking-[0.14em] text-zinc-500">Indicador activo</span>
             <select
               value={indicatorId}
               onChange={(event) => setIndicatorId(event.target.value)}
-              className="h-8 w-full rounded border border-[#1F1F2E] bg-[#0A0A0F] px-2 font-mono text-[11px] text-white outline-none"
+              className="h-8 w-full rounded border border-[#38384a] bg-[#3a3a5c] px-2 font-mono text-[11px] text-white outline-none"
             >
               {options.map((item) => (
                 <option key={item.id} value={item.id}>
@@ -227,7 +227,7 @@ export function ChartAlertsPanel({ ticker, interval, indicators, settings, quote
               <select
                 value={conditionId}
                 onChange={(event) => setConditionId(event.target.value)}
-                className="h-8 w-full rounded border border-[#1F1F2E] bg-[#0A0A0F] px-2 font-mono text-[11px] text-white outline-none"
+                className="h-8 w-full rounded border border-[#38384a] bg-[#3a3a5c] px-2 font-mono text-[11px] text-white outline-none"
               >
                 {conditions.length === 0 ? <option value="">Sin reglas para {side.toUpperCase()}</option> : null}
                 {conditions.map((item) => (
@@ -238,12 +238,12 @@ export function ChartAlertsPanel({ ticker, interval, indicators, settings, quote
               </select>
             </label>
           ) : (
-            <div className="space-y-1.5 rounded border border-[#2962ff]/25 bg-[#0A0A0F] p-2">
+            <div className="space-y-1.5 rounded border border-[#2962ff]/25 bg-[#3a3a5c] p-2">
               <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-zinc-500">Cuando el valor…</p>
               <select
                 value={customPlot}
                 onChange={(event) => setCustomPlot(event.target.value)}
-                className="h-8 w-full rounded border border-[#1F1F2E] bg-[#050508] px-2 font-mono text-[11px] text-white outline-none"
+                className="h-8 w-full rounded border border-[#38384a] bg-[#2e2e48] px-2 font-mono text-[11px] text-white outline-none"
               >
                 {plots.map((item) => (
                   <option key={item.id} value={item.id}>
@@ -255,7 +255,7 @@ export function ChartAlertsPanel({ ticker, interval, indicators, settings, quote
                 <select
                   value={customCompare}
                   onChange={(event) => setCustomCompare(event.target.value as AlertCompare)}
-                  className="h-8 rounded border border-[#1F1F2E] bg-[#050508] px-2 font-mono text-[11px] text-white outline-none"
+                  className="h-8 rounded border border-[#38384a] bg-[#2e2e48] px-2 font-mono text-[11px] text-white outline-none"
                 >
                   <option value="below">{compareLabel("below")}</option>
                   <option value="above">{compareLabel("above")}</option>
@@ -267,11 +267,11 @@ export function ChartAlertsPanel({ ticker, interval, indicators, settings, quote
                   step="0.1"
                   value={customLevel}
                   onChange={(event) => setCustomLevel(Number(event.target.value))}
-                  className="h-8 rounded border border-[#1F1F2E] bg-[#050508] px-2 font-mono text-[11px] text-white outline-none"
+                  className="h-8 rounded border border-[#38384a] bg-[#2e2e48] px-2 font-mono text-[11px] text-white outline-none"
                 />
               </div>
               {customPreview ? (
-                <p className={`font-mono text-[10px] leading-4 ${side === "buy" ? "text-[#00FF66]" : "text-red-300"}`}>
+                <p className={`font-mono text-[10px] leading-4 ${side === "buy" ? "text-[#C8CCF0]" : "text-red-300"}`}>
                   {customPreview}
                 </p>
               ) : null}
@@ -312,7 +312,7 @@ export function ChartAlertsPanel({ ticker, interval, indicators, settings, quote
           <button
             type="button"
             onClick={createAlert}
-            className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md border border-[#00FF66]/30 bg-[#00FF66]/10 font-mono text-[11px] text-[#00FF66] hover:bg-[#00FF66]/16"
+            className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md border border-[#C8CCF0]/30 bg-[#C8CCF0]/10 font-mono text-[11px] text-[#C8CCF0] hover:bg-[#C8CCF0]/16"
           >
             <Bell className="h-3.5 w-3.5" />
             Armar alerta
@@ -320,7 +320,7 @@ export function ChartAlertsPanel({ ticker, interval, indicators, settings, quote
           {hint ? <p className="font-mono text-[10px] leading-4 text-zinc-500">{hint}</p> : null}
         </div>
       )}
-      <div className="overflow-hidden rounded-md border border-[#1F1F2E] bg-[#050508]">
+      <div className="overflow-hidden rounded-md border border-[#38384a] bg-[#2e2e48]">
         <button
           type="button"
           onClick={() => setListOpen((open) => !open)}
@@ -332,7 +332,7 @@ export function ChartAlertsPanel({ ticker, interval, indicators, settings, quote
           <ChevronDown className={`h-3 w-3 text-zinc-500 transition ${listOpen ? "rotate-180" : ""}`} />
         </button>
         {listOpen ? (
-          <div className="space-y-1.5 border-t border-[#1F1F2E] p-2">
+          <div className="space-y-1.5 border-t border-[#38384a] p-2">
             {alerts.length === 0 ? (
               <p className="font-mono text-[10px] text-zinc-600">Ninguna alerta armada.</p>
             ) : null}
@@ -341,7 +341,7 @@ export function ChartAlertsPanel({ ticker, interval, indicators, settings, quote
               const open = openGroups.has(key);
               const onChart = key === currentKey;
               return (
-                <div key={key} className="overflow-hidden rounded border border-[#1F1F2E]">
+                <div key={key} className="overflow-hidden rounded border border-[#38384a]">
                   <button
                     type="button"
                     onClick={() =>
@@ -358,7 +358,7 @@ export function ChartAlertsPanel({ ticker, interval, indicators, settings, quote
                     <span className={`font-mono text-[11px] ${onChart ? "text-white" : "text-zinc-300"}`}>
                       {group.ticker}
                     </span>
-                    <span className="rounded bg-[#1F1F2E] px-1 py-px font-mono text-[9px] uppercase tracking-wide text-zinc-400">
+                    <span className="rounded bg-[#38384a] px-1 py-px font-mono text-[9px] uppercase tracking-wide text-zinc-400">
                       {group.interval}
                     </span>
                     <span className="ml-auto font-mono text-[9px] text-zinc-600">{group.alerts.length}</span>
@@ -403,16 +403,16 @@ function AlertCard({
   onRemove: () => void;
 }) {
   return (
-    <article className="border-t border-[#1F1F2E] bg-[#0A0A0F] px-2 py-1.5">
+    <article className="border-t border-[#38384a] bg-[#3a3a5c] px-2 py-1.5">
       <div className="flex items-start gap-2">
         <button
           type="button"
           onClick={onToggle}
-          className={`mt-0.5 h-2.5 w-2.5 shrink-0 rounded-full ${alert.enabled ? "bg-[#00FF66]" : "bg-zinc-600"}`}
+          className={`mt-0.5 h-2.5 w-2.5 shrink-0 rounded-full ${alert.enabled ? "bg-[#C8CCF0]" : "bg-zinc-600"}`}
           title={alert.enabled ? "Desarmar" : "Armar"}
         />
         <div className="min-w-0 flex-1">
-          <p className={`font-mono text-[11px] ${alert.side === "buy" ? "text-[#00FF66]" : "text-red-300"}`}>
+          <p className={`font-mono text-[11px] ${alert.side === "buy" ? "text-[#C8CCF0]" : "text-red-300"}`}>
             {alert.side.toUpperCase()} · {alert.indicatorLabel}
           </p>
           <p className="mt-0.5 font-mono text-[10px] text-zinc-300">
@@ -451,9 +451,9 @@ function SideChip({ side, active, onClick }: { side: AlertSide; active: boolean;
       className={`h-8 rounded-md border font-mono text-[11px] ${
         active
           ? buy
-            ? "border-[#00FF66]/40 bg-[#00FF66]/10 text-[#00FF66]"
+            ? "border-[#C8CCF0]/40 bg-[#C8CCF0]/10 text-[#C8CCF0]"
             : "border-red-400/40 bg-red-400/10 text-red-300"
-          : "border-[#1F1F2E] text-zinc-500 hover:text-zinc-200"
+          : "border-[#38384a] text-zinc-500 hover:text-zinc-200"
       }`}
     >
       {side.toUpperCase()}
@@ -467,7 +467,7 @@ function ModeChip({ label, on, onClick }: { label: string; on: boolean; onClick:
       type="button"
       onClick={onClick}
       className={`h-7 rounded-md border font-mono text-[10px] ${
-        on ? "border-[#2962ff]/40 text-[#8ab4ff]" : "border-[#1F1F2E] text-zinc-500 hover:text-zinc-200"
+        on ? "border-[#2962ff]/40 text-[#8ab4ff]" : "border-[#38384a] text-zinc-500 hover:text-zinc-200"
       }`}
     >
       {label}
@@ -491,7 +491,7 @@ function ChannelChip({
       type="button"
       onClick={onClick}
       className={`inline-flex h-7 items-center gap-1 rounded-md border px-2 font-mono text-[10px] ${
-        on ? "border-[#00FF66]/35 text-[#00FF66]" : "border-[#1F1F2E] text-zinc-500 hover:text-zinc-200"
+        on ? "border-[#C8CCF0]/35 text-[#C8CCF0]" : "border-[#38384a] text-zinc-500 hover:text-zinc-200"
       }`}
     >
       {icon}
@@ -518,7 +518,7 @@ function Field({
         type={secret ? "password" : "text"}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="h-7 w-full rounded border border-[#1F1F2E] bg-[#0A0A0F] px-2 font-mono text-[11px] text-white outline-none"
+        className="h-7 w-full rounded border border-[#38384a] bg-[#3a3a5c] px-2 font-mono text-[11px] text-white outline-none"
       />
     </label>
   );

@@ -1,5 +1,17 @@
-import { mesaDeskSnapshot, universeAssetForTicker, type MesaDeskSnapshot } from "@/lib/mesaDeskSnapshot";
-import { type CapBand, type UniverseAsset } from "@/lib/mockScreenerData";
+import {
+  mesaDeskSnapshot,
+  universeAssetForTicker,
+  type MesaDeskSnapshot,
+  type MesaSignalSide,
+} from "@/lib/mesaDeskSnapshot";
+import {
+  findAsset,
+  patternLabel,
+  supertrendLabel,
+  timingLabel,
+  type CapBand,
+  type UniverseAsset,
+} from "@/lib/mockScreenerData";
 import { formatVolume } from "@/components/screener/screenerUi";
 
 export type MesaRecommendation = "strong_buy" | "buy" | "neutral" | "sell";
@@ -10,13 +22,31 @@ export interface CarteraTickerRow {
   price: number;
   changePct: number;
   volume: number;
+  volumeLabel: string;
+  rvol: number;
+  score: number;
+  rsi: number;
+  setupRR: number;
+  atrPct: number;
+  sector: string | null;
   pe: number | null;
   marketCapLabel: string;
   metricsLabel: string;
   currency: string;
+  mesaSignal: MesaSignalSide;
   recommendation: MesaRecommendation;
   recommendationLabel: string;
   desk: MesaDeskSnapshot;
+  priceTarget: number;
+  patternLabel: string;
+  timingLabel: string;
+  supertrendLabel: string;
+  keyLevelDistancePct: number;
+  adrPct: number;
+  forwardPe: number;
+  peg: number;
+  epsGrowthYoy: number;
+  daysToEarnings: number;
 }
 
 const CAP_LABEL: Record<CapBand, string> = {
@@ -72,7 +102,7 @@ export function mesaRecommendation(asset: UniverseAsset): {
 
 export function buildCarteraRow(ticker: string): CarteraTickerRow {
   const desk = mesaDeskSnapshot(ticker);
-  const asset = universeAssetForTicker(ticker);
+  const asset = findAsset(ticker) ?? universeAssetForTicker(ticker);
 
   const rec = mesaRecommendation(asset);
   const pe = asset.assetClass === "equity" && asset.pe > 0 ? asset.pe : null;
@@ -86,13 +116,31 @@ export function buildCarteraRow(ticker: string): CarteraTickerRow {
     price: desk.price,
     changePct: desk.changePct,
     volume: asset.volume,
+    volumeLabel: vol,
+    rvol: asset.rvol,
+    score: asset.score,
+    rsi: asset.rsi,
+    setupRR: asset.setupRR,
+    atrPct: asset.atrPct,
+    sector: asset.sector ?? null,
     pe,
     marketCapLabel: cap,
     metricsLabel,
     currency: currencyFor(asset),
+    mesaSignal: desk.signal,
     recommendation: rec.recommendation,
     recommendationLabel: rec.label,
     desk,
+    priceTarget: desk.target,
+    patternLabel: patternLabel(asset.pattern),
+    timingLabel: timingLabel(asset.timing),
+    supertrendLabel: supertrendLabel(asset.supertrend),
+    keyLevelDistancePct: asset.keyLevelDistancePct,
+    adrPct: asset.adrPct,
+    forwardPe: asset.forwardPe,
+    peg: asset.peg,
+    epsGrowthYoy: asset.epsGrowthYoy,
+    daysToEarnings: asset.daysToEarnings,
   };
 }
 

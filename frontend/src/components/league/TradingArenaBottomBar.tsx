@@ -1,5 +1,6 @@
 "use client";
 
+import { LevelToggle } from "@/components/league/LevelToggle";
 import { ChevronDown, Pause, Play, SkipForward, TrendingDown, TrendingUp } from "lucide-react";
 import type { ArenaRiskCaps } from "@/lib/tradingLeagueTypes";
 import type { ReplaySpeed } from "@/lib/replayEngine";
@@ -21,9 +22,22 @@ interface TradingArenaBottomBarProps {
   onSell: () => void;
   onClose: () => void;
   qty: number;
+  maxQty: number;
   onQty: (qty: number) => void;
+  sl: string;
+  tp: string;
+  onSl: (value: string) => void;
+  onTp: (value: string) => void;
+  slPlaceholder?: string;
+  tpPlaceholder?: string;
+  onPresetLevels?: () => void;
+  slEnabled: boolean;
+  tpEnabled: boolean;
+  onToggleSl: () => void;
+  onToggleTp: () => void;
   riskCaps: ArenaRiskCaps;
   riskBlocked?: string | null;
+  mkArena?: boolean;
 }
 
 export function TradingArenaBottomBar({
@@ -42,28 +56,48 @@ export function TradingArenaBottomBar({
   onSell,
   onClose,
   qty,
+  maxQty,
   onQty,
+  sl,
+  tp,
+  onSl,
+  onTp,
+  slPlaceholder,
+  tpPlaceholder,
+  onPresetLevels,
+  slEnabled,
+  tpEnabled,
+  onToggleSl,
+  onToggleTp,
   riskCaps,
   riskBlocked,
+  mkArena,
 }: TradingArenaBottomBarProps) {
   return (
-    <div className="shrink-0 border-t border-[#1F1F2E] bg-[#0A0A0F]">
+    <div
+      className={[
+        "avizor-arena-bottom-bar shrink-0 border-t shadow-[0_-8px_28px_rgba(0,0,0,0.45)]",
+        mkArena
+          ? "border-orange-950/70 bg-gradient-to-t from-[#0a0304] via-[#1a0708] to-[#2d0c0c]"
+          : "border-[#6e6ea8]/40 bg-gradient-to-t from-[#1a1a2e] via-[#252538] to-[#2e2e48]",
+      ].join(" ")}
+    >
       <button
         type="button"
         onClick={onToggleBar}
-        className="flex h-7 w-full items-center justify-center gap-1 font-mono text-[10px] uppercase tracking-[0.16em] text-zinc-500 hover:text-zinc-300"
+        className="flex h-8 w-full items-center justify-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-[#d0d4f8]/85 hover:text-[#d0d4f8]"
       >
         Replay & ejecución
-        <ChevronDown className={`h-3 w-3 transition ${barOpen ? "rotate-180" : ""}`} />
+        <ChevronDown className={`h-3.5 w-3.5 transition ${barOpen ? "rotate-180" : ""}`} />
       </button>
       {barOpen ? (
-        <div className="space-y-2 px-3 pb-3">
-          <div className="flex h-12 flex-wrap items-center gap-2">
+        <div className="space-y-3 px-3 pb-3">
+          <div className="flex h-12 flex-wrap items-center gap-2 rounded-lg border border-white/[0.07] bg-black/25 px-2 py-1.5">
             <button
               type="button"
               onClick={onPlayToggle}
               disabled={total < 1}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-[#1F1F2E] text-[#00FF66] disabled:opacity-40"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-[#6e6ea8]/40 bg-[#2e2e48] text-[#d0d4f8] shadow-sm disabled:opacity-40"
             >
               {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
             </button>
@@ -71,45 +105,100 @@ export function TradingArenaBottomBar({
               type="button"
               onClick={onStep}
               disabled={playing || total < 1}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-[#1F1F2E] text-zinc-300 disabled:opacity-40"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-[#6e6ea8]/40 bg-[#2e2e48] text-zinc-100 disabled:opacity-40"
             >
               <SkipForward className="h-4 w-4" />
             </button>
-            <div className="flex rounded-md border border-[#1F1F2E] p-0.5">
+            <div className="flex rounded-md border border-[#6e6ea8]/35 bg-[#1c1c2c]/80 p-0.5">
               {REPLAY_SPEEDS.map((item) => (
                 <button
                   key={item}
                   type="button"
                   onClick={() => onSpeed(item)}
-                  className={`h-8 px-2 font-mono text-[11px] ${
-                    speed === item ? "rounded bg-[#00FF66]/15 text-[#00FF66]" : "text-zinc-500"
+                  className={`h-8 min-w-[2rem] px-2 font-mono text-[11px] font-semibold ${
+                    speed === item
+                      ? "rounded bg-[#d0d4f8] text-[#1a1a2e]"
+                      : "text-zinc-300 hover:text-zinc-50"
                   }`}
                 >
                   {item}x
                 </button>
               ))}
             </div>
-            <p className="font-mono text-[11px] text-zinc-500">
-              Vela {cursor}/{total}
+            <p className="ml-1 font-mono text-[12px] font-medium tabular-nums text-zinc-200">
+              Vela{" "}
+              <span className="text-[#d0d4f8]">
+                {cursor}/{total}
+              </span>
             </p>
           </div>
 
-          <div className="flex flex-wrap items-end gap-3 border-t border-[#1F1F2E]/80 pt-2">
-            <label className="font-mono text-[10px] text-zinc-500">
+          <div className="flex flex-wrap items-end gap-3 rounded-lg border border-white/[0.07] bg-black/20 px-2 pb-2 pt-3">
+            <label className="font-mono text-[10px] font-semibold uppercase tracking-wide text-zinc-300">
               Size
               <input
                 type="number"
                 min={1}
+                max={maxQty}
+                step={1}
                 value={qty}
-                onChange={(e) => onQty(Math.max(1, Number(e.target.value) || 1))}
-                className="mt-1 block h-8 w-20 rounded border border-[#1F1F2E] bg-[#050508] px-2 text-[12px] text-white"
+                onChange={(e) => onQty(Number(e.target.value))}
+                onBlur={(e) => onQty(Number(e.target.value))}
+                className="mt-1 block h-9 w-24 rounded-md border border-[#6e6ea8]/40 bg-[#161622] px-2 text-[13px] font-medium tabular-nums text-zinc-50"
               />
+              <span className="mt-0.5 block text-[9px] font-medium tabular-nums text-zinc-500">
+                máx. {maxQty.toLocaleString("es-ES")}
+              </span>
             </label>
-            <p className="text-[10px] text-zinc-500">
-              Tope: <span className="text-zinc-300">{riskCaps.label}</span>
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-[10px] font-semibold uppercase tracking-wide text-rose-200/90">
+                  Stop Loss
+                </span>
+                <LevelToggle label="SL" active={slEnabled} onToggle={onToggleSl} tone="sl" />
+              </div>
+              <input
+                value={sl}
+                disabled={!slEnabled}
+                onChange={(e) => onSl(e.target.value)}
+                placeholder={slPlaceholder ?? "precio SL"}
+                className="block h-9 w-32 rounded-md border border-rose-400/40 bg-[#161622] px-2 text-[13px] font-medium text-zinc-50 placeholder:text-zinc-500 disabled:cursor-not-allowed disabled:border-zinc-700 disabled:bg-zinc-900/60 disabled:text-zinc-600"
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-[10px] font-semibold uppercase tracking-wide text-emerald-200/90">
+                  Take Profit
+                </span>
+                <LevelToggle label="TP" active={tpEnabled} onToggle={onToggleTp} tone="tp" />
+              </div>
+              <input
+                value={tp}
+                disabled={!tpEnabled}
+                onChange={(e) => onTp(e.target.value)}
+                placeholder={tpPlaceholder ?? "precio TP"}
+                className="block h-9 w-32 rounded-md border border-emerald-400/40 bg-[#161622] px-2 text-[13px] font-medium text-zinc-50 placeholder:text-zinc-500 disabled:cursor-not-allowed disabled:border-zinc-700 disabled:bg-zinc-900/60 disabled:text-zinc-600"
+              />
+            </div>
+            {onPresetLevels ? (
+              <button
+                type="button"
+                onClick={onPresetLevels}
+                className="h-9 rounded-md border border-[#6e6ea8]/45 bg-[#2e2e48] px-2.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-zinc-200 hover:border-[#d0d4f8]/50 hover:text-[#d0d4f8]"
+              >
+                SL/TP −2% / +4%
+              </button>
+            ) : null}
+            <p className="max-w-[14rem] text-[11px] leading-snug text-zinc-300">
+              Tope: <span className="font-medium text-zinc-100">{riskCaps.label}</span>
+              {hasPosition ? (
+                <span className="mt-1 block text-[10px] text-[#d0d4f8]/80">
+                  Activa SL/TP con ON y arrastra la línea en el gráfico
+                </span>
+              ) : null}
             </p>
-            {riskBlocked ? <p className="text-[10px] text-amber-400">{riskBlocked}</p> : null}
-            <div className="ml-auto flex flex-wrap gap-2">
+            {riskBlocked ? <p className="text-[11px] font-medium text-amber-300">{riskBlocked}</p> : null}
+            <div className="ml-auto flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 disabled={!canTrade || hasPosition}
@@ -132,9 +221,9 @@ export function TradingArenaBottomBar({
                 type="button"
                 disabled={!hasPosition}
                 onClick={onClose}
-                className="rounded-md border border-zinc-700 px-3 py-2 font-mono text-[11px] uppercase text-zinc-300 disabled:opacity-40"
+                className="inline-flex h-10 items-center rounded-md bg-orange-500 px-4 font-mono text-[11px] font-bold uppercase tracking-wide text-black shadow-[0_0_14px_rgba(249,115,22,0.3)] hover:bg-orange-400 disabled:opacity-40 disabled:shadow-none"
               >
-                Cerrar
+                Cerrar posición
               </button>
             </div>
           </div>

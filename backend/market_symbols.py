@@ -85,6 +85,7 @@ ALIASES: dict[str, str] = {
     "TRX": "TRX-USD",
     "MATIC": "MATIC-USD",
     "POL": "POL-USD",
+    "USAJPY": "USDJPY=X",
 }
 
 FOREX_PAIRS = {

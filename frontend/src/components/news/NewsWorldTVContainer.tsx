@@ -164,7 +164,7 @@ export function NewsWorldTVContainer({ ticker, agentBrief }: NewsWorldTVContaine
             <div className="space-y-2 px-1">
               {newsError ? <p className="rounded border border-red-500/40 bg-black p-2 text-[11px] text-red-300">{newsError}</p> : null}
               {headlines.length === 0 && !newsError ? (
-                <p className="rounded border border-[#1F1F2E] bg-black p-2 font-mono text-[11px] text-zinc-500">Cargando telex…</p>
+                <p className="rounded border border-[#38384a] bg-black p-2 font-mono text-[11px] text-zinc-500">Cargando telex…</p>
               ) : null}
               {headlines.map((item) => (
                 <a
@@ -172,7 +172,7 @@ export function NewsWorldTVContainer({ ticker, agentBrief }: NewsWorldTVContaine
                   href={item.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="block rounded-md border border-[#1F1F2E] bg-black px-2.5 py-2 hover:border-[#00FF66]/40"
+                  className="block rounded-md border border-[#38384a] bg-black px-2.5 py-2 hover:border-[#C8CCF0]/40"
                 >
                   <p className="font-mono text-[9px] uppercase tracking-wide text-zinc-500">
                     {item.source} · {formatNewsTime(item.published)}
@@ -184,8 +184,8 @@ export function NewsWorldTVContainer({ ticker, agentBrief }: NewsWorldTVContaine
             </div>
 
             <SectionLabel>Mesa de analistas</SectionLabel>
-            <div className="mb-3 rounded-md border border-[#1F1F2E] bg-black p-2.5">
-              <div className="mb-2 flex items-center gap-1.5 text-[#00FF66]">
+            <div className="mb-3 rounded-md border border-[#38384a] bg-black p-2.5">
+              <div className="mb-2 flex items-center gap-1.5 text-[#C8CCF0]">
                 <Bot className="h-3.5 w-3.5" />
                 <p className="font-mono text-[10px] uppercase tracking-[0.14em]">{agentBrief?.ticker ?? ticker}</p>
               </div>
@@ -210,7 +210,7 @@ export function NewsWorldTVContainer({ ticker, agentBrief }: NewsWorldTVContaine
             </SectionLabel>
             <ul className="space-y-2 px-1 pb-3">
               {agenda.map((item) => (
-                <li key={`${item.when}-${item.title}`} className="flex gap-2 rounded-md border border-[#1F1F2E] bg-black px-2 py-1.5">
+                <li key={`${item.when}-${item.title}`} className="flex gap-2 rounded-md border border-[#38384a] bg-black px-2 py-1.5">
                   <span
                     className={`mt-0.5 h-2 w-2 shrink-0 rounded-full ${
                       item.impact === "high" ? "bg-[#FF3366]" : "bg-[#FFD700]"
@@ -224,7 +224,7 @@ export function NewsWorldTVContainer({ ticker, agentBrief }: NewsWorldTVContaine
               ))}
             </ul>
         </div>
-        <div className="flex min-h-0 flex-col overflow-hidden rounded-md border border-[#1F1F2E] bg-black p-1.5">
+        <div className="flex min-h-0 flex-col overflow-hidden rounded-md border border-[#38384a] bg-black p-1.5">
           <WorldTvPlayer channelId={channel} onChannel={setChannel} detached={detached} onDetach={detach} />
         </div>
       </div>
@@ -234,7 +234,7 @@ export function NewsWorldTVContainer({ ticker, agentBrief }: NewsWorldTVContaine
 
 function Metric({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded border border-[#1F1F2E] bg-black px-2 py-1.5">
+    <div className="rounded border border-[#38384a] bg-black px-2 py-1.5">
       <p className="font-mono text-[9px] uppercase tracking-wider text-zinc-500">{label}</p>
       <p className="font-mono text-sm text-zinc-100">{value}</p>
     </div>

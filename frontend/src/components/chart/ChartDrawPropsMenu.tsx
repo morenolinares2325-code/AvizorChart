@@ -42,7 +42,7 @@ export function ChartDrawPropsMenu({
         boxShadow: light
           ? "0 12px 32px rgba(24,24,27,0.16)"
           : "0 12px 32px rgba(0,0,0,0.55)",
-        color: light ? "#18181b" : "#e4e4e7",
+        color: light ? "#3a3a5c" : "#e4e4e7",
       }}
     >
       <div className="flex items-center gap-1" role="group" aria-label="Grosor">
@@ -56,7 +56,7 @@ export function ChartDrawPropsMenu({
               onClick={() => onWidth(item.width)}
               className="flex h-8 w-8 items-center justify-center rounded border"
               style={{
-                borderColor: on ? (light ? "#18181b" : "#f4f4f5") : light ? "#d4d4d8" : "#3f3f46",
+                borderColor: on ? (light ? "#3a3a5c" : "#f4f4f5") : light ? "#d4d4d8" : "#3f3f46",
                 background: on ? (light ? "#f4f4f5" : "#27272a") : "transparent",
               }}
             >
@@ -64,7 +64,7 @@ export function ChartDrawPropsMenu({
                 className="block w-4 rounded-full"
                 style={{
                   height: `${item.width}px`,
-                  background: light ? "#18181b" : "#e4e4e7",
+                  background: light ? "#3a3a5c" : "#e4e4e7",
                 }}
               />
             </button>
@@ -88,8 +88,8 @@ export function ChartDrawPropsMenu({
                 className="h-4 w-4 rounded-full border"
                 style={{
                   background: item.color,
-                  borderColor: on ? (light ? "#18181b" : "#ffffff") : light ? "#d4d4d8" : "#3f3f46",
-                  boxShadow: on ? `0 0 0 2px ${light ? "#ffffff" : "#0A0A0F"}, 0 0 0 3px ${light ? "#18181b" : "#ffffff"}` : undefined,
+                  borderColor: on ? (light ? "#3a3a5c" : "#ffffff") : light ? "#d4d4d8" : "#3f3f46",
+                  boxShadow: on ? `0 0 0 2px ${light ? "#ffffff" : "#3a3a5c"}, 0 0 0 3px ${light ? "#3a3a5c" : "#ffffff"}` : undefined,
                 }}
               />
             );

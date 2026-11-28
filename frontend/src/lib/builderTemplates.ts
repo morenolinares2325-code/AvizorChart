@@ -157,6 +157,146 @@ export default { name };
 `,
   },
   {
+    id: "vol-buysell",
+    section: "volumetria",
+    label: "Vol Buy/Sell",
+    name: "Volumen Buy/Sell + SMA",
+    source: `// 24H Vol — AvizorChart Builder
+// Histograma Buy/Sell con intensidad dinámica + SMA(20) volumen
+
+// Compatibilidad dual: en contexto de registro solo existen chart y data.
+// Si volume no está disponible, salimos limpio sin romper el registro.
+if (typeof volume === 'undefined' || !volume || !volume.length) return;
+
+const len = data.length;
+const smaPeriod = 20;
+
+// SMA(20) del volumen
+const volSma = new Array(len).fill(0);
+for (let i = smaPeriod - 1; i < len; i++) {
+  let sum = 0;
+  for (let j = i - smaPeriod + 1; j <= i; j++) sum += (volume[j] || 0);
+  volSma[i] = sum / smaPeriod;
+}
+
+// Histograma con color Buy (verde) / Sell (rojo) e intensidad por volumen relativo
+const HS = typeof HistogramSeries !== 'undefined' ? HistogramSeries : 'histogram';
+const volSeries = chart.addSeries(HS, {
+  priceLineVisible: false,
+  lastValueVisible: false,
+  title: 'Volumen',
+}, 1);
+
+const volData = [];
+for (let i = 0; i < len; i++) {
+  const isBull = data[i].close >= data[i].open;
+  const avg     = volSma[i] || 1;
+  const rel     = Math.min(volume[i] / avg, 2.5);
+  const alpha   = Math.min(Math.round(70 + rel * 70), 230);
+  const hex     = alpha.toString(16).padStart(2, '0');
+  volData.push({
+    time : data[i].time,
+    value: volume[i] || 0,
+    color: isBull ? '#0ecb81' + hex : '#f6465d' + hex,
+  });
+}
+volSeries.setData(volData);
+
+// Línea SMA(20) del volumen
+const LS = typeof LineSeries !== 'undefined' ? LineSeries : 'line';
+const smaSeries = chart.addSeries(LS, {
+  color          : '#FFCA28',
+  lineWidth      : 1,
+  priceLineVisible: false,
+  lastValueVisible: false,
+  title          : 'Vol SMA 20',
+}, 1);
+
+const smaData = [];
+for (let i = smaPeriod - 1; i < len; i++) {
+  smaData.push({ time: data[i].time, value: volSma[i] });
+}
+smaSeries.setData(smaData);
+`,
+  },
+  {
+    id: "supertrend-buysell",
+    section: "tendencia",
+    label: "ST Buy/Sell",
+    name: "SuperTrend Buy/Sell",
+    source: `// SuperTrend Buy/Sell — AvizorChart Builder
+// Etiquetas BUY / SELL en el gráfico principal
+// Parámetros: 14 períodos · 1.4 multiplicador
+
+const period = 14;
+const mult   = 1.4;
+const len    = data.length;
+
+// ── 1. ATR (suavizado Wilder) ──────────────────────
+const tr  = new Array(len).fill(0);
+const atr = new Array(len).fill(0);
+tr[0]  = data[0].high - data[0].low;
+atr[0] = tr[0];
+for (let i = 1; i < len; i++) {
+  tr[i] = Math.max(
+    data[i].high - data[i].low,
+    Math.abs(data[i].high - data[i - 1].close),
+    Math.abs(data[i].low  - data[i - 1].close),
+  );
+  atr[i] = (atr[i - 1] * (period - 1) + tr[i]) / period;
+}
+
+// ── 2. Bandas y dirección ─────────────────────────
+const upper = new Array(len).fill(0);
+const lower = new Array(len).fill(0);
+const dir   = new Array(len).fill(-1);
+
+for (let i = 0; i < len; i++) {
+  const m = (data[i].high + data[i].low) / 2;
+  upper[i] = m + mult * atr[i];
+  lower[i] = m - mult * atr[i];
+}
+
+dir[0] = data[0].close > upper[0] ? 1 : -1;
+
+for (let i = 1; i < len; i++) {
+  const pc = data[i - 1].close;
+  lower[i] = (lower[i] > lower[i - 1] || pc < lower[i - 1]) ? lower[i] : lower[i - 1];
+  upper[i] = (upper[i] < upper[i - 1] || pc > upper[i - 1]) ? upper[i] : upper[i - 1];
+  if (dir[i - 1] === 1) {
+    dir[i] = data[i].close < lower[i] ? -1 : 1;
+  } else {
+    dir[i] = data[i].close > upper[i] ? 1 : -1;
+  }
+}
+
+// ── 3. Serie invisible + etiquetas BUY / SELL ────
+const LS  = typeof LineSeries !== 'undefined' ? LineSeries : 'line';
+const ser = chart.addSeries(LS, {
+  priceLineVisible : false,
+  lastValueVisible : false,
+  color            : 'rgba(0,0,0,0)',
+  lineWidth        : 1,
+  crosshairMarkerVisible: false,
+  title            : '',
+}, 0);
+
+const pts     = [];
+const markers = [];
+for (let i = 0; i < len; i++) {
+  pts.push({ time: data[i].time, value: data[i].close });
+  if (i > 0 && dir[i] === 1 && dir[i - 1] === -1) {
+    markers.push({ time: data[i].time, position: 'belowBar', color: '#26A69A', shape: 'arrowUp',   text: 'BUY'  });
+  }
+  if (i > 0 && dir[i] === -1 && dir[i - 1] === 1) {
+    markers.push({ time: data[i].time, position: 'aboveBar', color: '#EF5350', shape: 'arrowDown', text: 'SELL' });
+  }
+}
+ser.setData(pts);
+createSeriesMarkers(ser, markers);
+`,
+  },
+  {
     id: "rsi-zones",
     section: "osciladores",
     label: "RSI zonas",

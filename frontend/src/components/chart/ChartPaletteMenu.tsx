@@ -2,6 +2,7 @@
 
 import { Palette } from "lucide-react";
 import { ChartVisualStudio } from "@/components/chart/ChartVisualStudio";
+import type { ChartChromeFrameId } from "@/components/chart/chartChromeFrame";
 import { normalizeChartTheme, saveChartTheme, type ChartVisualTheme } from "@/components/chart/chartVisualTheme";
 
 interface ChartPaletteMenuProps {
@@ -9,9 +10,11 @@ interface ChartPaletteMenuProps {
   onToggle: () => void;
   theme: ChartVisualTheme;
   onTheme: (next: ChartVisualTheme) => void;
+  chromeFrame?: ChartChromeFrameId;
+  onChromeFrame?: (id: ChartChromeFrameId) => void;
 }
 
-export function ChartPaletteMenu({ open, onToggle, theme, onTheme }: ChartPaletteMenuProps) {
+export function ChartPaletteMenu({ open, onToggle, theme, onTheme, chromeFrame, onChromeFrame }: ChartPaletteMenuProps) {
   return (
     <div className="relative shrink-0">
       <button
@@ -20,7 +23,7 @@ export function ChartPaletteMenu({ open, onToggle, theme, onTheme }: ChartPalett
         title="Paleta visual"
         className={`inline-flex h-8 w-8 items-center justify-center rounded-md ${
           open || theme.neon > 0
-            ? "bg-[#00FF66]/10 text-[#00FF66]"
+            ? "bg-[#C8CCF0]/10 text-[#C8CCF0]"
             : "text-zinc-300 hover:bg-white/[0.06] hover:text-white"
         }`}
       >
@@ -29,10 +32,12 @@ export function ChartPaletteMenu({ open, onToggle, theme, onTheme }: ChartPalett
       {open ? (
         <div
           data-chrome="menu"
-          className="absolute right-0 top-full z-[90] mt-1 w-[22rem] max-h-[min(78vh,40rem)] overflow-y-auto rounded-lg border border-[#1F1F2E] bg-[#0A0A0F] p-3 shadow-[0_18px_48px_rgba(0,0,0,0.58)]"
+          className="absolute right-0 top-full z-[90] mt-1 w-[22rem] max-h-[min(78vh,40rem)] overflow-y-auto rounded-lg border border-[#38384a] bg-[#3a3a5c] p-3 shadow-[0_18px_48px_rgba(0,0,0,0.58)]"
         >
           <ChartVisualStudio
             theme={theme}
+            chromeFrame={chromeFrame}
+            onChromeFrame={onChromeFrame}
             onTheme={(next) => {
               const normalized = normalizeChartTheme(next);
               onTheme(normalized);

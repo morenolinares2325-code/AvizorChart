@@ -1,20 +1,35 @@
 "use client";
 
-import { Bell, Camera, Landmark, Layers, MessageSquare, Moon, Palette, Settings, Star, ScrollText, Sun, Tv } from "lucide-react";
+import {
+  Bell,
+  Briefcase,
+  Camera,
+  Landmark,
+  Layers,
+  Maximize2,
+  Minimize2,
+  Moon,
+  Palette,
+  Settings,
+  ScrollText,
+  Sun,
+  Tv,
+  Bot,
+} from "lucide-react";
 import type { RightUtilId } from "@/components/chart/chartTypes";
 import { RIGHT_UTIL_TOOLS } from "@/components/chart/chartTypes";
 import type { ChartScheme } from "@/components/chart/chartVisualTheme";
 
-const ICONS: Record<RightUtilId, typeof Star> = {
-  watchlist: Star,
+const ICONS: Record<RightUtilId, typeof Briefcase> = {
+  carteras: Briefcase,
   news: Tv,
   editor: Palette,
   profiles: Layers,
   alerts: Bell,
   fundamentals: Landmark,
-  chat: MessageSquare,
   orders: ScrollText,
   settings: Settings,
+  mt5: Bot,
 };
 
 interface ChartRightRailProps {
@@ -23,20 +38,57 @@ interface ChartRightRailProps {
   scheme: ChartScheme;
   onScheme: (scheme: ChartScheme) => void;
   onCapture: () => void;
+  chartImmersive?: boolean;
+  onToggleImmersive?: () => void;
 }
 
 function railBtn(on: boolean): string {
   return `flex h-8 w-8 items-center justify-center rounded-md transition ${
     on
-      ? "bg-[#00FF66]/10 text-[#00FF66] shadow-[inset_0_0_0_1px_rgba(0,255,102,0.32)]"
+      ? "bg-[#C8CCF0]/10 text-[#C8CCF0] shadow-[inset_0_0_0_1px_rgba(0,255,102,0.32)]"
       : "text-zinc-200 hover:bg-white/[0.06] hover:text-white"
   }`;
 }
 
-export function ChartRightRail({ active, onActive, scheme, onScheme, onCapture }: ChartRightRailProps) {
+export function ChartRightRail({
+  active,
+  onActive,
+  scheme,
+  onScheme,
+  onCapture,
+  chartImmersive = false,
+  onToggleImmersive,
+}: ChartRightRailProps) {
   return (
-    <aside data-chrome="rail" className="flex w-11 shrink-0 flex-col items-center gap-0.5 border-l border-[#1F1F2E] bg-[#050508] py-2">
-      {RIGHT_UTIL_TOOLS.map((tool) => {
+    <aside data-chrome="rail" className="flex w-11 shrink-0 flex-col items-center gap-0.5 border-l border-[#38384a] bg-[#2e2e48] py-2">
+      {onToggleImmersive ? (
+        <button
+          type="button"
+          title={
+            chartImmersive
+              ? "Salir de pantalla completa (Esc)"
+              : "Pantalla completa del monitor (solo gráfico)"
+          }
+          aria-label={chartImmersive ? "Salir de pantalla completa" : "Pantalla completa del monitor"}
+          onClick={onToggleImmersive}
+          className={railBtn(chartImmersive)}
+        >
+          {chartImmersive ? (
+            <Minimize2 className="h-[17px] w-[17px]" strokeWidth={1.75} />
+          ) : (
+            <Maximize2 className="h-[17px] w-[17px]" strokeWidth={1.75} />
+          )}
+        </button>
+      ) : null}
+      <button
+        type="button"
+        title="Carteras"
+        onClick={() => onActive("carteras")}
+        className={railBtn(active === "carteras")}
+      >
+        <Briefcase className="h-[17px] w-[17px]" strokeWidth={1.75} />
+      </button>
+      {RIGHT_UTIL_TOOLS.filter((tool) => tool.id !== "carteras").map((tool) => {
         const Icon = ICONS[tool.id];
         const on = active === tool.id;
         return (

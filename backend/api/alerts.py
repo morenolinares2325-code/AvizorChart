@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import smtplib
 import ssl
 import urllib.error
@@ -10,10 +11,26 @@ import urllib.request
 from email.message import EmailMessage
 from typing import Literal, Optional
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
+from security import check_rate, rate_limit
+
 router = APIRouter(prefix="/api/alerts", tags=["Alertas"])  # notify telegram / email
+
+_EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
+
+
+def _limpio(texto: str, max_len: int) -> str:
+    """Una sola línea y longitud acotada (evita inyección de cabeceras y mensajes gigantes)."""
+    return re.sub(r"[\r\n]+", " ", texto or "").strip()[:max_len]
+
+
+def _max_por_hora() -> int:
+    try:
+        return int(os.getenv("ALERT_MAX_POR_HORA", "30"))
+    except ValueError:
+        return 30
 
 
 
@@ -29,7 +46,7 @@ class NotifyIn(BaseModel):
     email_to: Optional[str] = Field(default=None, max_length=200)
 
 
-@router.post("/notify")
+@router.post("/notify", dependencies=[Depends(rate_limit("alerts_notify", 30, 60))])
 def notify(payload: NotifyIn):
     errors: list[str] = []
     sent: list[str] = []
@@ -57,7 +74,10 @@ def _send_telegram(payload: NotifyIn) -> Optional[str]:
     chat = (payload.telegram_chat or os.getenv("TELEGRAM_CHAT_ID") or "").strip()
     if not token or not chat:
         return "Telegram: falta token o chat id"
-    text = f"{payload.title}\n{payload.message}"
+    # Si se usa el bot del servidor, tope por chat para que no sirva de altavoz a terceros.
+    if not (payload.telegram_token or "").strip() and not check_rate(f"tg|{chat}", _max_por_hora(), 3600):
+        return "Telegram: límite de avisos por hora alcanzado para este chat"
+    text = f"{_limpio(payload.title, 200)}\n{(payload.message or '')[:3000]}"
     url = f"https://api.telegram.org/bot{token}/sendMessage"
     body = urllib.parse.urlencode({"chat_id": chat, "text": text}).encode("utf-8")
     request = urllib.request.Request(url, data=body, method="POST")
@@ -82,13 +102,20 @@ def _send_email(payload: NotifyIn) -> Optional[str]:
     port = int(os.getenv("SMTP_PORT", "587") or "587")
     if not dest:
         return "Email: falta destino"
+    if not _EMAIL_RE.match(dest):
+        return "Email: dirección de destino no válida"
+    permitidos = {d.strip().lower() for d in (os.getenv("ALERT_EMAIL_ALLOWLIST") or "").split(",") if d.strip()}
+    if permitidos and dest.lower() not in permitidos:
+        return "Email: destino no autorizado en este servidor"
+    if not check_rate(f"mail|{dest.lower()}", _max_por_hora(), 3600):
+        return "Email: límite de avisos por hora alcanzado para este destino"
     if not host or not mail_from:
         return "Email: configura SMTP_HOST / SMTP_FROM en backend/.env"
     message = EmailMessage()
-    message["Subject"] = f"AvizorChart {payload.title}"
+    message["Subject"] = f"AvizorChart {_limpio(payload.title, 150)}"
     message["From"] = mail_from
     message["To"] = dest
-    message.set_content(f"{payload.message}\n\nActivo: {payload.ticker}\nCanal: AvizorChart")
+    message.set_content(f"{(payload.message or '')[:3000]}\n\nActivo: {_limpio(payload.ticker, 32)}\nCanal: AvizorChart")
     try:
         if port == 465:
             with smtplib.SMTP_SSL(host, port, context=ssl.create_default_context(), timeout=8) as smtp:

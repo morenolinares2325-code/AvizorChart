@@ -35,8 +35,8 @@ export function PracticeChart({
         attributionLogo: false,
       },
       grid: {
-        vertLines: { color: "#1F1F2E" },
-        horzLines: { color: "#1F1F2E" },
+        vertLines: { color: "#38384a" },
+        horzLines: { color: "#38384a" },
       },
     });
     const series = chart.addSeries(CandlestickSeries, {

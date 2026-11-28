@@ -20,6 +20,54 @@ const backendOrigin = process.env.AVIZOR_API_URL ?? "http://127.0.0.1:8000";
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  compress: true,
+
+  async headers() {
+    return [
+      // Assets estáticos: caché agresiva (contenido hasheado por Next.js)
+      {
+        source: "/_next/static/:path*",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
+        ],
+      },
+      // Imágenes y fuentes públicas
+      {
+        source: "/brand/:path*",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=3600" },
+        ],
+      },
+      {
+        source: "/team/:path*",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=3600" },
+        ],
+      },
+      // Datos de mercado: caché corta coherente con el TTL del backend
+      {
+        source: "/api/market/:path*",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=60, stale-while-revalidate=120" },
+        ],
+      },
+      // Patrones técnicos: caché 5 min
+      {
+        source: "/api/patterns/:path*",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=300, stale-while-revalidate=600" },
+        ],
+      },
+      // Auth: nunca cachear
+      {
+        source: "/api/auth/:path*",
+        headers: [
+          { key: "Cache-Control", value: "no-store" },
+        ],
+      },
+    ];
+  },
+
   transpilePackages: ["lightweight-charts", "lightweight-charts-indicators"],
 
   async rewrites() {
@@ -30,6 +78,20 @@ const nextConfig = {
       { source: "/api/builder/:path*", destination: `${backendOrigin}/api/builder/:path*` },
       { source: "/api/academy/:path*", destination: `${backendOrigin}/api/academy/:path*` },
       { source: "/api/indicators/:path*", destination: `${backendOrigin}/api/indicators/:path*` },
+      { source: "/api/screener/:path*", destination: `${backendOrigin}/api/screener/:path*` },
+      { source: "/api/analizar/:path*", destination: `${backendOrigin}/api/analizar/:path*` },
+      { source: "/api/agentes/:path*", destination: `${backendOrigin}/api/agentes/:path*` },
+      { source: "/api/analizar/:path*", destination: `${backendOrigin}/api/analizar/:path*` },
+      { source: "/api/admin/:path*",   destination: `${backendOrigin}/api/admin/:path*` },
+      { source: "/api/telegram/:path*", destination: `${backendOrigin}/api/telegram/:path*` },
+      { source: "/api/broker/:path*",   destination: `${backendOrigin}/api/broker/:path*` },
+      { source: "/api/mt5/:path*",      destination: `${backendOrigin}/api/mt5/:path*` },
+      { source: "/api/soporte/:path*", destination: `${backendOrigin}/api/soporte/:path*` },
+      { source: "/api/usuario/:path*", destination: `${backendOrigin}/api/usuario/:path*` },
+      { source: "/api/email/:path*",   destination: `${backendOrigin}/api/email/:path*` },
+      { source: "/api/bot/:path*",     destination: `${backendOrigin}/api/bot/:path*` },
+      { source: "/api/auth/:path*",    destination: `${backendOrigin}/api/auth/:path*` },
+      { source: "/api/suscripcion/:path*", destination: `${backendOrigin}/api/suscripcion/:path*` },
     ];
   },
 

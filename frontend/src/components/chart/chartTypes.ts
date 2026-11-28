@@ -12,14 +12,32 @@ export type DrawingId = (typeof DRAWING_TOOLS)[number]["id"];
 export const QUICK_TICKERS = ["NVDA", "AAPL", "MSFT", "SPX", "NDX", "SPY", "QQQ", "EURUSD", "BTC", "GC"] as const;
 
 export const INTERVALS = [
-  { id: "1m", label: "1m" },
-  { id: "5m", label: "5m" },
-  { id: "15m", label: "15m" },
-  { id: "30m", label: "30m" },
-  { id: "1h", label: "1h" },
-  { id: "4h", label: "4h" },
-  { id: "1d", label: "1d" },
-  { id: "1s", label: "1s" },
+  { id: "1m", label: "1 min" },
+  { id: "2m", label: "2 min" },
+  { id: "3m", label: "3 min" },
+  { id: "5m", label: "5 min" },
+  { id: "10m", label: "10 min" },
+  { id: "15m", label: "15 min" },
+  { id: "30m", label: "30 min" },
+  { id: "45m", label: "45 min" },
+  { id: "1h", label: "1 h" },
+  { id: "2h", label: "2 h" },
+  { id: "3h", label: "3 h" },
+  { id: "4h", label: "4 h" },
+  { id: "6h", label: "6 h" },
+  { id: "8h", label: "8 h" },
+  { id: "12h", label: "12 h" },
+  { id: "1d", label: "1 día" },
+  { id: "1w", label: "1 sem" },
+] as const;
+
+/** Atajos visibles en la barra del Mega Gráfico (sustituyen OHLC). */
+export const QUICK_CHART_INTERVALS = ["5m", "15m", "1h", "4h", "1d", "1w"] as const;
+
+export const TIMEFRAME_MENU_SECTIONS = [
+  { title: "Intradía", ids: ["1m", "2m", "3m", "5m", "10m", "15m", "30m", "45m"] },
+  { title: "Horas", ids: ["1h", "2h", "3h", "4h", "6h", "8h", "12h"] },
+  { title: "Diario y semanal", ids: ["1d", "1w"] },
 ] as const;
 
 export const WATCHLISTS = [
@@ -52,15 +70,15 @@ export const RANGE_PRESETS = [
 export type RangePresetId = (typeof RANGE_PRESETS)[number]["id"];
 
 export const RIGHT_UTIL_TOOLS = [
-  { id: "watchlist", label: "Lista de vigilancia" },
+  { id: "carteras", label: "Carteras" },
   { id: "news", label: "Noticias/TV" },
   { id: "editor", label: "Editor de gráfico" },
   { id: "profiles", label: "Perfiles de gráfico" },
   { id: "alerts", label: "Alertas" },
   { id: "fundamentals", label: "Radar de activo" },
-  { id: "chat", label: "Chat de analistas" },
   { id: "orders", label: "Historial de órdenes" },
   { id: "settings", label: "Configuración" },
+  { id: "mt5", label: "MT5 Bridge" },
 ] as const;
 
 export type SplitMode = 1 | 2 | 4;

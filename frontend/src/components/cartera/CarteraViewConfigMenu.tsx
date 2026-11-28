@@ -66,7 +66,7 @@ export function CarteraViewConfigMenu({ prefs, onChange }: CarteraViewConfigMenu
                     type="checkbox"
                     checked={prefs[item.key]}
                     onChange={(event) => patch(item.key, event.target.checked)}
-                    className="accent-emerald-500"
+                    className="accent-accent-500"
                   />
                 </label>
               </li>

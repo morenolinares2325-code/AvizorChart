@@ -3,6 +3,7 @@ export type SenseiBucket =
   | "idle"
   | "open"
   | "thesis"
+  | "levels"
   | "sl"
   | "tp"
   | "manual_win"
@@ -23,6 +24,11 @@ export interface SenseiCtx {
   pnl?: number;
   streak: number;
   thesis?: string;
+  trend?: string;
+  volumeNote?: string;
+  patternNote?: string;
+  support?: number | null;
+  resistance?: number | null;
 }
 
 export interface SenseiPick {
@@ -97,7 +103,12 @@ function fill(template: string, ctx: SenseiCtx): string {
     .replaceAll("{pnl}", n(ctx.pnl, 2))
     .replaceAll("{streak}", String(ctx.streak))
     .replaceAll("{ruido}", slNear ? "dentro del ruido ATR" : "fuera del ruido reciente")
-    .replaceAll("{thesis}", ctx.thesis?.trim() ? ctx.thesis.trim().slice(0, 80) : "silencio");
+    .replaceAll("{thesis}", ctx.thesis?.trim() ? ctx.thesis.trim().slice(0, 80) : "silencio")
+    .replaceAll("{trend}", ctx.trend ?? "—")
+    .replaceAll("{volumeNote}", ctx.volumeNote ?? "volumen no evaluado")
+    .replaceAll("{patternNote}", ctx.patternNote ?? "sin patrón claro")
+    .replaceAll("{support}", n(ctx.support))
+    .replaceAll("{resistance}", n(ctx.resistance));
 }
 
 interface LineDef {
@@ -199,6 +210,62 @@ const OPEN_LINES: LineDef[] = [
   { id: "o33", tone: "ask", text: "{ticker} {side}. ¿Hay noticia, sesión muerta o libro delgado? El contexto también es riesgo." },
   { id: "o34", tone: "ask", text: "Dibuja mentalmente el recorrido: entrada {entry}, SL {sl}, TP {tp}. Si alguna pata cojea, dímelo antes que el mercado." },
   { id: "o35", tone: "ask", text: "No quiero que aciertes. Quiero que sepas por qué perderías. Empieza por ahí." },
+  {
+    id: "o-vol",
+    tone: "advise",
+    when: (c) => Boolean(c.volumeNote?.includes("pobre")),
+    text: "{ticker} {side}: {volumeNote}. Sin volumen, el edge es price action fino. ¿Confirmas ruptura en {resistance} o estás anticipando?",
+  },
+  {
+    id: "o-trend",
+    tone: "advise",
+    when: (c) => Boolean(c.trend),
+    text: "Contexto {trend} en {interval}. SL {sl} vs soporte {support}. Si operas contra el flujo sin volumen, eres liquidez.",
+  },
+  {
+    id: "o-pat",
+    tone: "ask",
+    when: (c) => Boolean(c.patternNote && !c.patternNote.includes("sin")),
+    text: "Veo {patternNote}. ¿Tu {side} en {entry} alinea con ese patrón o solo comparten ticker?",
+  },
+];
+
+const SL_RISK_LINES: LineDef[] = [
+  {
+    id: "s-sr",
+    tone: "advise",
+    text: "Stop en {ticker}. Soporte {support} · resistencia {resistance}. ¿El SL quedó del lado correcto de la estructura?",
+  },
+];
+
+const LEVELS_LINES: LineDef[] = [
+  {
+    id: "lv1",
+    tone: "advise",
+    text: "Mueves el plan en el gráfico. SL {sl}, TP {tp}. {volumeNote} — si la línea no respeta estructura ({support}/{resistance}), el mercado te lo cobrará.",
+  },
+  {
+    id: "lv2",
+    tone: "advise",
+    when: (c) => (c.riskPct ?? 0) > 1.5,
+    text: "Riesgo ~{riskPct}% tras el arrastre. En {trend} con {volumeNote}, ese tamaño chilla. Ajusta size o amplía stop con criterio.",
+  },
+  {
+    id: "lv3",
+    tone: "scold",
+    when: (c) => c.sl == null,
+    text: "Has dejado la operación sin stop visible. En price action sin invalidación solo hay esperanza.",
+  },
+  {
+    id: "lv4",
+    tone: "advise",
+    text: "Niveles actualizados. {patternNote}. Coloca el SL detrás del swing, no en mitad del rango {support}–{resistance}.",
+  },
+  {
+    id: "lv5",
+    tone: "ask",
+    text: "¿Por qué ese TP? {trend}, volumen: {volumeNote}. ¿Hay resistencia en {resistance} o estás inventando un número redondo?",
+  },
 ];
 
 const THESIS_LINES: LineDef[] = [
@@ -215,6 +282,7 @@ const THESIS_LINES: LineDef[] = [
 ];
 
 const SL_LINES: LineDef[] = [
+  ...SL_RISK_LINES,
   { id: "s1", tone: "advise", text: "El stop hizo su trabajo en {ticker}. Eso no es fracaso: es el coste de muestrear el edge." },
   { id: "s2", tone: "advise", text: "SL tocado. La falta habría sido ensancharlo. Anota si el nivel era ruido o invalidación real." },
   { id: "s3", tone: "advise", text: "Te sacó el mercado, no tu miedo. Bien. Ahora no busques la 'revancha' en la siguiente vela." },
@@ -279,6 +347,7 @@ const BUCKETS: Record<SenseiBucket, LineDef[]> = {
   idle: IDLE,
   open: OPEN_LINES,
   thesis: THESIS_LINES,
+  levels: LEVELS_LINES,
   sl: SL_LINES,
   tp: TP_LINES,
   manual_win: MANUAL_WIN,

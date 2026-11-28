@@ -10,6 +10,7 @@ import {
 } from "@/components/news/worldTvChannels";
 import { resolveLiveVideo, worldTvEmbedSrc } from "@/lib/tvEngine";
 import { IFRAME_ALLOW } from "@/components/news/newsTheme";
+import { NEWS_GALLETA, NEWS_PANEL, NEWS_TELEX_CARD } from "@/components/news/newsUi";
 
 interface WorldTvPlayerProps {
   channelId: WorldTvChannelId;
@@ -23,10 +24,10 @@ export const WorldTvPlayer = memo(function WorldTvPlayer({
   onDetach,
 }: WorldTvPlayerProps) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-black">
-      <header className="mb-2 flex shrink-0 items-center justify-between gap-2 rounded-md border border-[#1F1F2E] bg-black px-3 py-2">
+    <div className="flex min-h-0 flex-1 flex-col bg-transparent">
+      <header className={`${NEWS_PANEL} mb-2 flex shrink-0 items-center justify-between gap-2 px-3 py-2`}>
         <div className="min-w-0">
-          <p className="flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#00FF66]">
+          <p className="flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#C8CCF0]">
             <Radio className="h-3.5 w-3.5 shrink-0" />
             TV Global Trading
           </p>
@@ -39,7 +40,7 @@ export const WorldTvPlayer = memo(function WorldTvPlayer({
             type="button"
             onClick={onDetach}
             title="Desanclar a ventana flotante"
-            className="inline-flex h-7 items-center gap-1 rounded border border-[#00FF66]/30 px-1.5 font-mono text-[10px] text-[#00FF66] hover:bg-[#00FF66]/10"
+            className={`${NEWS_GALLETA} inline-flex h-8 items-center gap-1 px-2 font-mono text-[10px] text-zinc-200`}
           >
             <ExternalLink className="h-3 w-3" />
             Pop-out
@@ -48,14 +49,14 @@ export const WorldTvPlayer = memo(function WorldTvPlayer({
       </header>
 
       {detached ? (
-        <div className="flex min-h-0 flex-1 items-center justify-center rounded-md border border-[#1F1F2E] bg-black px-4 text-center">
+        <div className={`${NEWS_PANEL} flex min-h-0 flex-1 items-center justify-center px-4 text-center`}>
           <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-zinc-500">
             Señal desanclada en ventana flotante
           </p>
         </div>
       ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto bg-black pr-0.5">
-          <div className="grid grid-cols-1 gap-2 bg-black sm:grid-cols-2">
+        <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {WORLD_TV_CHANNELS.map((item) => (
               <TvStationCard key={item.id} channelId={item.id} />
             ))}
@@ -92,19 +93,19 @@ const TvStationCard = memo(function TvStationCard({ channelId }: { channelId: st
   }, [channel]);
 
   return (
-    <article className="overflow-hidden rounded-lg border border-[#1F1F2E] bg-black">
+    <article className={`${NEWS_TELEX_CARD} overflow-hidden`}>
       <div className="relative aspect-video overflow-hidden bg-black">
         {src ? (
           <FrozenYouTubeFrame src={src} title={channel.title} />
         ) : (
           <div className="absolute inset-0 flex items-center justify-center bg-black">
-            <p className="rounded border border-[#1F1F2E] bg-black px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-zinc-500">
+            <p className="rounded border border-[#38384a] bg-black px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-zinc-500">
               Sintonizando…
             </p>
           </div>
         )}
       </div>
-      <div className="border-t border-[#1F1F2E] bg-black px-2.5 py-2">
+      <div className="border-t border-white/[0.06] bg-[#1c1c2c]/90 px-2.5 py-2">
         <div className="flex items-center gap-1.5">
           <span className="text-sm leading-none">{channelFlag(channel)}</span>
           <span className="min-w-0 truncate text-[12px] font-medium text-zinc-100">{channel.label}</span>

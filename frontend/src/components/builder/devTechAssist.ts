@@ -115,8 +115,10 @@ function ensurePlots(source: string): string {
   if (/\bplot(?:shape|char)?\s*\(/i.test(source)) {
     return source;
   }
-  const names = [...source.matchAll(/^([A-Za-z_]\w*)\s*:?=\s*ta\./gim)].map((hit) => hit[1]);
-  const unique = [...new Set(names)].filter((name) => name && name !== "len" && name !== "length" && name !== "direction");
+  const names = Array.from(source.matchAll(/^([A-Za-z_]\w*)\s*:?=\s*ta\./gim)).map((hit) => hit[1]);
+  const unique = Array.from(new Set(names)).filter(
+    (name) => name && name !== "len" && name !== "length" && name !== "direction",
+  );
   const plots =
     unique.length > 0
       ? unique.map((name, index) => `plot(${name}, title="${name}", color=color.${index === 0 ? "lime" : "aqua"})`).join("\n")

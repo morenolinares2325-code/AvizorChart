@@ -1,3 +1,4 @@
+import { AVIZOR_NATIVE_CATALOG } from "@/components/chart/avizorNativeCatalog";
 import {
   LCI_CATALOG,
   LCI_CATALOG_BY_ID,
@@ -51,17 +52,43 @@ export interface CatalogItem {
   strokes: CatalogStroke[];
 }
 
-export const INDICATOR_CATALOG: CatalogItem[] = LCI_CATALOG;
+export const INDICATOR_CATALOG: CatalogItem[] = [...LCI_CATALOG, ...AVIZOR_NATIVE_CATALOG];
 export type IndicatorId = string;
-export const CATALOG_BY_ID = LCI_CATALOG_BY_ID;
-export const INDICATOR_CATALOG_SIZE = LCI_TOTAL;
 
-export const INDICATOR_GROUPS = LCI_MENU_GROUPS.map((group) => ({
-  id: group.id,
-  label: group.label,
-  items: group.items.map((item) => ({ id: item.id as IndicatorId, label: item.label })),
-}));
+const NATIVE_BY_ID = new Map(AVIZOR_NATIVE_CATALOG.map((item) => [item.id, item]));
+export const CATALOG_BY_ID = new Map<string, CatalogItem>([
+  ...LCI_CATALOG_BY_ID.entries(),
+  ...NATIVE_BY_ID.entries(),
+]);
+export const INDICATOR_CATALOG_SIZE = LCI_TOTAL + AVIZOR_NATIVE_CATALOG.length;
+
+const VOLUME_TYPICAL_MENU = { id: "vol_hist" as IndicatorId, label: "Volumen típico" };
+const SUPERTREND_BS_MENU = { id: "supertrend-buy-sell" as IndicatorId, label: "SuperTrend BUY/SELL" };
+const LUCKY_TREND_MENU = { id: "trend_meter" as IndicatorId, label: "Lucky Trend Meter" };
+
+export const INDICATOR_GROUPS = LCI_MENU_GROUPS.map((group) => {
+  const items = group.items.map((item) => ({ id: item.id as IndicatorId, label: item.label }));
+  if (group.id === "Volume") {
+    return {
+      id: group.id,
+      label: group.label,
+      items: [VOLUME_TYPICAL_MENU, ...items],
+    };
+  }
+  if (group.id === "Trend") {
+    return {
+      id: group.id,
+      label: group.label,
+      items: [SUPERTREND_BS_MENU, LUCKY_TREND_MENU, ...items],
+    };
+  }
+  return { id: group.id, label: group.label, items };
+});
 
 export function catalogItem(id: string): CatalogItem | undefined {
-  return CATALOG_BY_ID.get(id) ?? (lciEntry(id) ? catalogItemFromEntry(lciEntry(id)!) : undefined);
+  return (
+    CATALOG_BY_ID.get(id) ??
+    NATIVE_BY_ID.get(id) ??
+    (lciEntry(id) ? catalogItemFromEntry(lciEntry(id)!) : undefined)
+  );
 }

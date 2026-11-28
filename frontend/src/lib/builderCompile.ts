@@ -77,7 +77,7 @@ export function compileBuilderTypeScript(source: string, nameHint = ""): Compile
   if (plots.length === 0) {
     const mqlHint =
       language === "mql5"
-        ? " Si pegaste MQL5, añade al menos una línea overlay(ema(close, 21), { title: \"…\", color: \"#00FF66\" }) o compila desde una plantilla Avizor."
+        ? " Si pegaste MQL5, añade al menos una línea overlay(ema(close, 21), { title: \"…\", color: \"#C8CCF0\" }) o compila desde una plantilla Avizor."
         : "";
     return {
       ok: false,
@@ -215,7 +215,7 @@ function parseSignalCalls(source: string, fn: "signalBuy" | "signalSell", side: 
       source: side === "buy" ? "low" : "high",
       method: side === "buy" ? "signal_buy" : "signal_sell",
       period: 1,
-      color: String(opts.color ?? (side === "buy" ? "#00FF66" : "#FF3366")),
+      color: String(opts.color ?? (side === "buy" ? "#C8CCF0" : "#FF3366")),
       width: 1.4,
       pane: "overlay",
       signal,

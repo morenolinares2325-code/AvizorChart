@@ -1,4 +1,6 @@
-export type ScreenerTabId = "direct" | "stocks" | "multi" | "portfolio";
+import { buildMultiScreenerUniverse } from "@/lib/multiScreenerUniverse";
+
+export type ScreenerTabId = "direct" | "stocks" | "multi";
 
 export type AssetClass = "equity" | "forex" | "crypto" | "index" | "metal" | "energy";
 
@@ -94,6 +96,8 @@ export interface UniverseAsset {
   hoursToHighImpactNews: number | null;
   compatibleRiskPct: number;
   maxDrawdownOk: number;
+  /** Carga estimada sobre el objetivo de beneficio (fondeo), en puntos %. */
+  profitTargetLoadPct: number;
   btcCorrelation: number;
   pe: number;
   forwardPe: number;
@@ -112,18 +116,35 @@ export interface UniverseAsset {
   barsSinceMaCross: number;
   maProximityPct: number;
   setupTimeframe: Timeframe;
+  // Indicadores extendidos
+  bbPctB: number;
+  hvolPct: number;
+  ichimokuSignal: string;
+  ichimokuCloud: string;
+  ichimokuTk: string;
+  marketStructure: string;
 }
 
 export interface ScreenerTabMeta {
   id: ScreenerTabId;
+  /** Etiqueta corta en las galletas del panel centrado */
   label: string;
+  /** Título accesible / tooltip */
+  title: string;
 }
 
 export const SCREENER_TABS: readonly ScreenerTabMeta[] = [
-  { id: "direct", label: "Búsqueda Directa" },
-  { id: "stocks", label: "Ojeador de Acciones (USA)" },
-  { id: "multi", label: "Ojeador Multiactivo (Forex / Cripto / Metales)" },
-  { id: "portfolio", label: "Constructor de Carteras" },
+  { id: "direct", label: "Directa", title: "Búsqueda directa por ticker" },
+  {
+    id: "stocks",
+    label: "Acciones USA",
+    title: "Ojeador Acciones USA (Nasdaq / S&P 500 / NYSE)",
+  },
+  {
+    id: "multi",
+    label: "Multiactivo",
+    title: "Ojeador Multiactivo (Forex / Índices / Metales / Cripto)",
+  },
 ] as const;
 
 export const SECTORS: readonly SectorName[] = [
@@ -154,6 +175,7 @@ const RAW_UNIVERSE: Omit<
   | "hoursToHighImpactNews"
   | "compatibleRiskPct"
   | "maxDrawdownOk"
+  | "profitTargetLoadPct"
   | "btcCorrelation"
   | "pe"
   | "forwardPe"
@@ -942,6 +964,7 @@ type AnalyticsPatch = Pick<
   | "hoursToHighImpactNews"
   | "compatibleRiskPct"
   | "maxDrawdownOk"
+  | "profitTargetLoadPct"
   | "btcCorrelation"
   | "pe"
   | "forwardPe"
@@ -980,6 +1003,7 @@ const ANALYTICS_DEFAULTS: AnalyticsPatch = {
   hoursToHighImpactNews: 72,
   compatibleRiskPct: 1.5,
   maxDrawdownOk: 6,
+  profitTargetLoadPct: 4,
   btcCorrelation: 0.12,
   pe: 24,
   forwardPe: 21,
@@ -998,6 +1022,12 @@ const ANALYTICS_DEFAULTS: AnalyticsPatch = {
   barsSinceMaCross: 8,
   maProximityPct: 1.4,
   setupTimeframe: "1H",
+    bbPctB: 50,
+    hvolPct: 30,
+    ichimokuSignal: "neutro",
+    ichimokuCloud: "inside",
+    ichimokuTk: "neutro",
+    marketStructure: "lateral",
 };
 
 const ANALYTICS: Record<string, Partial<AnalyticsPatch>> = {
@@ -1026,6 +1056,12 @@ const ANALYTICS: Record<string, Partial<AnalyticsPatch>> = {
     vwapDistancePct: 0.4,
     barsSinceMaCross: 2,
     setupTimeframe: "1H",
+    bbPctB: 50,
+    hvolPct: 30,
+    ichimokuSignal: "neutro",
+    ichimokuCloud: "inside",
+    ichimokuTk: "neutro",
+    marketStructure: "lateral",
     setupRR: 3.2,
     hoursToHighImpactNews: 48,
     compatibleRiskPct: 1,
@@ -1047,6 +1083,12 @@ const ANALYTICS: Record<string, Partial<AnalyticsPatch>> = {
     pattern: "cup-handle",
     timing: "pullback",
     setupTimeframe: "1D",
+    bbPctB: 50,
+    hvolPct: 30,
+    ichimokuSignal: "neutro",
+    ichimokuCloud: "inside",
+    ichimokuTk: "neutro",
+    marketStructure: "lateral",
     setupRR: 2.1,
     compatibleRiskPct: 0.5,
     maxDrawdownOk: 3,
@@ -1125,6 +1167,12 @@ const ANALYTICS: Record<string, Partial<AnalyticsPatch>> = {
     pattern: "bull-flag",
     timing: "exact-break",
     setupTimeframe: "4H",
+    bbPctB: 50,
+    hvolPct: 30,
+    ichimokuSignal: "neutro",
+    ichimokuCloud: "inside",
+    ichimokuTk: "neutro",
+    marketStructure: "lateral",
     setupRR: 1.9,
     compatibleRiskPct: 2,
     maxDrawdownOk: 8,
@@ -1580,19 +1628,19 @@ const ANALYTICS: Record<string, Partial<AnalyticsPatch>> = {
   },
 };
 
-export const MOCK_UNIVERSE: UniverseAsset[] = RAW_UNIVERSE.map((row) => ({
-  ...ANALYTICS_DEFAULTS,
-  ...row,
-  ...ANALYTICS[row.ticker],
-}));
-
-export const EQUITY_UNIVERSE: UniverseAsset[] = MOCK_UNIVERSE.filter(
-  (asset) => asset.assetClass === "equity",
+const EQUITY_ROWS: UniverseAsset[] = RAW_UNIVERSE.filter((row) => row.assetClass === "equity").map(
+  (row) => ({
+    ...ANALYTICS_DEFAULTS,
+    ...row,
+    ...ANALYTICS[row.ticker],
+  }),
 );
 
-export const MULTI_UNIVERSE: UniverseAsset[] = MOCK_UNIVERSE.filter((asset) =>
-  ["forex", "crypto", "index", "metal", "energy"].includes(asset.assetClass),
-);
+export const MULTI_UNIVERSE: UniverseAsset[] = buildMultiScreenerUniverse();
+
+export const MOCK_UNIVERSE: UniverseAsset[] = [...EQUITY_ROWS, ...MULTI_UNIVERSE];
+
+export const EQUITY_UNIVERSE: UniverseAsset[] = EQUITY_ROWS;
 
 export function searchUniverse(query: string): UniverseAsset[] {
   const needle = query.trim().toUpperCase();
@@ -1717,7 +1765,7 @@ export const DESK_AGENTS: readonly DeskAgent[] = [
     name: "Ojeador / Scanner",
     focus:
       "Justifica la selección del activo, la tesis de pre-ruptura/compresión y por qué superó el filtro cuantitativo.",
-    accent: "border-t-emerald-400",
+    accent: "border-t-accent-400",
   },
   {
     id: 2,
@@ -1766,7 +1814,7 @@ export const DESK_AGENTS: readonly DeskAgent[] = [
     code: "08",
     name: "Director de Mesa",
     focus: "Dictamen consolidado, nivel de consenso operativo y aprobación de ejecución.",
-    accent: "border-t-emerald-300",
+    accent: "border-t-accent-300",
   },
 ] as const;
 
