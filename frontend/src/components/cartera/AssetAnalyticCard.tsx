@@ -22,7 +22,7 @@ function signalStyles(signal: MesaSignalSide): string {
   if (signal === "SELL") {
     return "bg-red-500/15 text-red-400 ring-red-500/35";
   }
-  return "bg-zinc-700/40 text-zinc-300 ring-slate-600/50";
+  return "bg-[var(--border)]/80 text-[#8a7a60] ring-[#ddd8c4]/50";
 }
 
 export function AssetAnalyticCard({ ticker, view, onOpenChart }: AssetAnalyticCardProps) {
@@ -40,13 +40,13 @@ export function AssetAnalyticCard({ ticker, view, onOpenChart }: AssetAnalyticCa
           onOpenChart(snap.ticker);
         }
       }}
-      className="group flex cursor-pointer flex-col rounded-xl border border-slate-800 bg-[#0D1322] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition hover:border-slate-600 hover:bg-[#0f1628]"
+      className="group flex cursor-pointer flex-col rounded-xl border border-[#ddd8c4] bg-[#f3f0e6] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition hover:border-[#b8860b]/30 hover:bg-[var(--border)]"
     >
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-mono text-base font-semibold tracking-tight text-white">{snap.ticker}</h3>
-            <span className="rounded-full border border-slate-700/80 px-2 py-0.5 font-mono text-[9px] uppercase tracking-wide text-zinc-500">
+            <span className="rounded-full border border-[#ddd8c4]/80 px-2 py-0.5 font-mono text-[9px] uppercase tracking-wide text-zinc-500">
               {snap.category}
             </span>
           </div>
@@ -73,28 +73,28 @@ export function AssetAnalyticCard({ ticker, view, onOpenChart }: AssetAnalyticCa
       ) : null}
 
       {view.patternMoment ? (
-        <div className="mt-3 rounded-lg border border-slate-800/90 bg-[#0A0E17] px-3 py-2.5">
+        <div className="mt-3 rounded-lg border border-[#ddd8c4]/90 bg-[#faf8f2] px-3 py-2.5">
           <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-zinc-600">Patrón · momento</p>
-          <p className="mt-1 text-sm leading-snug text-zinc-200">{snap.pattern}</p>
+          <p className="mt-1 text-sm leading-snug text-[#2a2418]">{snap.pattern}</p>
           <p className="mt-1 text-xs leading-5 text-zinc-500">{snap.moment}</p>
         </div>
       ) : null}
 
       {view.projections ? (
         <div className="mt-3 grid grid-cols-2 gap-2">
-          <div className="rounded-lg border border-slate-800/90 bg-[#0A0E17] px-3 py-2">
+          <div className="rounded-lg border border-[#ddd8c4]/90 bg-[#faf8f2] px-3 py-2">
             <p className="font-mono text-[9px] uppercase tracking-wide text-zinc-600">Precio</p>
             <p className="mt-1 font-mono text-lg font-semibold text-white">{formatDeskPrice(snap.price)}</p>
           </div>
-          <div className="rounded-lg border border-slate-800/90 bg-[#0A0E17] px-3 py-2">
+          <div className="rounded-lg border border-[#ddd8c4]/90 bg-[#faf8f2] px-3 py-2">
             <p className="font-mono text-[9px] uppercase tracking-wide text-zinc-600">Target Mesa</p>
-            <p className="mt-1 font-mono text-lg font-semibold text-[#C8CCF0]">{formatDeskPrice(snap.target)}</p>
+            <p className="mt-1 font-mono text-lg font-semibold text-[#2a2418]">{formatDeskPrice(snap.target)}</p>
           </div>
         </div>
       ) : null}
 
       {view.nextSignal ? (
-        <p className="mt-3 text-xs leading-5 text-zinc-400">
+        <p className="mt-3 text-xs leading-5 text-[#8a7a60]">
           <span className="font-mono text-[9px] uppercase tracking-wide text-zinc-600">Próxima señal · </span>
           {snap.nextWatch}
         </p>
@@ -106,7 +106,7 @@ export function AssetAnalyticCard({ ticker, view, onOpenChart }: AssetAnalyticCa
           event.stopPropagation();
           onOpenChart(snap.ticker);
         }}
-        className="mt-4 inline-flex h-9 items-center justify-center gap-2 rounded-md border border-[#C8CCF0]/25 bg-[#C8CCF0]/10 font-mono text-[10px] font-semibold uppercase tracking-wide text-[#C8CCF0] opacity-90 transition group-hover:opacity-100 hover:bg-[#C8CCF0]/15"
+        className="mt-4 inline-flex h-9 items-center justify-center gap-2 rounded-md border border-[#ddd8c4] bg-[#1a56a0]/10 font-mono text-[10px] font-semibold uppercase tracking-wide text-[#2a2418] opacity-90 transition group-hover:opacity-100 hover:bg-[#1a56a0]/15"
       >
         <LineChart className="h-3.5 w-3.5" />
         Mega Gráfico

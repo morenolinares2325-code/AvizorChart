@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useCarteraPrices } from "@/hooks/useCarteraPrices";
 import { CarteraAssetDetailDrawer } from "@/components/cartera/CarteraAssetDetailDrawer";
 import { CarteraListSelector } from "@/components/cartera/CarteraListSelector";
 import {
@@ -31,10 +32,25 @@ export function PortfolioDesk({ portfolios, onChange }: PortfolioDeskProps) {
   const active = portfolios.find((item) => item.id === activeId) ?? portfolios[0] ?? null;
   const suggestions = useMemo(() => searchUniverse(draft), [draft]);
 
-  const rows = useMemo(
-    () => (active?.tickers ?? []).map((ticker) => buildCarteraRow(ticker)),
-    [active?.tickers],
-  );
+  const tickers = active?.tickers ?? [];
+  const tickersKey = tickers.join(",");
+  const { quotes, loading: quotesLoading } = useCarteraPrices(tickers);
+
+  const rows = useMemo(() => {
+    return tickers.map((ticker) => {
+      const base = buildCarteraRow(ticker);
+      const q = quotes[ticker];
+      if (!q || q.error) return base;
+      return {
+        ...base,
+        price: q.last,
+        changePct: q.changePct,
+        supertrendLabel:
+          q.supertrend === "bullish" ? "Alcista 🟢" : "Bajista 🔴",
+      };
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tickersKey, quotes]);
 
   const detailRow = useMemo(
     () => rows.find((row) => row.ticker === detailTicker) ?? null,
@@ -111,6 +127,11 @@ export function PortfolioDesk({ portfolios, onChange }: PortfolioDeskProps) {
 
       <div className="flex min-h-0 flex-1 flex-col gap-2 p-3">
         <div className="flex shrink-0 items-center gap-2">
+          {quotesLoading ? (
+            <span title="Actualizando precios…" className="h-2 w-2 animate-pulse rounded-full bg-green-400" />
+          ) : (
+            <span title="Precios en vivo (1D)" className="h-2 w-2 rounded-full bg-green-500/60" />
+          )}
           <form
             className="relative min-w-0 flex-1"
             onSubmit={(event) => {
@@ -122,19 +143,19 @@ export function PortfolioDesk({ portfolios, onChange }: PortfolioDeskProps) {
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
               placeholder="Añadir a la lista · ticker o nombre…"
-              className="h-9 w-full rounded-md border border-slate-800 bg-[#0D1322] px-3 font-mono text-xs text-white outline-none placeholder:text-zinc-600 focus:border-accent-500/40"
+              className="h-9 w-full rounded-md border border-[#ddd8c4] bg-[var(--panel)] px-3 font-mono text-xs text-[#2a2418] outline-none placeholder:text-[#8a7a60]/60 focus:border-accent-500/40"
             />
           {suggestions.length > 0 ? (
-            <ul className="absolute z-20 mt-1 max-h-48 w-full overflow-auto rounded-md border border-slate-800 bg-[#0D1322] shadow-xl">
+            <ul className="absolute z-20 mt-1 max-h-48 w-full overflow-auto rounded-md border border-[#ddd8c4] bg-[var(--panel)] shadow-xl">
               {suggestions.map((asset) => (
                 <li key={asset.ticker}>
                   <button
                     type="button"
                     onClick={() => addTicker(asset.ticker)}
-                    className="flex w-full items-center justify-between px-3 py-2 text-left hover:bg-white/[0.04]"
+                    className="flex w-full items-center justify-between px-3 py-2 text-left hover:bg-[var(--border)]/50"
                   >
-                    <span className="font-mono text-sm text-white">{asset.ticker}</span>
-                    <span className="truncate pl-3 text-xs text-zinc-500">{asset.name}</span>
+                    <span className="font-mono text-sm text-[#2a2418]">{asset.ticker}</span>
+                    <span className="truncate pl-3 text-xs text-[#8a7a60]">{asset.name}</span>
                   </button>
                 </li>
               ))}

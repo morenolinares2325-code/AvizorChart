@@ -140,7 +140,7 @@ function Toggle({
       aria-checked={checked}
       onClick={() => onChange(!checked)}
       className={`relative shrink-0 rounded-full transition-colors ${
-        checked ? "bg-[#00ff87]" : "bg-zinc-700"
+        checked ? "bg-emerald-600" : "bg-[var(--border)]"
       }`}
       style={{ width: 28, height: 16 }}
     >
@@ -174,7 +174,7 @@ function CompactSelect({
       value={value}
       onChange={(e) => onChange(e.target.value)}
       disabled={disabled}
-      className="h-7 w-full cursor-pointer appearance-none rounded border border-[#6e6ea8]/60 bg-[#131316] px-2 text-[11px] text-zinc-200 outline-none transition hover:border-zinc-600 focus:border-zinc-500 disabled:cursor-not-allowed disabled:opacity-40"
+      className="h-7 w-full cursor-pointer appearance-none rounded border border-[#ddd8c4]/60 bg-[var(--background)] px-2 text-[11px] text-[#2a2418] outline-none transition hover:border-[#ddd8c4] focus:border-zinc-500 disabled:cursor-not-allowed disabled:opacity-40"
     >
       {options.map((o) => (
         <option key={o.value} value={o.value}>
@@ -443,9 +443,9 @@ export function EquityFilterSidebar({
   const TF_PILLS = TIMEFRAME_OPTIONS.map((o) => o.value as ScreenerScanTimeframe);
 
   return (
-    <aside className="flex h-full w-full min-h-0 flex-col overflow-hidden bg-[#0a0a0c] text-sm">
+    <aside className="flex h-full w-full min-h-0 flex-col overflow-hidden bg-[var(--background)] text-sm">
       {/* ── CABECERA ────────────────────────────────────── */}
-      <div className="shrink-0 border-b border-white/[0.05] bg-[#0d0d10] px-3 pt-3 pb-2">
+      <div className="shrink-0 border-b border-[#ddd8c4]/50 bg-[var(--panel)] px-3 pt-3 pb-2">
         <div className="mb-2 flex items-center gap-1.5">
           <span className="font-mono text-[9px] uppercase tracking-[0.22em] text-accent-500/60">
             Avizor · Screener
@@ -461,7 +461,7 @@ export function EquityFilterSidebar({
                 type="button"
                 onClick={btn.action}
                 title={btn.title}
-                className="flex h-6 w-6 items-center justify-center rounded border border-[#6e6ea8]/60 bg-[#3a3a5c] text-zinc-600 transition hover:border-zinc-600 hover:text-zinc-200"
+                className="flex h-6 w-6 items-center justify-center rounded border border-[#ddd8c4]/60 bg-[var(--panel)] text-zinc-600 transition hover:border-[#ddd8c4] hover:text-[#2a2418]"
               >
                 {btn.icon}
               </button>
@@ -481,13 +481,13 @@ export function EquityFilterSidebar({
             placeholder="Buscar filtro…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="h-8 w-full rounded border border-[#6e6ea8]/60 bg-[#131316] pl-8 pr-7 text-[11px] text-zinc-300 placeholder-zinc-700 outline-none transition focus:border-zinc-600"
+            className="h-8 w-full rounded border border-[#ddd8c4]/60 bg-[var(--background)] pl-8 pr-7 text-[11px] text-[#8a7a60] placeholder-zinc-700 outline-none transition focus:border-[#ddd8c4]"
           />
           {search && (
             <button
               type="button"
               onClick={() => setSearch("")}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-600 hover:text-zinc-300"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-600 hover:text-[#8a7a60]"
             >
               <X className="h-3 w-3" />
             </button>
@@ -503,8 +503,8 @@ export function EquityFilterSidebar({
               onClick={() => applyPreset(p)}
               className={`h-6 rounded px-2 text-[9px] font-semibold transition ${
                 activePreset === p.id
-                  ? "bg-[#00ff87]/20 text-[#00ff87] border border-[#00ff87]/40"
-                  : "border border-[#6e6ea8]/60 bg-[#3a3a5c]/50 text-zinc-600 hover:border-zinc-600 hover:text-zinc-300"
+                  ? "bg-emerald-100 text-emerald-700 border border-emerald-500/40"
+                  : "border border-[#ddd8c4]/60 bg-[var(--panel)]/50 text-zinc-600 hover:border-[#ddd8c4] hover:text-[#8a7a60]"
               }`}
             >
               {p.label}
@@ -514,7 +514,7 @@ export function EquityFilterSidebar({
             type="button"
             onClick={savePreset}
             title="Guardar filtros actuales como preset"
-            className="h-6 rounded border border-dashed border-[#6e6ea8]/60 px-2 text-[9px] text-zinc-700 hover:border-zinc-600 hover:text-zinc-400 transition"
+            className="h-6 rounded border border-dashed border-[#ddd8c4]/60 px-2 text-[9px] text-zinc-700 hover:border-[#ddd8c4] hover:text-[#8a7a60] transition"
           >
             + Guardar
           </button>
@@ -531,8 +531,8 @@ export function EquityFilterSidebar({
                 onClick={() => patch({ timeframe: tf })}
                 className={`h-6 flex-1 rounded text-[10px] font-semibold transition ${
                   active
-                    ? "bg-[#00ff87] text-black"
-                    : "bg-[#3a3a5c] text-zinc-600 hover:bg-zinc-800 hover:text-zinc-300"
+                    ? "bg-emerald-600 text-white"
+                    : "bg-[var(--panel)] text-zinc-600 hover:bg-[var(--border)] hover:text-[#8a7a60]"
                 }`}
               >
                 {tf}
@@ -548,13 +548,13 @@ export function EquityFilterSidebar({
       <div className="scrollbar-thin scrollbar-track-transparent scrollbar-thumb-zinc-800/60 min-h-0 flex-1 overflow-y-auto">
 
         {/* ══ CUENTA / FONDEO ═════════════════════════════ */}
-        <div className="border-b border-white/[0.04] px-3">
+        <div className="border-b border-[#ddd8c4]/50 px-3">
           <button
             type="button"
             onClick={() => setOpenCuenta((v) => !v)}
             className="flex w-full items-center gap-2 py-2 text-left"
           >
-            <span className="h-2 w-2 shrink-0 rounded-full bg-zinc-600" />
+            <span className="h-2 w-2 shrink-0 rounded-full bg-[#8a7a60]" />
             <span className="flex-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
               Cuenta / Fondeo
             </span>
@@ -580,8 +580,8 @@ export function EquityFilterSidebar({
                       onClick={() => patch({ accountMode: mode })}
                       className={`h-7 flex-1 rounded border text-[10px] font-medium transition ${
                         active
-                          ? "border-[#00ff87]/40 bg-[#00ff87]/10 text-[#00ff87]"
-                          : "border-[#6e6ea8]/60 bg-[#3a3a5c]/50 text-zinc-600 hover:text-zinc-300"
+                          ? "border-emerald-500/40 bg-emerald-600/10 text-emerald-700"
+                          : "border-[#ddd8c4]/60 bg-[var(--panel)]/50 text-zinc-600 hover:text-[#8a7a60]"
                       }`}
                     >
                       {mode === "personal" ? "Personal" : "Fondeo"}
@@ -599,7 +599,7 @@ export function EquityFilterSidebar({
                     value={balanceRaw}
                     onChange={(e) => setBalance(e.target.value)}
                     disabled={!enableSaldo}
-                    className="h-7 w-full rounded border border-[#6e6ea8]/60 bg-[#131316] pl-5 pr-2 text-[11px] text-zinc-200 outline-none transition focus:border-zinc-600 disabled:opacity-40"
+                    className="h-7 w-full rounded border border-[#ddd8c4]/60 bg-[var(--background)] pl-5 pr-2 text-[11px] text-[#2a2418] outline-none transition focus:border-[#ddd8c4] disabled:opacity-40"
                   />
                 </div>
                 {enableSaldo && balanceNum != null && (
@@ -624,7 +624,7 @@ export function EquityFilterSidebar({
                   type="checkbox"
                   checked={filters.skipHighImpactNews}
                   onChange={(e) => patch({ skipHighImpactNews: e.target.checked })}
-                  className="h-3.5 w-3.5 shrink-0 rounded border border-zinc-700 accent-[#00ff87]"
+                  className="h-3.5 w-3.5 shrink-0 rounded border border-[#ddd8c4] accent-emerald-600"
                 />
                 <span className="text-[11px] text-zinc-600">Evitar noticias alto impacto</span>
               </label>
@@ -651,7 +651,7 @@ export function EquityFilterSidebar({
               </AccountRow>
 
               {filters.accountMode === "funded" && (
-                <div className="mt-3 rounded border border-[#6e6ea8]/60 bg-[#3a3a5c]/20 px-2.5 py-2">
+                <div className="mt-3 rounded border border-[#ddd8c4]/60 bg-[var(--panel)]/20 px-2.5 py-2">
                   <p className="mb-2 text-[9px] uppercase tracking-widest text-zinc-700">Reglas fondeo</p>
                   <div className="space-y-3">
                     {[
@@ -681,7 +681,7 @@ export function EquityFilterSidebar({
                             onChange={(v) => patchFundedRisk({ ...filters.fundedRisk, [rule.key]: v })}
                           />
                           <span className="flex-1 text-[10px] text-zinc-600">{rule.label}</span>
-                          <span className="font-mono text-[10px] text-[#00ff87]">
+                          <span className="font-mono text-[10px] text-emerald-700">
                             {filters.fundedRisk[rule.valueKey]}%
                           </span>
                         </div>
@@ -695,7 +695,7 @@ export function EquityFilterSidebar({
                           onChange={(e) =>
                             patchFundedRisk({ ...filters.fundedRisk, [rule.key]: true, [rule.valueKey]: Number(e.target.value) })
                           }
-                          className="h-1 w-full cursor-pointer appearance-none rounded-full bg-zinc-800 accent-[#00ff87]"
+                          className="h-1 w-full cursor-pointer appearance-none rounded-full bg-[var(--border)] accent-emerald-600"
                         />
                       </div>
                     ))}
@@ -707,7 +707,7 @@ export function EquityFilterSidebar({
         </div>
 
         {/* ══ BÁSICO ══════════════════════════════════════ */}
-        <div className="border-b border-white/[0.04] px-3">
+        <div className="border-b border-[#ddd8c4]/50 px-3">
           <SectionHeader
             label="Básico"
             count={countBasico}
@@ -811,7 +811,7 @@ export function EquityFilterSidebar({
         </div>
 
         {/* ══ TÉCNICO ═════════════════════════════════════ */}
-        <div className="border-b border-white/[0.04] px-3">
+        <div className="border-b border-[#ddd8c4]/50 px-3">
           <SectionHeader
             label="Técnico"
             count={countTecnico}
@@ -919,7 +919,7 @@ export function EquityFilterSidebar({
         </div>
 
         {/* ══ FUNDAMENTAL ═════════════════════════════════ */}
-        <div className="border-b border-white/[0.04] px-3">
+        <div className="border-b border-[#ddd8c4]/50 px-3">
           <SectionHeader
             label="Fundamental"
             count={countFundamental}
@@ -1059,7 +1059,7 @@ export function EquityFilterSidebar({
         </div>
 
         {/* ══ PATRONES ════════════════════════════════════ */}
-        <div className="border-b border-white/[0.04] px-3">
+        <div className="border-b border-[#ddd8c4]/50 px-3">
           <SectionHeader
             label="Patrones"
             count={countPatrones}
@@ -1092,7 +1092,7 @@ export function EquityFilterSidebar({
                     {(
                       (
                         [
-                          { id: "any", label: "Todos", icon: "∞", activeColor: "border-zinc-500 bg-white/5 text-zinc-200" },
+                          { id: "any", label: "Todos", icon: "∞", activeColor: "border-zinc-500 bg-white/5 text-[#2a2418]" },
                           { id: "pre-alert", label: "Pre-aviso", icon: "●", activeColor: "border-amber-500/50 bg-amber-500/10 text-amber-400" },
                           { id: "detonated", label: "Detonado", icon: "⚡", activeColor: "border-accent-500/50 bg-accent-500/10 text-accent-400" },
                         ] as { id: AvizorStateFilter; label: string; icon: string; activeColor: string }[]
@@ -1106,8 +1106,8 @@ export function EquityFilterSidebar({
                           onClick={() => patch({ avizorState: item.id })}
                           className={`flex flex-col items-center gap-0.5 rounded border py-1.5 text-[9px] font-medium transition ${
                             on
-                              ? (item.activeColor ?? "border-zinc-500 bg-white/5 text-zinc-200")
-                              : "border-[#6e6ea8]/60 bg-[#3a3a5c]/50 text-zinc-600 hover:border-zinc-700"
+                              ? (item.activeColor ?? "border-zinc-500 bg-white/5 text-[#2a2418]")
+                              : "border-[#ddd8c4]/60 bg-[var(--panel)]/50 text-zinc-600 hover:border-[#ddd8c4]"
                           }`}
                         >
                           <span className="text-sm leading-none">{item.icon}</span>
@@ -1127,7 +1127,7 @@ export function EquityFilterSidebar({
       </div>
 
       {/* ── FOOTER STICKY ────────────────────────────────── */}
-      <div className="shrink-0 border-t border-white/[0.06] bg-[#0d0d10] px-3 py-3">
+      <div className="shrink-0 border-t border-[#ddd8c4]/50 bg-[var(--panel)] px-3 py-3">
         {/* Selector entrega */}
         <div className="mb-2.5 flex items-center gap-1.5">
           <span className="text-[10px] text-zinc-700">Máx. resultados</span>
@@ -1141,8 +1141,8 @@ export function EquityFilterSidebar({
                   onClick={() => patch({ scanDeliveryCount: coerceDeliveryCount(n) as ScreenerDeliveryCount })}
                   className={`h-6 min-w-[26px] rounded px-1 text-[10px] font-semibold transition ${
                     active
-                      ? "bg-[#00ff87] text-black"
-                      : "bg-[#3a3a5c] text-zinc-600 hover:bg-zinc-800 hover:text-zinc-300"
+                      ? "bg-emerald-600 text-white"
+                      : "bg-[var(--panel)] text-zinc-600 hover:bg-[var(--border)] hover:text-[#8a7a60]"
                   }`}
                 >
                   {n}
@@ -1157,7 +1157,7 @@ export function EquityFilterSidebar({
           type="button"
           disabled={scanning}
           onClick={onScan}
-          className="flex h-10 w-full items-center justify-center gap-2 rounded bg-[#00ff87] text-[13px] font-bold text-black transition hover:brightness-110 hover:shadow-[0_0_20px_rgba(0,255,135,0.3)] disabled:opacity-60"
+          className="flex h-10 w-full items-center justify-center gap-2 rounded bg-emerald-600 text-[13px] font-bold text-white transition hover:brightness-110 hover:shadow-[0_0_20px_rgba(0,255,135,0.3)] disabled:opacity-60"
         >
           {scanning ? (
             <>

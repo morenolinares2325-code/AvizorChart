@@ -80,7 +80,7 @@ function ResetForm() {
 
 export default function ResetPasswordPage() {
   return (
-    <main className="min-h-screen flex items-center justify-center bg-[#0a0a0f] px-4">
+    <main className="min-h-screen flex items-center justify-center bg-[var(--background)] px-4">
       <div className="w-full max-w-sm">
         <h1 className="text-2xl font-bold text-white mb-6">Nueva contraseña</h1>
         <Suspense fallback={null}>

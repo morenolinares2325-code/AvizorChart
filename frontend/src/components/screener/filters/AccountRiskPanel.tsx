@@ -114,7 +114,7 @@ export function AccountRiskPanel({
 
   return (
     <div className="space-y-2">
-      <div className="flex rounded-md border border-zinc-700/80 bg-[#2e2e48] p-0.5">
+      <div className="flex rounded-md border border-[#ddd8c4]/80 bg-[var(--panel)] p-0.5">
         {MODES.map((mode) => {
           const active = accountMode === mode.id;
           return (
@@ -132,8 +132,8 @@ export function AccountRiskPanel({
               }
               className={`relative flex flex-1 flex-col items-center justify-center rounded-sm px-2 py-1.5 transition-colors ${
                 active
-                  ? "bg-[#00ff87]/15 text-[#00ff87] shadow-inner"
-                  : "text-zinc-500 hover:bg-zinc-800/60 hover:text-zinc-300"
+                  ? "bg-emerald-100 text-emerald-700 shadow-inner"
+                  : "text-zinc-500 hover:bg-[#ddd8c4]/60 hover:text-[#8a7a60]"
               }`}
             >
               <span className="text-[10px] font-semibold uppercase tracking-wide">{mode.label}</span>
@@ -141,7 +141,7 @@ export function AccountRiskPanel({
                 fundedRules > 0 ? (
                   <span
                     className={`mt-0.5 text-[8px] font-mono tabular-nums ${
-                      active ? "text-[#00ff87]/80" : "text-zinc-600"
+                      active ? "text-emerald-700" : "text-zinc-600"
                     }`}
                   >
                     {fundedRules} regla{fundedRules === 1 ? "" : "s"}
@@ -157,11 +157,11 @@ export function AccountRiskPanel({
         })}
       </div>
 
-      <div className="rounded-md border border-white/5 bg-[#3a3a5c]/50 px-2.5 py-2">
+      <div className="rounded-md border border-[#ddd8c4]/50 bg-[var(--panel)]/50 px-2.5 py-2">
         <div className="mb-1 flex items-center justify-between gap-2">
           <p className="text-[10px] uppercase text-zinc-500">Cuenta · saldo</p>
           {balancePreview ? (
-            <span className="font-mono text-[10px] tabular-nums text-[#00ff87]">{balancePreview}</span>
+            <span className="font-mono text-[10px] tabular-nums text-emerald-700">{balancePreview}</span>
           ) : (
             <span className="text-[10px] text-zinc-600">—</span>
           )}
@@ -190,7 +190,7 @@ export function AccountRiskPanel({
 
       {accountMode === "funded" ? (
         <>
-          <div className="space-y-3 rounded-md border border-white/5 bg-[#3a3a5c]/50 px-2.5 py-2.5">
+          <div className="space-y-3 rounded-md border border-[#ddd8c4]/50 bg-[var(--panel)]/50 px-2.5 py-2.5">
             <SliderInput
               label="Drawdown máximo total"
               value={fundedRisk.maxDrawdownPct}

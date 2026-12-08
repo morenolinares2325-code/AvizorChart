@@ -155,17 +155,26 @@ def _pie(scope: str) -> str:
 
 
 def dictamen_david(ticker: str, d: dict) -> str:
-    """David Chen — Ojeador / Head Scout."""
-    prompt = f"""Briefing scout para {ticker}:
+    """David Chen — Ojeador / Head Scout (adaptado a tipo de activo)."""
+    at = d.get("asset_type", "stock")
+    tipo_label = {"stock": "acción", "etf": "ETF", "crypto": "criptoactivo",
+                  "forex": "par de divisas", "commodity": "materia prima"}.get(at, "activo")
+    comparativa_sector = {
+        "crypto": "otros criptoactivos por capitalización y momentum (BTC, ETH, SOL, etc.)",
+        "forex":  "otros pares de divisas principales (EUR, GBP, JPY, AUD vs USD)",
+        "commodity": "otras materias primas correlacionadas (ej. oro vs plata, petróleo vs gas)",
+    }.get(at, f"alternativas del sector {d.get('sector','N/D')}")
+
+    prompt = f"""Briefing scout para {ticker} [{tipo_label.upper()}]:
 Precio actual: ${d.get('precio')}
 Setup detectado: {d.get('tipo_setup', 'N/D')} | Estado visual: {d.get('estado_visual', 'N/D')}
 Nivel clave (soporte): ${d.get('nivel_clave', 'N/D')} | Distancia: {d.get('distancia_pct', 'N/D')}% | {d.get('distancia_atr', 'N/D')} ATR
 Patrón técnico: {d.get('patron', 'N/D')}
 Score cuantitativo de cribado: {d.get('score', 'N/D')}/100
 Cambio 20 velas: {d.get('cambio_pct_20', 'N/D')}%
-Sector: {d.get('sector', 'N/D')}
+Market Cap / Capitalización: {d.get('market_cap', d.get('sector', 'N/D'))}
 
-¿Frente a alternativas del mismo sector, priorizamos este ticker en la mesa o lo dejamos fuera?{_pie('comparación sectorial y scouting, sin gráfico fino ni macro')}"""
+¿Frente a {comparativa_sector}, priorizamos {ticker} en la mesa o lo dejamos fuera?{_pie(f'comparación frente a {comparativa_sector} y scouting de oportunidad relativa; sin gráfico fino')}"""
     return _llamar(prompt, "david")
 
 
@@ -185,8 +194,74 @@ Lectura táctica del gráfico y siguiente zona probable.{_pie('patrones, S/R, in
 
 
 def dictamen_elena(ticker: str, d: dict) -> str:
-    """Elena Rostova — Analista Fundamental."""
-    prompt = f"""Briefing fundamental para {ticker}:
+    """Elena Rostova — Analista Fundamental (adaptada a tipo de activo)."""
+    at = d.get("asset_type", "stock")
+
+    if at == "crypto":
+        # Datos disponibles en yfinance para cripto
+        _mc   = d.get("market_cap", "N/D")
+        _sup  = d.get("circulating_supply", "N/D")
+        _vol  = d.get("vol_24h", "N/D")
+        market_cap = f"{_mc:,}" if isinstance(_mc, (int, float)) else str(_mc)
+        supply     = f"{_sup:,}" if isinstance(_sup, (int, float)) else str(_sup)
+        vol24      = f"{_vol:,}" if isinstance(_vol, (int, float)) else str(_vol)
+        high52 = d.get("52w_high", "N/D")
+        low52  = d.get("52w_low", "N/D")
+        precio = d.get("precio", "N/D")
+        cambio20 = d.get("cambio_pct_20", "N/D")
+        nombre = d.get("long_name", ticker)
+        prompt = f"""Briefing fundamental/on-chain para {ticker} ({nombre}) [CRIPTOACTIVO]:
+Precio actual: ${precio} | Rango 52 semanas: ${low52} – ${high52}
+Market Cap: ${market_cap} | Supply circulante: {supply} unidades | Vol. 24h: ${vol24}
+Cambio último mes (20 velas): {cambio20}%
+RSI(14): {d.get('rsi','N/D')} | Soporte: ${d.get('soporte','N/D')} | Resistencia: ${d.get('resistencia','N/D')}
+
+NOTA: {ticker} es un criptoactivo. No hay PER ni ROE. Evalúa:
+1. Capitalización y liquidez (¿es un activo con suficiente profundidad de mercado?)
+2. Distancia al máximo/mínimo anual (¿está en zona de valor o sobreextendido?)
+3. Momentum relativo (cambio 20 velas vs RSI actual: ¿hay divergencia?)
+4. ¿Tiene utilidad o narrativa que justifique el precio actual?
+
+¿El perfil de riesgo/retorno de {ticker} como activo especulativo merece una tesis operativa?{_pie('evaluación de riesgo cripto: capitalización, liquidez, momentum y distancia al rango anual')}"""
+
+    elif at == "forex":
+        nombre = d.get("long_name", ticker)
+        base_ccy = ticker[:3] if len(ticker) >= 3 else ticker
+        quote_ccy = ticker[3:6] if len(ticker) >= 6 else "USD"
+        prompt = f"""Briefing de valoración relativa para el par de divisas {ticker} ({nombre}):
+Precio actual (tipo de cambio): {d.get('precio','N/D')} {quote_ccy} por 1 {base_ccy}
+Rango 52 semanas: {d.get('52w_low','N/D')} – {d.get('52w_high','N/D')}
+Cambio 20 velas: {d.get('cambio_pct_20','N/D')}%
+RSI(14): {d.get('rsi','N/D')} | Soporte: {d.get('soporte','N/D')} | Resistencia: {d.get('resistencia','N/D')}
+Beta vs mercado: {d.get('beta','N/D')}
+
+NOTA: {ticker} es un par de divisas. No hay estados financieros. Evalúa:
+1. ¿El tipo de cambio está en extremo del rango anual o en zona central?
+2. RSI y momentum relativo: ¿sobreextendido o con margen?
+3. ¿Qué economía respalda la divisa base ({base_ccy}) y qué factores estructurales (tipos de interés, balanza comercial) suelen moverla?
+4. ¿La liquidez (par mayor o menor) favorece o penaliza la operativa?
+
+¿El par {ticker} tiene condiciones estructurales para mantener una tesis operativa?{_pie('valoración relativa del par: rango anual, momentum y factores estructurales de las divisas')}"""
+
+    elif at == "commodity":
+        nombre = d.get("long_name", ticker)
+        prompt = f"""Briefing de valoración para la materia prima {ticker} ({nombre}):
+Precio actual: ${d.get('precio','N/D')} | Rango 52 semanas: ${d.get('52w_low','N/D')} – ${d.get('52w_high','N/D')}
+Cambio 20 velas: {d.get('cambio_pct_20','N/D')}%
+RSI(14): {d.get('rsi','N/D')} | Soporte: ${d.get('soporte','N/D')} | Resistencia: ${d.get('resistencia','N/D')}
+Beta vs mercado: {d.get('beta','N/D')}
+
+NOTA: {ticker} es una materia prima. Evalúa:
+1. ¿El precio está en zona alta o baja del rango anual? (relación precio/valor histórico)
+2. Momentum: ¿RSI y cambio 20v indican sobrecompra o acumulación?
+3. ¿Qué factores de oferta/demanda estructural mueven históricamente esta materia prima?
+4. ¿La coyuntura macroeconómica actual (tipos, USD, riesgo global) favorece o perjudica al activo?
+
+¿Las condiciones de valoración de {ticker} como materia prima justifican una tesis operativa?{_pie('valoración de materias primas: rango histórico, momentum y factores estructurales de oferta/demanda')}"""
+
+    else:
+        # Stock / ETF estándar
+        prompt = f"""Briefing fundamental para {ticker}:
 Sector: {d.get('sector', 'N/D')} | Industria: {d.get('industria', 'N/D')}
 PER trailing: {d.get('per', 'N/D')} | PER forward: {d.get('per_fwd', 'N/D')}
 ROE: {d.get('roe', 'N/D')}% | Margen neto: {d.get('margen_neto', 'N/D')}%
@@ -194,12 +269,63 @@ Deuda/Equity: {d.get('deuda', 'N/D')} | Crecimiento ventas: {d.get('crec_ventas'
 Precio actual: ${d.get('precio', 'N/D')}
 
 ¿La empresa aguanta una tesis operativa por salud financiera y valoración?{_pie('fundamentales y calidad del negocio; sin técnico ni noticias')}"""
+
     return _llamar(prompt, "elena")
 
 
 def dictamen_arthur(ticker: str, d: dict) -> str:
-    """Richard Holt — Macro y Eventos (slot API: arthur)."""
-    prompt = f"""Briefing macro y de eventos para {ticker}:
+    """Richard Holt — Macro y Eventos (slot API: arthur), adaptado a tipo de activo."""
+    at = d.get("asset_type", "stock")
+
+    if at == "crypto":
+        prompt = f"""Briefing macro para {ticker} [CRIPTOACTIVO]:
+Precio: ${d.get('precio','N/D')} | Beta vs mercado: {d.get('beta','N/D')} | Score: {d.get('score','N/D')}/100
+Cambio 20 velas: {d.get('cambio_pct_20','N/D')}% | RSI(14): {d.get('rsi','N/D')}
+Market Cap: {d.get('market_cap','N/D')} | Rango 52 sem: ${d.get('52w_low','N/D')} – ${d.get('52w_high','N/D')}
+
+NOTA: Las criptos NO tienen earnings ni dividendos. Los catalizadores macro son distintos:
+1. Decisiones de tipos de la Fed y del BCE (risk-on/risk-off: Bitcoin como activo especulativo)
+2. Regulación cripto: aprobaciones de ETFs, posiciones de SEC, regulación europea MiCA
+3. Narrativas de ciclo: halving de Bitcoin, adopción institucional, DeFi, Layer-2
+4. Correlación BTC-SPX (cuando sube el mercado tradicional, BTC suele acompañar)
+5. Eventos propios del protocolo: upgrades, hackeos, delistings en exchanges
+
+¿Qué factores macro o de mercado están catalizando el movimiento de {ticker} ahora?{_pie('catalizadores macro cripto: Fed, regulación, ciclo de adopción y correlaciones; sin earnings')}"""
+
+    elif at == "forex":
+        base_ccy = ticker[:3] if len(ticker) >= 3 else ticker
+        quote_ccy = ticker[3:6] if len(ticker) >= 6 else "USD"
+        prompt = f"""Briefing macro para el par {ticker} [FOREX]:
+Tipo de cambio: {d.get('precio','N/D')} | Beta: {d.get('beta','N/D')} | Score: {d.get('score','N/D')}/100
+Cambio 20 velas: {d.get('cambio_pct_20','N/D')}% | Rango 52 sem: {d.get('52w_low','N/D')} – {d.get('52w_high','N/D')}
+
+NOTA: Las divisas NO tienen earnings ni dividendos. Los catalizadores macro son:
+1. Diferencial de tipos de interés entre bancos centrales ({base_ccy} vs {quote_ccy})
+2. Decisiones y forward guidance de los bancos centrales (BCE, Fed, BoE, BoJ…)
+3. Datos macro: IPC, empleo, PIB, balanza comercial de cada país
+4. Eventos geopolíticos que afecten al apetito por el riesgo
+5. Posicionamiento en el rango anual: ¿cerca de máximos/mínimos históricos?
+
+¿Qué catalizadores macro mueven el diferencial {base_ccy}/{quote_ccy} en este momento?{_pie('catalizadores macro forex: bancos centrales, diferenciales de tipos y datos macro; sin earnings')}"""
+
+    elif at == "commodity":
+        nombre = d.get("long_name", ticker)
+        prompt = f"""Briefing macro para la materia prima {ticker} ({nombre}):
+Precio: ${d.get('precio','N/D')} | Beta: {d.get('beta','N/D')} | Score: {d.get('score','N/D')}/100
+Cambio 20 velas: {d.get('cambio_pct_20','N/D')}% | Rango 52 sem: ${d.get('52w_low','N/D')} – ${d.get('52w_high','N/D')}
+
+NOTA: Las materias primas NO tienen earnings ni dividendos. Los catalizadores son:
+1. Oferta y demanda global: producción, inventarios, decisiones OPEP (petróleo)
+2. Dólar americano: correlación inversa con materias primas (especialmente el oro)
+3. Inflación y tipos reales: el oro como activo refugio anti-inflación
+4. Geopolítica: conflictos que afecten cadenas de suministro o zonas de producción
+5. Ciclo económico global: recesión vs expansión afectan la demanda de materias primas
+
+¿Qué factores macro o geopolíticos están moviendo el precio de {ticker} actualmente?{_pie('catalizadores macro de materias primas: oferta/demanda, USD, geopolítica y ciclo económico')}"""
+
+    else:
+        # Stock estándar
+        prompt = f"""Briefing macro y de eventos para {ticker}:
 Sector: {d.get('sector', 'N/D')} | País: {d.get('pais', 'N/D')} | Beta: {d.get('beta', 'N/D')}
 Próximos earnings: {d.get('earnings_date', 'N/D')} | Ex-dividendo: {d.get('dividend_date', 'N/D')}
 Score técnico del activo: {d.get('score', 'N/D')}/100
@@ -207,12 +333,34 @@ Acción sugerida por el screener: {d.get('accion', 'N/D')}
 Cambio 20 velas: {d.get('cambio_pct_20', 'N/D')}%
 
 Qué eventos o noticias (pasados, actuales o próximos) mueven más este activo.{_pie('calendario, earnings y catalizadores; sin dibujo de velas')}"""
+
     return _llamar(prompt, "richard")
 
 
 def dictamen_sarah(ticker: str, d: dict) -> str:
-    """Sarah Jenkins — Sentimiento de Mercado."""
-    prompt = f"""Briefing de sentimiento y flujos para {ticker}:
+    """Sarah Jenkins — Sentimiento de Mercado (adaptada a tipo de activo)."""
+    at = d.get("asset_type", "stock")
+
+    if at in ("crypto", "forex", "commodity"):
+        tipo_label = {"crypto": "criptoactivo", "forex": "par de divisas", "commodity": "materia prima"}[at]
+        # Para estos activos no hay insiders/analistas tradicionales
+        prompt = f"""Briefing de sentimiento para {ticker} [{tipo_label.upper()}]:
+RSI(14): {d.get('rsi','N/D')} | Cambio 20 velas: {d.get('cambio_pct_20','N/D')}%
+Sesgo técnico (EMA): {d.get('cruce_ema','N/D')} | MACD: {d.get('cruce_macd','N/D')}
+Volumen relativo: {d.get('vol_relativo','N/D')}x vs media 20 velas
+Rango 52 semanas: ${d.get('52w_low','N/D')} – ${d.get('52w_high','N/D')}
+Precio actual: ${d.get('precio','N/D')} | Market Cap: {d.get('market_cap','N/D')}
+
+NOTA: Para {ticker} no hay datos de insiders ni consenso de analistas bursátiles.
+Evalúa el sentimiento desde:
+1. RSI + volumen relativo: ¿hay interés creciente o distribución?
+2. Distancia al rango anual: ¿el mercado está en modo euforia, acumulación o miedo?
+3. Momentum de precio (cambio 20v + EMA + MACD): ¿el flujo de dinero acompaña o diverge?
+4. Para cripto: el contexto de riesgo global (risk-on/risk-off) afecta directamente.
+
+¿El sentimiento del mercado hacia {ticker} respalda o contradice el movimiento del precio?{_pie('sentimiento vía momentum, volumen y posición en rango anual; sin insiders ni PER')}"""
+    else:
+        prompt = f"""Briefing de sentimiento y flujos para {ticker}:
 Posicionamiento institucional: {d.get('held_institutions', 'N/D')}
 Posicionamiento insiders: {d.get('held_insiders', 'N/D')}
 Short float: {d.get('short_pct_float', 'N/D')} | Short ratio (días cobertura): {d.get('short_ratio', 'N/D')}
@@ -221,6 +369,7 @@ Sesgo técnico actual del precio: {d.get('cruce_ema', 'N/D')}
 RSI(14): {d.get('rsi', 'N/D')} (sobrecompra >70, sobreventa <30)
 
 ¿El sentimiento y el flujo de dinero respaldan o contradicen el movimiento del precio?{_pie('analistas, insiders, objetivos, shorts e institucionales; sin PER ni S/R')}"""
+
     return _llamar(prompt, "sarah")
 
 

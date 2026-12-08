@@ -11,9 +11,11 @@ import Image from "next/image";
 export function BattleGoSplash({
   msLeft,
   isBattleDuel = false,
+  arenaFinished = false,
 }: {
   msLeft?: number | null;
   isBattleDuel?: boolean;
+  arenaFinished?: boolean;
 }) {
   const [showGo, setShowGo] = useState(true);
   const [showFinish, setShowFinish] = useState(false);
@@ -24,12 +26,16 @@ export function BattleGoSplash({
     return () => clearTimeout(t);
   }, []);
 
-  /* FINISH! cuando quedan ≤ 3 s (solo Battle duel tiene msLeft) */
+  /* FINISH! cuando quedan ≤ 3 s (Battle duel) o cuando arena llega a fin */
   useEffect(() => {
     if (isBattleDuel && msLeft !== null && msLeft !== undefined && msLeft <= 3000 && msLeft > 0) {
       setShowFinish(true);
     }
   }, [isBattleDuel, msLeft]);
+
+  useEffect(() => {
+    if (arenaFinished) setShowFinish(true);
+  }, [arenaFinished]);
 
   return (
     <>

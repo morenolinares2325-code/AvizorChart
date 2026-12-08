@@ -68,8 +68,6 @@ export function ChartAlertsPanel({ ticker, interval, indicators, settings, quote
   const [customCompare, setCustomCompare] = useState<AlertCompare>("below");
   const [customLevel, setCustomLevel] = useState(30);
   const [channels, setChannels] = useState<AlertChannel[]>(["screen"]);
-  const [telegramToken, setTelegramToken] = useState(defaults.telegramToken);
-  const [telegramChat, setTelegramChat] = useState(defaults.telegramChat);
   const [emailTo, setEmailTo] = useState(defaults.email);
   const [hint, setHint] = useState<string | null>(null);
   const [listOpen, setListOpen] = useState(true);
@@ -169,8 +167,8 @@ export function ChartAlertsPanel({ ticker, interval, indicators, settings, quote
       side,
       custom: custom ? customRule : undefined,
       channels,
-      telegramToken,
-      telegramChat,
+      telegramToken: "",
+      telegramChat: "",
       emailTo,
       enabled: true,
       createdAt: Date.now(),
@@ -301,10 +299,9 @@ export function ChartAlertsPanel({ ticker, interval, indicators, settings, quote
             </div>
           </div>
           {channels.includes("telegram") ? (
-            <div className="grid grid-cols-1 gap-1.5">
-              <Field label="Token del bot" value={telegramToken} onChange={setTelegramToken} secret />
-              <Field label="Chat ID" value={telegramChat} onChange={setTelegramChat} />
-            </div>
+            <p className="rounded-md bg-indigo-900/30 px-2 py-1.5 font-mono text-[10px] leading-4 text-indigo-300">
+              🔔 Se enviará a tu chat personal de Telegram (bot del servidor). Configúralo en Ajustes → Telegram.
+            </p>
           ) : null}
           {channels.includes("email") ? (
             <Field label="Correo destino" value={emailTo} onChange={setEmailTo} />

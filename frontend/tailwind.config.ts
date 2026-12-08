@@ -25,12 +25,17 @@ const config: Config = {
           "950": "#16182a",
         },
         bull: {
-          DEFAULT: "#22c55e",
-          muted: "#14532d",
+          DEFAULT: "#1a7a40",
+          muted: "#d1f0de",
         },
         bear: {
-          DEFAULT: "#ef4444",
-          muted: "#7f1d1d",
+          DEFAULT: "#c0392b",
+          muted: "#fce8e6",
+        },
+        gold: {
+          DEFAULT: "#b8860b",
+          light: "#f5e6b8",
+          dark: "#7a5800",
         },
       },
       fontFamily: {

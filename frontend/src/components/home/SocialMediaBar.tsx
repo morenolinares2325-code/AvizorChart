@@ -108,9 +108,9 @@ export function SocialMediaBar() {
         <div
           aria-hidden
           className="mx-auto mb-5 h-[3px] w-12 rounded-full"
-          style={{ background: "linear-gradient(90deg,#d0d4f8,rgba(208,212,248,0.15))" }}
+          style={{ background: "linear-gradient(90deg,var(--gold),rgba(184,134,11,0.15))" }}
         />
-        <h3 className="text-center text-lg font-bold tracking-tight text-zinc-50 sm:text-xl">
+        <h3 className="text-center text-lg font-bold tracking-tight text-[#2a2418] sm:text-xl">
           Comunidad{" "}
           <span className={TEXT_GOLD_METAL}>AvizorChart</span>
         </h3>
@@ -136,7 +136,7 @@ export function SocialMediaBar() {
                   >
                     <Icon className={`h-7 w-7 ${brand.icon}`} />
                   </span>
-                  <span className="text-xs font-semibold text-zinc-500 transition group-hover:text-zinc-200">
+                  <span className="text-xs font-semibold text-[#8a7a60] transition group-hover:text-[#2a2418]">
                     {item.label}
                   </span>
                 </a>

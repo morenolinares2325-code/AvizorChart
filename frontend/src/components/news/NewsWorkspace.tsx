@@ -118,15 +118,15 @@ export function NewsWorkspace() {
       />
 
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-2">
-        <section className="min-h-0 overflow-y-auto bg-[#2e2e48]/35">
+        <section className="min-h-0 overflow-y-auto bg-[var(--panel)]/35">
           {error && !loading ? (
             <div className="flex h-full items-center justify-center p-6">
-              <div className="max-w-md rounded border border-red-500/40 bg-black p-4 text-center">
-                <p className="text-sm text-red-200">{error}</p>
+              <div className="max-w-md rounded border border-red-500/40 bg-[var(--panel)] p-4 text-center">
+                <p className="text-sm text-red-700">{error}</p>
                 <button
                   type="button"
                   onClick={() => void load()}
-                  className="mt-3 rounded border border-zinc-700 bg-black px-3 py-1.5 font-mono text-[11px] text-zinc-200 hover:text-white"
+                  className="mt-3 rounded border border-[#ddd8c4] bg-[var(--panel)] px-3 py-1.5 font-mono text-[11px] text-[#2a2418] hover:text-[#1a56a0]"
                 >
                   Reintentar
                 </button>
@@ -143,7 +143,7 @@ export function NewsWorkspace() {
           <NewsArticleDetail article={selected} loading={loading} />
           <NewsMarketSidebar articles={filtered} />
         </section>
-        <section className="min-h-0 overflow-hidden bg-[#24243a]/50 p-2">
+        <section className="min-h-0 overflow-hidden bg-[var(--panel)]/50 p-2">
           <div className="avizor-news-panel flex h-full min-h-0 flex-col overflow-hidden p-2">
             <WorldTvPlayer channelId={tvChannel} onChannel={setTvChannel} />
           </div>

@@ -9,12 +9,22 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from email.message import EmailMessage
+from pathlib import Path
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from security import check_rate, rate_limit
+
+# ─── Config Telegram del servidor ─────────────────────────────────────────────
+_TG_CFG_PATH = Path(__file__).resolve().parent.parent / "data" / "telegram_config.json"
+
+def _load_tg_config() -> dict:
+    try:
+        return json.loads(_TG_CFG_PATH.read_text())
+    except Exception:
+        return {}
 
 router = APIRouter(prefix="/api/alerts", tags=["Alertas"])  # notify telegram / email
 
@@ -70,13 +80,34 @@ def notify(payload: NotifyIn):
 
 
 def _send_telegram(payload: NotifyIn) -> Optional[str]:
-    token = (payload.telegram_token or os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
-    chat = (payload.telegram_chat or os.getenv("TELEGRAM_CHAT_ID") or "").strip()
+    manual_token = (payload.telegram_token or "").strip()
+    manual_chat = (payload.telegram_chat or "").strip()
+
+    if manual_token and manual_chat:
+        # Credenciales manuales por alerta (compatibilidad hacia atrás)
+        token = manual_token
+        chat = manual_chat
+    else:
+        # Usar bot del servidor → chat personal del usuario (no el canal de grupo)
+        cfg = _load_tg_config()
+        token = (cfg.get("token") or os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
+        # Preferir chat_id_personal; caer en TELEGRAM_CHAT_ID si no hay personal configurado
+        chat = (
+            cfg.get("chat_id_personal") or
+            os.getenv("TELEGRAM_CHAT_ID_PERSONAL") or
+            ""
+        ).strip()
+        if not chat:
+            # Fallback al canal si no hay personal configurado
+            chat = (cfg.get("chat_id") or os.getenv("TELEGRAM_CHAT_ID") or "").strip()
+
     if not token or not chat:
-        return "Telegram: falta token o chat id"
-    # Si se usa el bot del servidor, tope por chat para que no sirva de altavoz a terceros.
-    if not (payload.telegram_token or "").strip() and not check_rate(f"tg|{chat}", _max_por_hora(), 3600):
+        return "Telegram: falta token o chat id (configura el bot en /ajustes/telegram)"
+
+    # Tope de envíos por hora cuando se usa el bot del servidor
+    if not manual_token and not check_rate(f"tg|{chat}", _max_por_hora(), 3600):
         return "Telegram: límite de avisos por hora alcanzado para este chat"
+
     text = f"{_limpio(payload.title, 200)}\n{(payload.message or '')[:3000]}"
     url = f"https://api.telegram.org/bot{token}/sendMessage"
     body = urllib.parse.urlencode({"chat_id": chat, "text": text}).encode("utf-8")
@@ -91,7 +122,6 @@ def _send_telegram(payload: NotifyIn) -> Optional[str]:
         return f"Telegram HTTP {err.code}"
     except Exception as err:  # noqa: BLE001
         return f"Telegram: {err}"
-
 
 def _send_email(payload: NotifyIn) -> Optional[str]:
     dest = (payload.email_to or os.getenv("ALERT_EMAIL_TO") or "").strip()

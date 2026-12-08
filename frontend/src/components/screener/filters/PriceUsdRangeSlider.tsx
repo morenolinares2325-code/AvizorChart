@@ -54,7 +54,7 @@ export function PriceUsdRangeSlider({
   const widthPct = ((sliderHi - sliderLo) / span) * 100;
 
   const thumbAccent = engaged
-    ? "[&::-webkit-slider-thumb]:bg-[#00ff87] [&::-moz-range-thumb]:bg-[#00ff87]"
+    ? "[&::-webkit-slider-thumb]:bg-emerald-600 [&::-moz-range-thumb]:bg-emerald-600"
     : "[&::-webkit-slider-thumb]:bg-accent-400 [&::-moz-range-thumb]:bg-accent-400";
 
   const rangeInputClass = [
@@ -63,12 +63,12 @@ export function PriceUsdRangeSlider({
     "[&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:relative [&::-webkit-slider-thumb]:z-30",
     "[&::-webkit-slider-thumb]:h-2.5 [&::-webkit-slider-thumb]:w-2.5 [&::-webkit-slider-thumb]:cursor-grab",
     "[&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full",
-    "[&::-webkit-slider-thumb]:border [&::-webkit-slider-thumb]:border-[#0b0b0f]",
+    "[&::-webkit-slider-thumb]:border [&::-webkit-slider-thumb]:border-emerald-700",
     "[&::-webkit-slider-thumb]:active:cursor-grabbing",
     "[&::-moz-range-track]:h-0",
     "[&::-moz-range-thumb]:pointer-events-auto [&::-moz-range-thumb]:relative [&::-moz-range-thumb]:z-30",
     "[&::-moz-range-thumb]:h-2.5 [&::-moz-range-thumb]:w-2.5 [&::-moz-range-thumb]:cursor-grab",
-    "[&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border [&::-moz-range-thumb]:border-[#0b0b0f]",
+    "[&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border [&::-moz-range-thumb]:border-emerald-700",
     "[&::-moz-range-thumb]:active:cursor-grabbing",
     thumbAccent,
   ].join(" ");
@@ -147,10 +147,10 @@ export function PriceUsdRangeSlider({
         </div>
 
         <div className="relative min-w-[4rem] flex-1">
-          <div className="absolute left-0 right-0 top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-zinc-700/90" />
+          <div className="absolute left-0 right-0 top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-[#ddd8c4]" />
           <div
             className={`absolute top-1/2 h-0.5 -translate-y-1/2 rounded-full ${
-              engaged ? "bg-[#00ff87]/75" : "bg-accent-500/60"
+              engaged ? "bg-emerald-600/75" : "bg-accent-500/60"
             }`}
             style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
           />
@@ -197,7 +197,7 @@ export function PriceUsdRangeSlider({
             type="button"
             title="Quitar filtro de precio"
             onClick={() => onChange("", "")}
-            className="shrink-0 rounded px-1.5 text-[10px] text-zinc-500 hover:bg-zinc-800/80 hover:text-zinc-300"
+            className="shrink-0 rounded px-1.5 text-[10px] text-[#8a7a60] hover:bg-[var(--border)] hover:text-[#2a2418]"
           >
             ×
           </button>

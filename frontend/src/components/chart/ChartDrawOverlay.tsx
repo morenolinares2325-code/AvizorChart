@@ -34,6 +34,7 @@ import type { OhlcBar } from "@/lib/chartMath";
 
 interface ChartDrawOverlayProps {
   tool: DrawToolId;
+  activeEmoji?: string;
   magnet: boolean;
   locked: boolean;
   drawings: UserDrawing[];
@@ -72,7 +73,7 @@ function hitsActiveIndicatorsHud(clientX: number, clientY: number, pane: HTMLEle
   return clientX >= left && clientX <= left + width && clientY >= top && clientY <= top + height;
 }
 
-function defaultLabel(tool: DrawToolId): string | undefined {
+function defaultLabel(tool: DrawToolId, activeEmoji?: string): string | undefined {
   if (tool === "text_note") {
     return "Nota";
   }
@@ -84,6 +85,9 @@ function defaultLabel(tool: DrawToolId): string | undefined {
   }
   if (tool === "signal_icon") {
     return "▲ BUY";
+  }
+  if (tool === "emoji_sticker") {
+    return activeEmoji ?? "🚀";
   }
   return undefined;
 }
@@ -131,6 +135,7 @@ function layerHtml(
 
 export function ChartDrawOverlay({
   tool,
+  activeEmoji,
   magnet,
   locked,
   drawings,
@@ -161,7 +166,7 @@ export function ChartDrawOverlay({
   const drawingsRef = useRef(drawings);
   const dragRef = useRef(false);
   const handleDragRef = useRef<{ id: string; index: number } | null>(null);
-  const boxMoveRef = useRef<{ id: string; anchor: DrawPoint; base: DrawPoint[] } | null>(null);
+  const boxMoveRef = useRef<{ id: string; startX: number; startY: number; base: DrawPoint[] } | null>(null);
   const drawingMoveRef = useRef<{ id: string; anchor: DrawPoint; base: DrawPoint[] } | null>(null);
   const panRef = useRef<ReturnType<typeof beginPlotPan>>(null);
   const drawingsPushRaf = useRef(0);
@@ -389,6 +394,11 @@ export function ChartDrawOverlay({
       return;
     }
     if (!draftRef.current && !locked) {
+      // Coordenadas crudas del click (sin snap de imán) para hit-testing preciso
+      const rawRect = chart?.getDom().getBoundingClientRect();
+      const rawX = rawRect ? event.clientX - rawRect.left : point.x;
+      const rawY = rawRect ? event.clientY - rawRect.top : point.y;
+
       for (const item of [...drawingsRef.current].reverse()) {
         if (!isTradeBox(item.tool)) {
           continue;
@@ -396,30 +406,26 @@ export function ChartDrawOverlay({
         const projected = projectDrawing(chart, item, size.width, size.height, dates);
         const box = tradeBoxLayout(projected);
 
-        // Comprobar si el click está dentro de la caja
-        const inBox =
-          point.x >= box.left - 4 &&
-          point.x <= box.right + 4 &&
-          point.y >= Math.min(box.tpTop, box.slTop) - 4 &&
-          point.y <= Math.max(box.tpTop + box.tpHeight, box.slTop + box.slHeight) + 4;
+        // Líneas de ancho completo: ¿el click (en Y) está sobre ENTRY, SL o TP?
+        const LINE_TOL = 10;
+        const candidates = [
+          { y: box.entry.y, handleIndex: 0 },
+          { y: box.sl.y, handleIndex: 1 },
+          { y: box.tp.y, handleIndex: 2 },
+        ]
+          .map((l) => ({ ...l, dist: Math.abs(rawY - l.y) }))
+          .filter((l) => l.dist <= LINE_TOL)
+          .sort((a, b) => a.dist - b.dist);
 
-        if (!inBox) continue;
+        const hit = candidates[0];
+        if (!hit) continue;
 
-        // Si el click está en el INTERIOR de la caja (lejos de bordes izq/dcha),
-        // activar body-drag directamente sin revisar handles.
-        // Los handles sólo se activan si el click está cerca del borde izq o dcho (≤ 14px).
-        const nearLeftEdge = point.x <= box.left + 14;
-        const nearRightEdge = point.x >= box.right - 14;
+        // Zona del círculo de arrastre (x=22) → mover SOLO esa línea
+        const nearHandle = rawX <= 40;
 
-        if (!nearLeftEdge && !nearRightEdge) {
-          // Interior: body drag
+        if (nearHandle) {
           setSelectedId(item.id);
-          boxMoveRef.current = {
-            id: item.id,
-            anchor: point,
-            base: item.points.map((anchor) => ({ ...anchor })),
-          };
-          if (svgRef.current) svgRef.current.style.cursor = "grabbing";
+          handleDragRef.current = { id: item.id, index: hit.handleIndex };
           try {
             event.currentTarget.setPointerCapture(event.pointerId);
           } catch {
@@ -428,26 +434,13 @@ export function ChartDrawOverlay({
           return;
         }
 
-        // Cerca de borde: comprobar handle específico
-        const anchors = tradeBoxHandles(projected);
-        const handleIndex = anchors.findIndex((anchor) => Math.hypot(anchor.x - point.x, anchor.y - point.y) <= 14);
-        if (handleIndex >= 0) {
-          setSelectedId(item.id);
-          handleDragRef.current = { id: item.id, index: handleIndex };
-          try {
-            event.currentTarget.setPointerCapture(event.pointerId);
-          } catch {
-            /* ignore */
-          }
-          return;
-        }
-
-        // Borde pero sin handle cercano: body drag igualmente
+        // Click en cualquier otro punto de la línea → mover el plan completo (las 3 líneas juntas)
         setSelectedId(item.id);
         boxMoveRef.current = {
           id: item.id,
-          anchor: point,
-          base: item.points.map((anchor) => ({ ...anchor })),
+          startX: rawX,
+          startY: rawY,
+          base: item.points.map((p) => ({ ...p })),
         };
         if (svgRef.current) svgRef.current.style.cursor = "grabbing";
         try {
@@ -546,7 +539,7 @@ export function ChartDrawOverlay({
         points: def.id === "horizontal" || def.id === "vertical" ? [point] : [point, point],
         color: colorForTool(tool, scheme),
         strokeWidth: 2,
-        label: defaultLabel(tool),
+        label: defaultLabel(tool, activeEmoji),
         complete: false,
       });
       return;
@@ -561,11 +554,12 @@ export function ChartDrawOverlay({
           tool,
           points: [point],
           color: colorForTool(tool, scheme),
-          strokeWidth: 2,
-          label: defaultLabel(tool),
+          strokeWidth: tool === "emoji_sticker" ? 26 : 2,
+          label: defaultLabel(tool, activeEmoji),
           complete: false,
         };
         if (needed <= 1) {
+          putDraft(first);
           commit(first);
           return;
         }
@@ -583,7 +577,7 @@ export function ChartDrawOverlay({
   }
 
   /** Actualiza el cursor del SVG sin re-render de React, basado en hover. */
-  function updateHoverCursor(point: DrawPoint | null) {
+  function updateHoverCursor(point: DrawPoint | null, rawX?: number, rawY?: number) {
     const svg = svgRef.current;
     if (!svg) return;
     // Si hay drag/pan activo, no cambiar
@@ -598,28 +592,14 @@ export function ChartDrawOverlay({
         if (!isTradeBox(item.tool)) continue;
         const projected = projectDrawing(chart, item, size.width, size.height, dates);
         const box = tradeBoxLayout(projected);
-        const inBox =
-          point.x >= box.left - 4 &&
-          point.x <= box.right + 4 &&
-          point.y >= Math.min(box.tpTop, box.slTop) - 4 &&
-          point.y <= Math.max(box.tpTop + box.tpHeight, box.slTop + box.slHeight) + 4;
-        if (!inBox) continue;
+        const hx = rawX ?? point.x;
+        const hy = rawY ?? point.y;
 
-        const nearLeftEdge = point.x <= box.left + 14;
-        const nearRightEdge = point.x >= box.right - 14;
-        if (!nearLeftEdge && !nearRightEdge) {
-          svg.style.cursor = "grab";
-          return;
-        }
-        // Cerca de borde: comprobar handle
-        const anchors = tradeBoxHandles(projected);
-        const handleIndex = anchors.findIndex((a) => Math.hypot(a.x - point.x, a.y - point.y) <= 14);
-        if (handleIndex >= 0) {
-          svg.style.cursor = handleIndex === 3 ? "ew-resize" : "ns-resize";
-          return;
-        }
-        // En borde pero sin handle: grab
-        svg.style.cursor = "grab";
+        const LINE_TOL = 10;
+        const onLine = [box.entry.y, box.sl.y, box.tp.y].some((y) => Math.abs(hy - y) <= LINE_TOL);
+        if (!onLine) continue;
+
+        svg.style.cursor = hx <= 40 ? "ns-resize" : "grab";
         return;
       }
     }
@@ -659,16 +639,35 @@ export function ChartDrawOverlay({
     }
     const boxMove = boxMoveRef.current;
     if (boxMove) {
-      const deltaCat = (point.cat ?? 0) - (boxMove.anchor.cat ?? 0);
-      const deltaPrice =
-        point.price != null && boxMove.anchor.price != null ? point.price - boxMove.anchor.price : 0;
+      // Delta en píxeles brutos respecto al inicio del drag (sin snap de imán)
+      const dragRect = chart?.getDom().getBoundingClientRect();
+      if (!dragRect) return;
+      const curX = event.clientX - dragRect.left;
+      const curY = event.clientY - dragRect.top;
+      const dxPx = curX - boxMove.startX;
+      const dyPx = curY - boxMove.startY;
+
+      // Punto de referencia: primer punto de la caja (entry)
+      const refBase = boxMove.base[0];
+      if (refBase.cat == null || refBase.price == null) return;
+
+      // Convertir píxeles absolutos del punto de referencia
+      const refPos = chart.convertToPixel(refBase.cat, refBase.price);
+      if (!refPos) return;
+
+      // Convertir posición desplazada → nuevas coordenadas de gráfico
+      const newCatData = chart.convertFromPixel(refPos.x + dxPx, refPos.y);
+      const newPriceData = chart.convertFromPixel(refPos.x, refPos.y + dyPx);
+      if (!newCatData || !newPriceData) return;
+
+      const deltaCat = (newCatData.cat ?? refBase.cat) - refBase.cat;
+      const deltaPrice = (newPriceData.price ?? refBase.price) - refBase.price;
+
       pushDrawings(
         drawingsRef.current.map((item) => {
-          if (item.id !== boxMove.id) {
-            return item;
-          }
+          if (item.id !== boxMove.id) return item;
           return translateTradeBox(
-            { ...item, points: boxMove.base.map((anchor) => ({ ...anchor })) },
+            { ...item, points: boxMove.base.map((p) => ({ ...p })) },
             deltaCat,
             deltaPrice,
           );
@@ -701,7 +700,8 @@ export function ChartDrawOverlay({
     }
 
     // Actualizar cursor de hover cuando no hay drag activo
-    updateHoverCursor(point);
+    const hoverRect = chart?.getDom().getBoundingClientRect();
+    updateHoverCursor(point, hoverRect ? event.clientX - hoverRect.left : undefined, hoverRect ? event.clientY - hoverRect.top : undefined);
 
     const current = draftRef.current;
     if (!drawingMode || !current) {
@@ -842,6 +842,7 @@ export function ChartDrawOverlay({
           color={selectedDrawing.color}
           strokeWidth={selectedDrawing.strokeWidth}
           scheme={scheme}
+          emoji={selectedDrawing.tool === "emoji_sticker"}
           onColor={(color) => patchSelected({ color })}
           onWidth={(strokeWidth) => patchSelected({ strokeWidth })}
           onDuplicate={duplicateSelected}

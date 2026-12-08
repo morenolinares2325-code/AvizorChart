@@ -22,6 +22,7 @@ import type { TradeChartMarker, TradeGuideLevels } from "@/components/chart/lw/t
 import { TradeGuideDragOverlay } from "@/components/chart/TradeGuideDragOverlay";
 import { detectAutoDiagonals, detectAutoSR } from "@/lib/chartMath";
 import {
+  apiUrl,
   clampPeriodForInterval,
   fetchCandles,
   fetchChartPatterns,
@@ -29,6 +30,10 @@ import {
   type CandlePayload,
   type ChartInterval,
 } from "@/lib/marketApi";
+import { loadChartAlerts } from "@/components/chart/chartAlertStore";
+import { ALERTS_CHANGED_EVENT } from "@/components/chart/chartAlertTypes";
+import { type ChartPriceLevel } from "@/components/chart/lw/applyIndicators";
+
 
 const HISTORY_EXPAND_STEPS = ["5d", "1mo", "3mo", "6mo", "1y", "2y", "5y", "10y", "max"] as const;
 const PERIOD_RANK: Record<string, number> = {
@@ -68,6 +73,7 @@ interface ChartPaneProps {
   autoPatterns?: Set<AutoPatternId>;
   theme: ChartVisualTheme;
   drawTool: DrawToolId;
+  activeEmoji?: string;
   magnet: boolean;
   locked: boolean;
   userDrawings: UserDrawing[];
@@ -112,6 +118,7 @@ export function ChartPane({
   autoPatterns = new Set(),
   theme,
   drawTool,
+  activeEmoji,
   magnet,
   locked,
   userDrawings,
@@ -152,6 +159,7 @@ export function ChartPane({
   const [loading, setLoading] = useState(true);
   const [chart, setChart] = useState<ChartEngine | null>(null);
   const [viewTick, setViewTick] = useState(0);
+  const [alertLevels, setAlertLevels] = useState<ChartPriceLevel[]>([]);
   const [flash, setFlash] = useState(false);
   const paneRef = useRef<HTMLDivElement>(null);
   const viewGate = useRef(false);
@@ -165,6 +173,70 @@ export function ChartPane({
       setViewTick((value) => value + 1);
     });
   }, []);
+
+  // ─── Carga y actualiza líneas de alerta en el gráfico ───────────────────────
+  useEffect(() => {
+    function buildAlertLevels() {
+      const levels: ChartPriceLevel[] = [];
+      // 1. Alertas de indicador activas (localStorage) — sólo si tienen nivel de precio "price"
+      const indicatorAlerts = loadChartAlerts().filter(
+        (a) => a.enabled && !a.lastFiredBar &&
+          a.ticker === ticker.toUpperCase() &&
+          a.interval === interval,
+      );
+      for (const a of indicatorAlerts) {
+        // Si es alerta custom con nivel de umbral en precio, añadimos la línea
+        if (a.custom && a.custom.plot === "price" && Number.isFinite(a.custom.level)) {
+          levels.push({
+            price: a.custom.level,
+            color: a.side === "buy" ? "#26A69A" : "#EF5350",
+            title: `🔔 ${a.indicatorLabel}`,
+            lineWidth: 1,
+            lineStyle: 2,
+          });
+        }
+      }
+      return levels;
+    }
+
+    // Load price-level alerts from backend API
+    async function fetchPriceAlertLevels() {
+      try {
+        const res = await fetch(apiUrl("/api/alertas"));
+        if (!res.ok) return;
+        const data = (await res.json()) as Array<{
+          ticker: string; precio: number; condicion: string;
+          activa: boolean; disparada: boolean; nota?: string;
+        }>;
+        const levels = buildAlertLevels();
+        for (const a of data) {
+          if (
+            a.ticker.toUpperCase() === ticker.toUpperCase() &&
+            a.activa && !a.disparada &&
+            Number.isFinite(a.precio)
+          ) {
+            levels.push({
+              price: a.precio,
+              color: a.condicion === "above" || a.condicion === "cross_up" ? "#26A69A" : "#EF5350",
+              title: `🔔 ${a.nota || a.condicion}`,
+              lineWidth: 1,
+              lineStyle: 2,
+            });
+          }
+        }
+        setAlertLevels(levels);
+      } catch {
+        setAlertLevels(buildAlertLevels());
+      }
+    }
+
+    void fetchPriceAlertLevels();
+
+    // Re-calcular cuando cambien alertas
+    function onAlertsChanged() { void fetchPriceAlertLevels(); }
+    window.addEventListener(ALERTS_CHANGED_EVENT, onAlertsChanged);
+    return () => window.removeEventListener(ALERTS_CHANGED_EVENT, onAlertsChanged);
+  }, [ticker, interval]);
 
   useEffect(() => {
     setHistPeriod(clampPeriodForInterval(interval, basePeriod));
@@ -291,7 +363,7 @@ export function ChartPane({
     [autoSR.diagonal, chartData, srWindow],
   );
   const patternHits = useMemo(
-    () => (chartData && autoPatterns.size > 0 ? detectAutoPatterns(chartData.values, autoPatterns) : []),
+    () => (chartData && autoPatterns.size > 0 ? detectAutoPatterns(chartData.values, autoPatterns, interval) : []),
     [autoPatterns, chartData],
   );
 
@@ -341,6 +413,7 @@ export function ChartPane({
           tradeGuide={tradeGuide}
           tradeMarkers={tradeMarkers}
           autoSR={srLevels}
+          alertLevels={alertLevels}
           theme={theme}
           indicatorSettings={indicatorSettings}
           builtIndicators={builtIndicators}
@@ -365,6 +438,7 @@ export function ChartPane({
       ) : null}
       <ChartDrawOverlay
         tool={drawTool}
+        activeEmoji={activeEmoji}
         magnet={magnet}
         locked={locked}
         drawings={userDrawings}

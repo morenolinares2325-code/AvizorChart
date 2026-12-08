@@ -56,7 +56,7 @@ export function NewsMarketSidebar({ articles }: { articles: NewsArticle[] }) {
 
   return (
     <div className="space-y-3 p-2">
-      <section className="rounded border border-[#38384a] bg-black p-2">
+      <section className="rounded border border-[#ddd8c4] bg-[var(--panel)] p-2">
         <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-zinc-500">Sesiones</p>
         <ul className="mt-2 space-y-1.5 font-mono text-[11px]">
           {[
@@ -65,8 +65,8 @@ export function NewsMarketSidebar({ articles }: { articles: NewsArticle[] }) {
             { id: "TYO", zone: "Asia/Tokyo", open: 9, close: 15 },
           ].map((session) => (
             <li key={session.id} className="flex items-center justify-between">
-              <span className="text-zinc-400">{session.id}</span>
-              <span className="tabular-nums text-zinc-200">{now ? clockIn(now, session.zone) : "--:--"}</span>
+              <span className="text-[#8a7a60]">{session.id}</span>
+              <span className="tabular-nums text-[#2a2418]">{now ? clockIn(now, session.zone) : "--:--"}</span>
               <span
                 className={
                   now && sessionStatus(now, session.zone, session.open, session.close) === "OPEN"
@@ -81,19 +81,19 @@ export function NewsMarketSidebar({ articles }: { articles: NewsArticle[] }) {
         </ul>
       </section>
 
-      <section className="rounded border border-[#38384a] bg-black p-2">
+      <section className="rounded border border-[#ddd8c4] bg-[var(--panel)] p-2">
         <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-zinc-500">Resumen de mercado</p>
         <div className="mt-2 grid grid-cols-3 gap-1 font-mono text-center text-[11px]">
           <div className="rounded bg-accent-500/10 py-1.5 text-accent-300">{pulse.bullish} BULL</div>
           <div className="rounded bg-red-500/10 py-1.5 text-red-300">{pulse.bearish} BEAR</div>
-          <div className="rounded bg-zinc-900 py-1.5 text-amber-300">{pulse.high} HIGH</div>
+          <div className="rounded bg-[var(--panel)] py-1.5 text-amber-300">{pulse.high} HIGH</div>
         </div>
         <ul className="mt-2 space-y-1">
           {pulse.top.length === 0 ? (
             <li className="font-mono text-[10px] text-zinc-600">Sin tickers en el feed</li>
           ) : (
             pulse.top.map(([ticker, hits]) => (
-              <li key={ticker} className="flex justify-between font-mono text-[11px] text-zinc-300">
+              <li key={ticker} className="flex justify-between font-mono text-[11px] text-[#8a7a60]">
                 <span>${ticker}</span>
                 <span className="text-zinc-500">{hits} menciones</span>
               </li>
@@ -102,7 +102,7 @@ export function NewsMarketSidebar({ articles }: { articles: NewsArticle[] }) {
         </ul>
       </section>
 
-      <section className="rounded border border-[#38384a] bg-black p-2">
+      <section className="rounded border border-[#ddd8c4] bg-[var(--panel)] p-2">
         <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-zinc-500">Calendario / alertas</p>
         <ul className="mt-2 space-y-2">
           {pulse.agenda.length === 0 ? (
@@ -111,7 +111,7 @@ export function NewsMarketSidebar({ articles }: { articles: NewsArticle[] }) {
             pulse.agenda.map((item) => (
               <li key={item.id} className="border-l-2 border-red-500/70 pl-2">
                 <p className="font-mono text-[10px] text-red-400">{item.source}</p>
-                <p className="text-[11px] leading-snug text-zinc-200">{item.title}</p>
+                <p className="text-[11px] leading-snug text-[#2a2418]">{item.title}</p>
               </li>
             ))
           )}

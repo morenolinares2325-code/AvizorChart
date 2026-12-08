@@ -413,6 +413,14 @@ export function renderDrawing(
       }
       break;
     }
+    case "emoji_sticker": {
+      const glyph = drawing.label ?? "🚀";
+      const fontSize = drawing.strokeWidth && drawing.strokeWidth > 4 ? drawing.strokeWidth : 26;
+      parts.push(
+        `<text x="${a.x}" y="${a.y}" font-size="${fontSize}" text-anchor="middle" dominant-baseline="central" font-family="'Segoe UI Emoji','Noto Color Emoji','Apple Color Emoji',sans-serif" style="paint-order:stroke;stroke:#000;stroke-opacity:0.28;stroke-width:3px;cursor:grab;">${glyph}</text>`,
+      );
+      break;
+    }
     case "pitchfork":
     case "schiff_pitchfork": {
       if (pts.length >= 2) {
@@ -504,31 +512,56 @@ export function renderDrawing(
     case "short_position":
     case "position_forecast": {
       if (pts.length === 1) {
+        // Preview: línea de entry horizontal mientras se arrastra al SL
         const e = pts[0];
-        parts.push(line({ x: e.x - 40, y: e.y }, { x: e.x + 120, y: e.y }));
-        parts.push(label({ x: e.x + 124, y: e.y }, `ENTRY${fmtPx(e.price)} · arrastra al stop`, 4));
+        const cEntry = "#F5C842";
+        parts.push(`<line x1="8" y1="${e.y}" x2="${width - 8}" y2="${e.y}" stroke="${cEntry}" stroke-width="2" stroke-linecap="round" />`);
+        parts.push(label({ x: width - 8, y: e.y }, `ENTRY${fmtPx(e.price)} · arrastra al SL`, 4));
         break;
       }
       if (pts.length < 2) {
         break;
       }
       const box = tradeBoxLayout(drawing);
-      const profit = "#C8CCF0";
-      const loss = "#FF3366";
       const side = tool === "short_position" ? "SELL" : "BUY";
-      parts.push(
-        `<rect x="${box.left}" y="${box.tpTop}" width="${box.width}" height="${box.tpHeight}" fill="${profit}" fill-opacity="0.18" stroke="${profit}" stroke-width="${sw}" />`,
-      );
-      parts.push(
-        `<rect x="${box.left}" y="${box.slTop}" width="${box.width}" height="${box.slHeight}" fill="${loss}" fill-opacity="0.18" stroke="${loss}" stroke-width="${sw}" />`,
-      );
-      parts.push(line({ x: box.left, y: box.entry.y }, { x: box.right, y: box.entry.y }));
-      parts.push(label({ x: box.right, y: box.entry.y }, `${side} ENTRY${fmtPx(box.entry.price)}`, 4));
-      parts.push(label({ x: box.right, y: box.tp.y }, `TP${fmtPx(box.tp.price)} · ${box.rrLabel}`, 4));
-      parts.push(label({ x: box.right, y: box.sl.y }, `SL${fmtPx(box.sl.price)}`, 4));
-      if (tool === "position_forecast") {
-        parts.push(line({ x: box.right, y: box.entry.y }, { x: box.right + 40, y: box.tp.y }, `stroke-dasharray="4 3"`));
-      }
+      const long = tool !== "short_position";
+      // Colores: BUY → TP verde, SL rojo; SELL → TP rojo, SL verde
+      const cEntry = "#F5C842";
+      const cTp    = long ? "#4ade80" : "#FF3366";
+      const cSl    = long ? "#FF3366" : "#4ade80";
+      const x1 = 8;
+      const x2 = width - 8;
+      const hx = 22; // X de los handles circulares
+
+      // Etiqueta ANCLADA A LA DERECHA del borde (nunca se sale del SVG, que recorta overflow)
+      const rightLabel = (y: number, text: string, bg: string) => {
+        const safe = text.replace(/[<>&]/g, "");
+        const w = Math.min(190, Math.max(34, safe.length * 6.4 + 14));
+        const rx = Math.max(x1, x2 - w - 4);
+        return `<g>
+          <rect x="${rx}" y="${y - 9}" width="${w}" height="18" rx="3" fill="${bg}" stroke="#000" stroke-opacity="0.35" stroke-width="0.85"/>
+          <text x="${rx + 7}" y="${y + 4}" fill="#0c0a05" font-size="11" font-weight="750" letter-spacing="0.02em" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">${safe}</text>
+        </g>`;
+      };
+
+      // ── TP ──
+      parts.push(`<line x1="${x1}" y1="${box.tp.y}" x2="${x2}" y2="${box.tp.y}" stroke="${cTp}" stroke-width="1.6" stroke-dasharray="6 3" stroke-linecap="round" />`);
+      parts.push(`<circle cx="${hx}" cy="${box.tp.y}" r="6" fill="${cTp}" fill-opacity="0.22" stroke="${cTp}" stroke-width="1.5" />`);
+      parts.push(`<text x="${hx}" y="${box.tp.y + 4}" fill="${cTp}" font-size="9" font-weight="700" text-anchor="middle" font-family="ui-monospace,monospace">▲</text>`);
+      parts.push(rightLabel(box.tp.y, `TP ${fmtPx(box.tp.price)} · ${box.rrLabel}`, cTp));
+
+      // ── ENTRY ──
+      parts.push(`<line x1="${x1}" y1="${box.entry.y}" x2="${x2}" y2="${box.entry.y}" stroke="${cEntry}" stroke-width="2.2" stroke-linecap="round" />`);
+      parts.push(`<circle cx="${hx}" cy="${box.entry.y}" r="6" fill="${cEntry}" fill-opacity="0.22" stroke="${cEntry}" stroke-width="1.5" />`);
+      parts.push(`<text x="${hx}" y="${box.entry.y + 4}" fill="${cEntry}" font-size="9" font-weight="700" text-anchor="middle" font-family="ui-monospace,monospace">◆</text>`);
+      parts.push(rightLabel(box.entry.y, `${side} ENTRY ${fmtPx(box.entry.price)}`, cEntry));
+
+      // ── SL ──
+      parts.push(`<line x1="${x1}" y1="${box.sl.y}" x2="${x2}" y2="${box.sl.y}" stroke="${cSl}" stroke-width="1.6" stroke-dasharray="6 3" stroke-linecap="round" />`);
+      parts.push(`<circle cx="${hx}" cy="${box.sl.y}" r="6" fill="${cSl}" fill-opacity="0.22" stroke="${cSl}" stroke-width="1.5" />`);
+      parts.push(`<text x="${hx}" y="${box.sl.y + 4}" fill="${cSl}" font-size="9" font-weight="700" text-anchor="middle" font-family="ui-monospace,monospace">▼</text>`);
+      parts.push(rightLabel(box.sl.y, `SL ${fmtPx(box.sl.price)}`, cSl));
+
       break;
     }
     case "bar_pattern":
@@ -742,11 +775,12 @@ export function tradeBoxLayout(drawing: UserDrawing): {
 
 export function tradeBoxHandles(drawing: UserDrawing): DrawPoint[] {
   const box = tradeBoxLayout(drawing);
+  // Handles en el lado izquierdo de cada línea horizontal (x=22, el círculo ▲◆▼)
   return [
-    { ...box.entry, x: box.left, y: box.entry.y },
-    { ...box.sl, x: box.right, y: box.sl.y },
-    { ...box.tp, x: box.right, y: box.tp.y },
-    { ...box.entry, x: box.right, y: box.entry.y },
+    { ...box.entry, x: 22, y: box.entry.y },   // 0 — ENTRY
+    { ...box.sl,    x: 22, y: box.sl.y    },   // 1 — SL
+    { ...box.tp,    x: 22, y: box.tp.y    },   // 2 — TP
+    { ...box.entry, x: 22, y: box.entry.y },   // 3 — ENTRY (duplicado para compatibilidad)
   ];
 }
 
@@ -948,3 +982,4 @@ export function hitTestDrawing(drawing: UserDrawing, point: DrawPoint, tol = 18)
   }
   return pts.some((item) => dist(item, point) <= tol);
 }
+

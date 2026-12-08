@@ -81,7 +81,7 @@ const PROVIDER_META: Record<string, { color: string; bg: string; emoji: string }
   openai_payg: { color: "text-yellow-400", bg: "bg-yellow-500",  emoji: "💳" },
 };
 function getMeta(name: string) {
-  return PROVIDER_META[name] ?? { color: "text-zinc-400", bg: "bg-zinc-500", emoji: "🤖" };
+  return PROVIDER_META[name] ?? { color: "text-[#8a7a60]", bg: "bg-zinc-500", emoji: "🤖" };
 }
 
 // ─── ProviderCard ─────────────────────────────────────────────────────────
@@ -95,14 +95,14 @@ function ProviderCard({ nombre, modelos }: { nombre: string; modelos: Proveedor[
   else if (allExhausted) { statusDot = "bg-red-500";    statusLabel = "Agotado"; }
   else if (!anyActive)   { statusDot = "bg-yellow-500"; statusLabel = "Limitado"; }
   return (
-    <div className="rounded-xl border border-[#6e6ea8]/60 bg-[#3a3a5c]/70 p-4">
+    <div className="rounded-xl border border-[#ddd8c4]/60 bg-[var(--panel)] p-4">
       <div className="mb-3 flex items-center gap-2">
         <span className="text-lg">{meta.emoji}</span>
         <span className={`font-bold capitalize ${meta.color}`}>{nombre}</span>
         {modelos[0].paid && <span className="ml-auto rounded border border-yellow-500/30 bg-yellow-500/10 px-2 py-0.5 text-[10px] font-semibold text-yellow-400">de pago</span>}
         <span className="ml-auto flex items-center gap-1.5 text-[11px]">
           <span className={`h-2 w-2 rounded-full ${statusDot} ${anyActive && allOk ? "animate-pulse" : ""}`} />
-          <span className={!allOk ? "text-zinc-500" : anyActive ? "text-zinc-300" : "text-red-400"}>{statusLabel}</span>
+          <span className={!allOk ? "text-zinc-500" : anyActive ? "text-[#8a7a60]" : "text-red-400"}>{statusLabel}</span>
         </span>
       </div>
       <div className="space-y-2.5">
@@ -112,10 +112,10 @@ function ProviderCard({ nombre, modelos }: { nombre: string; modelos: Proveedor[
           return (
             <div key={m.modelo}>
               <div className="mb-1 flex items-center justify-between gap-2 text-[11px]">
-                <span className="min-w-0 flex-1 truncate text-zinc-400">{m.modelo}</span>
+                <span className="min-w-0 flex-1 truncate text-[#8a7a60]">{m.modelo}</span>
                 <span className="shrink-0 tabular-nums text-zinc-600">{m.clave_ok ? `${m.calls_hoy}/${m.limite_diario}` : "sin clave"}</span>
               </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
+              <div className="h-1.5 overflow-hidden rounded-full bg-[var(--border)]">
                 <div className={`h-full rounded-full transition-all ${barColor}`} style={{ width: m.clave_ok ? `${pct}%` : "100%" }} />
               </div>
             </div>
@@ -132,7 +132,7 @@ function HealthCard({ p }: { p: HealthProvider }) {
   const sc = p.score >= 70 ? "text-green-400" : p.score >= 40 ? "text-yellow-400" : "text-red-400";
   const sb = p.score >= 70 ? "bg-green-500"   : p.score >= 40 ? "bg-yellow-500"   : "bg-red-500";
   return (
-    <div className={`rounded-xl border p-4 ${p.ok ? "border-[#6e6ea8]/60 bg-[#3a3a5c]/70" : "border-red-500/30 bg-red-900/10"}`}>
+    <div className={`rounded-xl border p-4 ${p.ok ? "border-[#ddd8c4]/60 bg-[var(--panel)]" : "border-red-500/30 bg-red-900/10"}`}>
       <div className="mb-3 flex items-center gap-2">
         <span className="text-lg">{meta.emoji}</span>
         <span className={`font-bold capitalize ${meta.color}`}>{p.name}</span>
@@ -146,15 +146,15 @@ function HealthCard({ p }: { p: HealthProvider }) {
           <span className="text-zinc-500">Health score</span>
           <span className={`font-bold tabular-nums ${sc}`}>{p.score}/100</span>
         </div>
-        <div className="h-2 overflow-hidden rounded-full bg-zinc-800">
+        <div className="h-2 overflow-hidden rounded-full bg-[var(--border)]">
           <div className={`h-full rounded-full transition-all ${sb}`} style={{ width: `${p.score}%` }} />
         </div>
       </div>
       <div className="grid grid-cols-2 gap-1 text-[10px] text-zinc-500">
-        <span>Latencia: <span className="text-zinc-300">{p.latency_ms != null ? `${p.latency_ms}ms` : "—"}</span></span>
-        <span>Uptime: <span className="text-zinc-300">{p.uptime_pct != null ? `${p.uptime_pct}%` : "—"}</span></span>
-        <span>Fallos: <span className={p.consecutive_fails > 0 ? "text-red-400" : "text-zinc-300"}>{p.consecutive_fails}</span></span>
-        <span>Check: <span className="text-zinc-300">{p.last_check ? p.last_check.substring(11, 19) : "pendiente"}</span></span>
+        <span>Latencia: <span className="text-[#8a7a60]">{p.latency_ms != null ? `${p.latency_ms}ms` : "—"}</span></span>
+        <span>Uptime: <span className="text-[#8a7a60]">{p.uptime_pct != null ? `${p.uptime_pct}%` : "—"}</span></span>
+        <span>Fallos: <span className={p.consecutive_fails > 0 ? "text-red-400" : "text-[#8a7a60]"}>{p.consecutive_fails}</span></span>
+        <span>Check: <span className="text-[#8a7a60]">{p.last_check ? p.last_check.substring(11, 19) : "pendiente"}</span></span>
       </div>
     </div>
   );
@@ -163,12 +163,12 @@ function HealthCard({ p }: { p: HealthProvider }) {
 function MetricBar({ label, pct, used, total, unit }: { label: string; pct: number; used: number; total: number; unit: string }) {
   const color = pct > 85 ? "bg-red-500" : pct > 65 ? "bg-yellow-500" : "bg-accent-500";
   return (
-    <div className="rounded-lg border border-[#6e6ea8]/40 bg-[#3a3a5c]/50 p-4">
+    <div className="rounded-lg border border-[#ddd8c4]/40 bg-[var(--panel)]/80 p-4">
       <div className="mb-1 flex justify-between text-[12px]">
-        <span className="font-semibold text-zinc-300">{label}</span>
-        <span className="tabular-nums text-zinc-400">{pct.toFixed(1)}%</span>
+        <span className="font-semibold text-[#8a7a60]">{label}</span>
+        <span className="tabular-nums text-[#8a7a60]">{pct.toFixed(1)}%</span>
       </div>
-      <div className="h-2 overflow-hidden rounded-full bg-zinc-800">
+      <div className="h-2 overflow-hidden rounded-full bg-[var(--border)]">
         <div className={`h-full rounded-full transition-all ${color}`} style={{ width: `${pct}%` }} />
       </div>
       <div className="mt-1 text-[10px] text-zinc-600">{used} / {total} {unit}</div>
@@ -178,7 +178,7 @@ function MetricBar({ label, pct, used, total, unit }: { label: string; pct: numb
 
 function KpiCard({ icon, label, value, sub, accent }: { icon: string; label: string; value: string | number; sub?: string; accent?: boolean }) {
   return (
-    <div className={`rounded-xl border p-4 ${accent ? "border-accent-500/40 bg-accent-900/10" : "border-[#6e6ea8]/60 bg-[#3a3a5c]/70"}`}>
+    <div className={`rounded-xl border p-4 ${accent ? "border-accent-500/40 bg-accent-900/10" : "border-[#ddd8c4]/60 bg-[var(--panel)]"}`}>
       <div className="text-xs text-zinc-500">{icon} {label}</div>
       <div className={`mt-1 text-2xl font-bold tabular-nums ${accent ? "text-accent-300" : ""}`}>{value}</div>
       {sub && <div className="text-[10px] text-zinc-600 mt-0.5">{sub}</div>}
@@ -308,10 +308,10 @@ export default function AdminPanel() {
   function comision(emb: EmbajadorAdmin) { return (emb.referidos_activos * 19.99 * 0.5).toFixed(2); }
 
   return (
-    <div className="min-h-screen bg-[#2e2e48] text-white">
+    <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
 
       {/* ── Header ── */}
-      <div className={`border-b border-[#6e6ea8]/60 bg-[#0b0b0f] py-4 pr-6 ${PL_IMMERSIVE}`}>
+      <div className={`border-b border-[#ddd8c4]/60 bg-[var(--panel)] py-4 pr-6 ${PL_IMMERSIVE}`}>
         <div className="mx-auto flex max-w-7xl items-center justify-between">
           <div>
             <h1 className="text-base font-bold">Panel de Administración</h1>
@@ -319,10 +319,10 @@ export default function AdminPanel() {
           </div>
           <div className="flex items-center gap-2">
             <button onClick={() => { fetchIA(); if(tab==="datos") fetchDatos(); if(tab==="visitantes") fetchVisitors(); if(tab==="sistema") fetchSistema(); if(tab==="clientes"||tab==="embajadores") fetchClientes(); }}
-              className="rounded border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs text-zinc-400 transition hover:border-zinc-500 hover:text-zinc-200">
+              className="rounded border border-[#ddd8c4] bg-[var(--border)] px-3 py-1.5 text-xs text-[#8a7a60] transition hover:border-zinc-500 hover:text-[#2a2418]">
               ↻ Actualizar
             </button>
-            <a href="/perfil" className="rounded border border-[#6e6ea8]/60 bg-[#3a3a5c]/50 px-3 py-1.5 text-xs text-zinc-400 transition hover:text-zinc-200">
+            <a href="/perfil" className="rounded border border-[#ddd8c4]/60 bg-[var(--panel)]/80 px-3 py-1.5 text-xs text-[var(--muted)] transition hover:text-[var(--foreground)]">
               ← Volver
             </a>
           </div>
@@ -330,14 +330,14 @@ export default function AdminPanel() {
       </div>
 
       {/* ── Tabs ── */}
-      <div className={`border-b border-[#6e6ea8]/60 bg-[#0b0b0f] pr-6 ${PL_IMMERSIVE}`}>
+      <div className={`border-b border-[#ddd8c4]/60 bg-[var(--panel)] pr-6 ${PL_IMMERSIVE}`}>
         <div className="mx-auto flex max-w-7xl gap-1 overflow-x-auto">
           {TABS.map(t => (
             <button key={t.id} onClick={() => setTab(t.id)}
               className={`relative flex shrink-0 items-center gap-1.5 px-4 py-3 text-[12px] font-medium transition-colors ${
                 tab === t.id
                   ? "text-white after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2px] after:bg-accent-500 after:content-['']"
-                  : "text-zinc-500 hover:text-zinc-300"
+                  : "text-zinc-500 hover:text-[#8a7a60]"
               }`}>
               {t.emoji} {t.label}
             </button>
@@ -356,7 +356,7 @@ export default function AdminPanel() {
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <p className="text-sm font-bold text-violet-200">⚡ Verificar funcionamiento de la IA</p>
-                  <p className="text-xs text-zinc-400 mt-0.5">Envía una petición de prueba al motor y comprueba que responde correctamente.</p>
+                  <p className="text-xs text-[#8a7a60] mt-0.5">Envía una petición de prueba al motor y comprueba que responde correctamente.</p>
                 </div>
                 <button onClick={testIA} disabled={testingAi}
                   className="rounded-xl border border-violet-500/60 bg-violet-900/40 px-6 py-2.5 text-sm font-bold text-violet-200 transition hover:bg-violet-800/60 disabled:opacity-40">
@@ -378,7 +378,7 @@ export default function AdminPanel() {
             ))}
 
             {/* Estado cascada */}
-            <div className="flex items-center gap-3 rounded-xl border border-[#6e6ea8]/60 bg-[#3a3a5c]/40 px-5 py-4">
+            <div className="flex items-center gap-3 rounded-xl border border-[#ddd8c4]/60 bg-[var(--panel)]/60 px-5 py-4">
               <div className={`h-3 w-3 rounded-full ${cascade_ok ? "bg-accent-500 animate-pulse" : "bg-red-500"}`} />
               <div className="flex-1">
                 <p className="text-sm font-semibold">
@@ -388,7 +388,7 @@ export default function AdminPanel() {
                 </p>
                 {lastTime && <p className="text-xs text-zinc-500">Última comprobación: {lastTime} · Refresca cada 30s</p>}
               </div>
-              <button onClick={forceHealthCheck} className="rounded border border-zinc-700 bg-zinc-800 px-3 py-1 text-xs text-zinc-400 hover:text-zinc-200">
+              <button onClick={forceHealthCheck} className="rounded border border-[#ddd8c4] bg-[var(--border)] px-3 py-1 text-xs text-[#8a7a60] hover:text-[#2a2418]">
                 Forzar check
               </button>
             </div>
@@ -402,7 +402,7 @@ export default function AdminPanel() {
                   ["🔄 Fallbacks",     totales.total_fallbacks ?? 0,  ""],
                   ["💸 Gasto pago",    `$${(totales.gasto_pago_usd ?? 0).toFixed(3)}`, `límite $${totales.limite_total_usd ?? 2}`],
                 ] as [string, string | number, string][]).map(([label, val, sub]) => (
-                  <div key={String(label)} className="rounded-xl border border-[#6e6ea8]/60 bg-[#3a3a5c]/70 p-4">
+                  <div key={String(label)} className="rounded-xl border border-[#ddd8c4]/60 bg-[var(--panel)] p-4">
                     <div className="text-xs text-zinc-500">{label}</div>
                     <div className="mt-1 text-2xl font-bold tabular-nums">{val}</div>
                     {sub && <div className="text-xs text-zinc-600">{sub}</div>}
@@ -419,13 +419,13 @@ export default function AdminPanel() {
                   const pt = provTests[nombre];
                   const dot = pt?.state === "ok" ? "bg-emerald-400" : pt?.state === "error" ? "bg-red-400" : pt?.state === "testing" ? "bg-yellow-400 animate-pulse" : "bg-zinc-600";
                   return (
-                    <div key={nombre} className="rounded-lg border border-[#38384a]/60 bg-[#2e2e48]/40 px-4 py-2.5">
+                    <div key={nombre} className="rounded-lg border border-[#38384a]/60 bg-[var(--background)]/60 px-4 py-2.5">
                       <div className="flex items-center gap-3">
                         <span className="text-lg">{getMeta(nombre).emoji}</span>
                         <span className={`h-2 w-2 rounded-full ${dot}`} />
                         <span className={`flex-1 text-xs font-semibold capitalize ${getMeta(nombre).color}`}>{nombre}</span>
                         <button onClick={() => testProv(nombre)} disabled={pt?.state === "testing"}
-                          className="rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1 text-xs text-zinc-300 transition hover:bg-zinc-700 disabled:opacity-40">
+                          className="rounded-md border border-[#ddd8c4] bg-[var(--border)] px-3 py-1 text-xs text-[#8a7a60] transition hover:bg-[var(--panel)] disabled:opacity-40">
                           {pt?.state === "testing" ? "Probando…" : "Probar"}
                         </button>
                       </div>
@@ -439,7 +439,7 @@ export default function AdminPanel() {
                 })}
               </div>
               <button onClick={() => Object.keys(porProveedor).forEach(n => testProv(n))}
-                className="mt-3 rounded-lg border border-[#6e6ea8]/60 bg-[#3a3a5c]/70 px-4 py-2 text-xs text-zinc-300 transition hover:bg-[#4a4a7c]/70">
+                className="mt-3 rounded-lg border border-[#ddd8c4]/60 bg-[var(--panel)] px-4 py-2 text-xs text-[#8a7a60] transition hover:bg-[#4a4a7c]/70">
                 ⚡ Probar todos en paralelo
               </button>
             </div>
@@ -449,7 +449,7 @@ export default function AdminPanel() {
               <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-zinc-500">Uso diario por proveedor</p>
               {loading ? (
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-                  {[...Array(5)].map((_, i) => <div key={i} className="h-36 animate-pulse rounded-xl bg-[#3a3a5c]" />)}
+                  {[...Array(5)].map((_, i) => <div key={i} className="h-36 animate-pulse rounded-xl bg-[var(--panel)]" />)}
                 </div>
               ) : (
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
@@ -474,16 +474,16 @@ export default function AdminPanel() {
             )}
 
             {!loading && estado.some(p => !p.clave_ok) && (
-              <div className="rounded-xl border border-[#6e6ea8]/60 bg-[#3a3a5c]/30 p-4">
-                <p className="mb-2 text-xs font-semibold text-zinc-400">📋 Dónde conseguir las API keys</p>
+              <div className="rounded-xl border border-[#ddd8c4]/60 bg-[var(--panel)]/30 p-4">
+                <p className="mb-2 text-xs font-semibold text-[#8a7a60]">📋 Dónde conseguir las API keys</p>
                 <div className="grid grid-cols-1 gap-1.5 text-[11px] text-zinc-500 sm:grid-cols-2">
-                  <span>⚡ <span className="text-zinc-300">Groq</span> — console.groq.com</span>
-                  <span>♊ <span className="text-zinc-300">Gemini</span> — aistudio.google.com/apikey</span>
-                  <span>🔀 <span className="text-zinc-300">OpenRouter</span> — openrouter.ai/keys</span>
-                  <span>🪸 <span className="text-zinc-300">Cohere</span> — dashboard.cohere.com</span>
-                  <span>💳 <span className="text-zinc-300">OpenAI</span> — platform.openai.com (pago)</span>
+                  <span>⚡ <span className="text-[#8a7a60]">Groq</span> — console.groq.com</span>
+                  <span>♊ <span className="text-[#8a7a60]">Gemini</span> — aistudio.google.com/apikey</span>
+                  <span>🔀 <span className="text-[#8a7a60]">OpenRouter</span> — openrouter.ai/keys</span>
+                  <span>🪸 <span className="text-[#8a7a60]">Cohere</span> — dashboard.cohere.com</span>
+                  <span>💳 <span className="text-[#8a7a60]">OpenAI</span> — platform.openai.com (pago)</span>
                 </div>
-                <p className="mt-2 text-[10px] text-zinc-600">Añade las claves en <code className="text-zinc-400">backend/.env</code> y reinicia el backend.</p>
+                <p className="mt-2 text-[10px] text-zinc-600">Añade las claves en <code className="text-[#8a7a60]">backend/.env</code> y reinicia el backend.</p>
               </div>
             )}
           </>
@@ -494,7 +494,7 @@ export default function AdminPanel() {
           <>
             {cliLoad && !clientes && (
               <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                {[...Array(4)].map((_, i) => <div key={i} className="h-24 animate-pulse rounded-xl bg-[#3a3a5c]" />)}
+                {[...Array(4)].map((_, i) => <div key={i} className="h-24 animate-pulse rounded-xl bg-[var(--panel)]" />)}
               </div>
             )}
             {clientes && (
@@ -512,7 +512,7 @@ export default function AdminPanel() {
                   <KpiCard icon="📊" label="Total facturado"   value={`${clientes.finanzas.ingresos_total.toFixed(2)} €`} />
                 </div>
                 {clientes.suscripciones_recientes?.length > 0 && (
-                  <div className="rounded-xl border border-[#6e6ea8]/60 bg-[#3a3a5c]/40 p-4">
+                  <div className="rounded-xl border border-[#ddd8c4]/60 bg-[var(--panel)]/60 p-4">
                     <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-zinc-500">Suscripciones recientes</p>
                     <div className="overflow-x-auto">
                       <table className="w-full text-left text-xs">
@@ -522,10 +522,10 @@ export default function AdminPanel() {
                         <tbody className="divide-y divide-white/[0.04]">
                           {clientes.suscripciones_recientes.slice(0,10).map((s, i) => (
                             <tr key={i}>
-                              <td className="py-2 pr-4"><p className="font-medium text-zinc-100">{s.nombre}</p><p className="text-zinc-500">{s.email}</p></td>
-                              <td className={`py-2 pr-4 font-semibold ${s.status === "active" ? "text-emerald-300" : s.status === "canceled" ? "text-rose-300" : "text-zinc-400"}`}>{s.status}</td>
-                              <td className="py-2 pr-4 tabular-nums text-zinc-300">{s.price_paid.toFixed(2)} €</td>
-                              <td className="py-2 pr-4 font-mono text-zinc-400">{s.discount_code_used ?? "—"}</td>
+                              <td className="py-2 pr-4"><p className="font-medium text-[#2a2418]">{s.nombre}</p><p className="text-zinc-500">{s.email}</p></td>
+                              <td className={`py-2 pr-4 font-semibold ${s.status === "active" ? "text-emerald-300" : s.status === "canceled" ? "text-rose-300" : "text-[#8a7a60]"}`}>{s.status}</td>
+                              <td className="py-2 pr-4 tabular-nums text-[#8a7a60]">{s.price_paid.toFixed(2)} €</td>
+                              <td className="py-2 pr-4 font-mono text-[#8a7a60]">{s.discount_code_used ?? "—"}</td>
                               <td className="py-2 text-zinc-500">{new Date(s.created_at).toLocaleDateString("es-ES")}</td>
                             </tr>
                           ))}
@@ -544,7 +544,7 @@ export default function AdminPanel() {
           <>
             {datosLoad && !datos && (
               <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                {[...Array(4)].map((_, i) => <div key={i} className="h-24 animate-pulse rounded-xl bg-[#3a3a5c]" />)}
+                {[...Array(4)].map((_, i) => <div key={i} className="h-24 animate-pulse rounded-xl bg-[var(--panel)]" />)}
               </div>
             )}
             {datos && (
@@ -559,18 +559,18 @@ export default function AdminPanel() {
                   </div>
                 </div>
                 {datos.yfinance.tipos && Object.keys(datos.yfinance.tipos).length > 0 && (
-                  <div className="rounded-xl border border-[#6e6ea8]/60 bg-[#3a3a5c]/40 p-4">
+                  <div className="rounded-xl border border-[#ddd8c4]/60 bg-[var(--panel)]/60 p-4">
                     <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-zinc-500">Desglose por tipo</p>
                     <div className="space-y-2">
                       {Object.entries(datos.yfinance.tipos).map(([tipo, calls]) => {
                         const max = Math.max(...Object.values(datos.yfinance.tipos).map(n => Number(n)), 1);
                         return (
                           <div key={tipo} className="flex items-center gap-3">
-                            <span className="w-28 font-mono text-[11px] text-zinc-400 shrink-0">{tipo}</span>
-                            <div className="flex-1 h-1.5 overflow-hidden rounded-full bg-zinc-800">
+                            <span className="w-28 font-mono text-[11px] text-[#8a7a60] shrink-0">{tipo}</span>
+                            <div className="flex-1 h-1.5 overflow-hidden rounded-full bg-[var(--border)]">
                               <div className="h-full rounded-full bg-accent-500" style={{ width: `${(Number(calls)/max)*100}%` }} />
                             </div>
-                            <span className="text-[11px] tabular-nums text-zinc-300 w-8 text-right">{Number(calls)}</span>
+                            <span className="text-[11px] tabular-nums text-[#8a7a60] w-8 text-right">{Number(calls)}</span>
                           </div>
                         );
                       })}
@@ -578,11 +578,11 @@ export default function AdminPanel() {
                   </div>
                 )}
                 {(datos.yfinance.top?.length ?? 0) > 0 && (
-                  <div className="rounded-xl border border-[#6e6ea8]/60 bg-[#3a3a5c]/40 p-4">
+                  <div className="rounded-xl border border-[#ddd8c4]/60 bg-[var(--panel)]/60 p-4">
                     <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-zinc-500">Top símbolos</p>
                     <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
                       {datos.yfinance.top.slice(0,8).map(s => (
-                        <div key={s.symbol} className="rounded-lg border border-[#6e6ea8]/30 bg-[#2e2e48] p-3">
+                        <div key={s.symbol} className="rounded-lg border border-[#ddd8c4]/30 bg-[var(--panel)] p-3">
                           <div className="font-mono text-sm font-bold">{s.symbol}</div>
                           <div className="text-[10px] text-zinc-500 mt-0.5">{s.calls} llamadas · {s.cached} caché</div>
                         </div>
@@ -591,23 +591,23 @@ export default function AdminPanel() {
                   </div>
                 )}
                 <div className="grid gap-3 md:grid-cols-2">
-                  <div className="rounded-xl border border-[#6e6ea8]/60 bg-[#3a3a5c]/40 p-4">
+                  <div className="rounded-xl border border-[#ddd8c4]/60 bg-[var(--panel)]/60 p-4">
                     <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-zinc-500">🔍 Screener</p>
                     <div className="grid grid-cols-2 gap-3">
-                      <div className="rounded-lg border border-[#6e6ea8]/30 bg-[#2e2e48] p-3"><div className="text-[11px] text-zinc-500">Consultas</div><div className="text-xl font-bold">{datos.screener.calls}</div></div>
-                      <div className={`rounded-lg border p-3 ${datos.screener.errors > 0 ? "border-red-500/30 bg-red-900/10" : "border-[#6e6ea8]/30 bg-[#2e2e48]"}`}><div className="text-[11px] text-zinc-500">Errores</div><div className={`text-xl font-bold ${datos.screener.errors > 0 ? "text-red-400" : ""}`}>{datos.screener.errors}</div></div>
+                      <div className="rounded-lg border border-[#ddd8c4]/30 bg-[var(--panel)] p-3"><div className="text-[11px] text-zinc-500">Consultas</div><div className="text-xl font-bold">{datos.screener.calls}</div></div>
+                      <div className={`rounded-lg border p-3 ${datos.screener.errors > 0 ? "border-red-500/30 bg-red-900/10" : "border-[#ddd8c4]/30 bg-[var(--panel)]"}`}><div className="text-[11px] text-zinc-500">Errores</div><div className={`text-xl font-bold ${datos.screener.errors > 0 ? "text-red-400" : ""}`}>{datos.screener.errors}</div></div>
                     </div>
                   </div>
-                  <div className="rounded-xl border border-[#6e6ea8]/60 bg-[#3a3a5c]/40 p-4">
+                  <div className="rounded-xl border border-[#ddd8c4]/60 bg-[var(--panel)]/60 p-4">
                     <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-zinc-500">📰 RSS</p>
                     <div className="grid grid-cols-3 gap-2">
-                      <div className="rounded-lg border border-[#6e6ea8]/30 bg-[#2e2e48] p-3"><div className="text-[10px] text-zinc-500">Fetches</div><div className="text-xl font-bold">{datos.rss.calls}</div></div>
-                      <div className="rounded-lg border border-[#6e6ea8]/30 bg-[#2e2e48] p-3"><div className="text-[10px] text-zinc-500">Artículos</div><div className="text-xl font-bold">{datos.rss.items_parsed}</div></div>
-                      <div className={`rounded-lg border p-3 ${datos.rss.errors>0?"border-red-500/30 bg-red-900/10":"border-[#6e6ea8]/30 bg-[#2e2e48]"}`}><div className="text-[10px] text-zinc-500">Errores</div><div className={`text-xl font-bold ${datos.rss.errors>0?"text-red-400":""}`}>{datos.rss.errors}</div></div>
+                      <div className="rounded-lg border border-[#ddd8c4]/30 bg-[var(--panel)] p-3"><div className="text-[10px] text-zinc-500">Fetches</div><div className="text-xl font-bold">{datos.rss.calls}</div></div>
+                      <div className="rounded-lg border border-[#ddd8c4]/30 bg-[var(--panel)] p-3"><div className="text-[10px] text-zinc-500">Artículos</div><div className="text-xl font-bold">{datos.rss.items_parsed}</div></div>
+                      <div className={`rounded-lg border p-3 ${datos.rss.errors>0?"border-red-500/30 bg-red-900/10":"border-[#ddd8c4]/30 bg-[var(--panel)]"}`}><div className="text-[10px] text-zinc-500">Errores</div><div className={`text-xl font-bold ${datos.rss.errors>0?"text-red-400":""}`}>{datos.rss.errors}</div></div>
                     </div>
                   </div>
                 </div>
-                <div className="rounded-xl border border-[#6e6ea8]/60 bg-[#3a3a5c]/40 p-4">
+                <div className="rounded-xl border border-[#ddd8c4]/60 bg-[var(--panel)]/60 p-4">
                   <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-zinc-500">💾 Caché del servidor</p>
                   <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                     <KpiCard icon="✅" label="Hits"    value={datos.cache.hits} accent />
@@ -616,8 +616,8 @@ export default function AdminPanel() {
                     <KpiCard icon="📊" label="Tasa"    value={`${(datos.cache.hit_rate*100).toFixed(0)}%`} accent />
                   </div>
                   <div className="mt-4">
-                    <div className="mb-1 flex justify-between text-[11px]"><span className="text-zinc-500">Efectividad</span><span className="text-zinc-300">{(datos.cache.hit_rate*100).toFixed(1)}%</span></div>
-                    <div className="h-2 overflow-hidden rounded-full bg-zinc-800">
+                    <div className="mb-1 flex justify-between text-[11px]"><span className="text-zinc-500">Efectividad</span><span className="text-[#8a7a60]">{(datos.cache.hit_rate*100).toFixed(1)}%</span></div>
+                    <div className="h-2 overflow-hidden rounded-full bg-[var(--border)]">
                       <div className={`h-full rounded-full transition-all ${datos.cache.hit_rate>0.7?"bg-green-500":datos.cache.hit_rate>0.4?"bg-yellow-500":"bg-red-500"}`} style={{width:`${datos.cache.hit_rate*100}%`}} />
                     </div>
                   </div>
@@ -625,7 +625,7 @@ export default function AdminPanel() {
               </>
             )}
             {!datosLoad && !datos && (
-              <div className="rounded-xl border border-zinc-700 bg-zinc-900/50 p-6 text-center text-zinc-500 text-sm">
+              <div className="rounded-xl border border-[#ddd8c4] bg-[var(--panel)]/50 p-6 text-center text-zinc-500 text-sm">
                 Sin datos de llamadas externas. El backend necesita estar corriendo.
               </div>
             )}
@@ -635,40 +635,40 @@ export default function AdminPanel() {
         {/* ══════════════ TAB: VISITANTES ══════════════ */}
         {tab === "visitantes" && (
           <>
-            {visLoad && !visitors && <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{[...Array(4)].map((_,i)=><div key={i} className="h-24 animate-pulse rounded-xl bg-[#3a3a5c]"/>)}</div>}
+            {visLoad && !visitors && <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{[...Array(4)].map((_,i)=><div key={i} className="h-24 animate-pulse rounded-xl bg-[var(--panel)]"/>)}</div>}
             {visitors && (
               <>
                 <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
                   {([["👥 Visitas (7d)", visitors.total_visitas],["🔑 Sesiones (7d)", visitors.sesiones_unicas],["📅 Visitas hoy", visitors.hoy_visitas],["🔑 Sesiones hoy", visitors.hoy_sesiones],["🟢 Activos ahora", visitors.activos_ahora]] as [string,number][]).map(([l,v])=>(
-                    <div key={l} className="rounded-xl border border-[#6e6ea8]/60 bg-[#3a3a5c]/70 p-4"><div className="text-xs text-zinc-500">{l}</div><div className="mt-1 text-2xl font-bold tabular-nums">{v}</div></div>
+                    <div key={l} className="rounded-xl border border-[#ddd8c4]/60 bg-[var(--panel)] p-4"><div className="text-xs text-zinc-500">{l}</div><div className="mt-1 text-2xl font-bold tabular-nums">{v}</div></div>
                   ))}
                 </div>
-                <div className="rounded-xl border border-[#6e6ea8]/60 bg-[#3a3a5c]/40 p-4">
+                <div className="rounded-xl border border-[#ddd8c4]/60 bg-[var(--panel)]/60 p-4">
                   <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-zinc-500">Páginas más visitadas</p>
                   <div className="space-y-2">
                     {visitors.top_pages.slice(0,10).map(p=>{
                       const pct=(p.visitas/(visitors.top_pages[0]?.visitas||1))*100;
-                      return <div key={p.pagina} className="flex items-center gap-3"><span className="min-w-[140px] font-mono text-[11px] text-zinc-400 truncate">{p.pagina}</span><div className="flex-1 h-1.5 overflow-hidden rounded-full bg-zinc-800"><div className="h-full rounded-full bg-accent-500" style={{width:`${pct}%`}}/></div><span className="text-[11px] tabular-nums text-zinc-500 w-10 text-right">{p.visitas}</span></div>;
+                      return <div key={p.pagina} className="flex items-center gap-3"><span className="min-w-[140px] font-mono text-[11px] text-[#8a7a60] truncate">{p.pagina}</span><div className="flex-1 h-1.5 overflow-hidden rounded-full bg-[var(--border)]"><div className="h-full rounded-full bg-accent-500" style={{width:`${pct}%`}}/></div><span className="text-[11px] tabular-nums text-zinc-500 w-10 text-right">{p.visitas}</span></div>;
                     })}
                   </div>
                 </div>
-                <div className="rounded-xl border border-[#6e6ea8]/60 bg-[#3a3a5c]/40 p-4">
+                <div className="rounded-xl border border-[#ddd8c4]/60 bg-[var(--panel)]/60 p-4">
                   <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-zinc-500">Histórico 7 días</p>
                   <table className="w-full text-[11px]">
                     <thead><tr className="text-left text-zinc-600"><th className="pb-2 font-mono">Fecha</th><th className="pb-2 text-right">Visitas</th><th className="pb-2 text-right">Sesiones</th></tr></thead>
-                    <tbody>{visitors.historico.map(d=><tr key={d.fecha} className="border-t border-zinc-800/50"><td className="py-1.5 font-mono text-zinc-400">{d.fecha}</td><td className="py-1.5 text-right tabular-nums text-zinc-300">{d.visitas}</td><td className="py-1.5 text-right tabular-nums text-zinc-500">{d.sesiones}</td></tr>)}</tbody>
+                    <tbody>{visitors.historico.map(d=><tr key={d.fecha} className="border-t border-[#ddd8c4]/50"><td className="py-1.5 font-mono text-[#8a7a60]">{d.fecha}</td><td className="py-1.5 text-right tabular-nums text-[#8a7a60]">{d.visitas}</td><td className="py-1.5 text-right tabular-nums text-zinc-500">{d.sesiones}</td></tr>)}</tbody>
                   </table>
                 </div>
               </>
             )}
-            {!visLoad && !visitors && <div className="rounded-xl border border-zinc-700 bg-zinc-900/50 p-6 text-center text-zinc-500 text-sm">Sin datos de visitantes todavía.</div>}
+            {!visLoad && !visitors && <div className="rounded-xl border border-[#ddd8c4] bg-[var(--panel)]/50 p-6 text-center text-zinc-500 text-sm">Sin datos de visitantes todavía.</div>}
           </>
         )}
 
         {/* ══════════════ TAB: SISTEMA ══════════════ */}
         {tab === "sistema" && (
           <>
-            {sysLoad && !sistema && <div className="grid grid-cols-1 gap-3 md:grid-cols-3">{[...Array(3)].map((_,i)=><div key={i} className="h-24 animate-pulse rounded-xl bg-[#3a3a5c]"/>)}</div>}
+            {sysLoad && !sistema && <div className="grid grid-cols-1 gap-3 md:grid-cols-3">{[...Array(3)].map((_,i)=><div key={i} className="h-24 animate-pulse rounded-xl bg-[var(--panel)]"/>)}</div>}
             {sistema && (
               <>
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
@@ -678,27 +678,27 @@ export default function AdminPanel() {
                 </div>
                 <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                   {([["⏱ Uptime",`${sistema.uptime_h}h`],["🐍 Python",sistema.python],["💻 SO",sistema.platform.split("-")[0]]] as [string,string][]).map(([l,v])=>(
-                    <div key={l} className="rounded-xl border border-[#6e6ea8]/60 bg-[#3a3a5c]/70 p-4"><div className="text-xs text-zinc-500">{l}</div><div className="mt-1 text-sm font-bold">{v}</div></div>
+                    <div key={l} className="rounded-xl border border-[#ddd8c4]/60 bg-[var(--panel)] p-4"><div className="text-xs text-zinc-500">{l}</div><div className="mt-1 text-sm font-bold">{v}</div></div>
                   ))}
                   <div className="rounded-xl border border-green-500/30 bg-green-900/10 p-4"><div className="text-xs text-zinc-500">🟢 Estado</div><div className="mt-1 text-sm font-bold text-green-400">Online</div></div>
                 </div>
               </>
             )}
-            {!sysLoad && !sistema && <div className="rounded-xl border border-zinc-700 bg-zinc-900/50 p-6 text-center text-zinc-500 text-sm">No se puede conectar con el backend.</div>}
+            {!sysLoad && !sistema && <div className="rounded-xl border border-[#ddd8c4] bg-[var(--panel)]/50 p-6 text-center text-zinc-500 text-sm">No se puede conectar con el backend.</div>}
           </>
         )}
 
         {/* ══════════════ TAB: EMBAJADORES ══════════════ */}
         {tab === "embajadores" && (
           <>
-            {cliLoad && !clientes && <div className="grid grid-cols-1 gap-3 md:grid-cols-2">{[...Array(4)].map((_,i)=><div key={i} className="h-32 animate-pulse rounded-xl bg-[#3a3a5c]"/>)}</div>}
+            {cliLoad && !clientes && <div className="grid grid-cols-1 gap-3 md:grid-cols-2">{[...Array(4)].map((_,i)=><div key={i} className="h-32 animate-pulse rounded-xl bg-[var(--panel)]"/>)}</div>}
             {clientes && (
               <>
                 {/* Acceso rápido a Mis Códigos */}
                 <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 flex items-center justify-between gap-4">
                   <div>
                     <p className="text-sm font-bold text-amber-200">🎟️ Mis Códigos de embajador</p>
-                    <p className="text-xs text-zinc-400 mt-0.5">Crea y gestiona tus códigos de descuento, afiliado, acceso gratis y más.</p>
+                    <p className="text-xs text-[#8a7a60] mt-0.5">Crea y gestiona tus códigos de descuento, afiliado, acceso gratis y más.</p>
                   </div>
                   <a href="/embajador" className="shrink-0 rounded-xl border border-amber-500/50 bg-amber-500/10 px-5 py-2.5 text-sm font-bold text-amber-300 transition hover:bg-amber-500/20">
                     Ir a Mis Códigos →
@@ -714,7 +714,7 @@ export default function AdminPanel() {
 
                 {/* Tarjetas de cada embajador */}
                 {clientes.embajadores.length === 0 ? (
-                  <div className="rounded-xl border border-zinc-700 bg-zinc-900/50 p-8 text-center text-zinc-500 text-sm">No hay embajadores registrados aún.</div>
+                  <div className="rounded-xl border border-[#ddd8c4] bg-[var(--panel)]/50 p-8 text-center text-zinc-500 text-sm">No hay embajadores registrados aún.</div>
                 ) : (
                   <div className="grid gap-4 md:grid-cols-2">
                     {clientes.embajadores.map(emb => (
@@ -730,15 +730,15 @@ export default function AdminPanel() {
                           </div>
                         </div>
                         <div className="grid grid-cols-3 gap-2 mb-4">
-                          <div className="rounded-lg bg-[#2e2e48] border border-white/[0.05] p-3 text-center">
+                          <div className="rounded-lg bg-[var(--panel)] border border-[#ddd8c4]/30 p-3 text-center">
                             <p className="text-xl font-bold text-amber-300">{emb.n_codigos}</p>
                             <p className="text-[10px] text-zinc-500 mt-0.5">Códigos</p>
                           </div>
-                          <div className="rounded-lg bg-[#2e2e48] border border-white/[0.05] p-3 text-center">
+                          <div className="rounded-lg bg-[var(--panel)] border border-[#ddd8c4]/30 p-3 text-center">
                             <p className="text-xl font-bold text-sky-300">{emb.total_referidos}</p>
                             <p className="text-[10px] text-zinc-500 mt-0.5">Referidos total</p>
                           </div>
-                          <div className="rounded-lg bg-[#2e2e48] border border-emerald-500/20 p-3 text-center">
+                          <div className="rounded-lg bg-[var(--panel)] border border-emerald-500/20 p-3 text-center">
                             <p className="text-xl font-bold text-emerald-300">{emb.referidos_activos}</p>
                             <p className="text-[10px] text-zinc-500 mt-0.5">Activos</p>
                           </div>
@@ -753,8 +753,8 @@ export default function AdminPanel() {
                             <div className="space-y-1.5">
                               {(clientes.codigos_embajadores ?? []).slice(0,5).map(c => (
                                 <div key={c.id} className="flex items-center gap-2 rounded-lg border border-white/[0.05] bg-[#252538]/80 px-3 py-2">
-                                  <span className="font-mono text-xs font-bold text-zinc-100 flex-1">{c.code}</span>
-                                  <span className={`text-[10px] rounded-full border px-2 py-0.5 font-semibold ${CODE_TYPE_COLOR[c.code_type] ?? "text-zinc-400 bg-zinc-800 border-zinc-700"}`}>
+                                  <span className="font-mono text-xs font-bold text-[#2a2418] flex-1">{c.code}</span>
+                                  <span className={`text-[10px] rounded-full border px-2 py-0.5 font-semibold ${CODE_TYPE_COLOR[c.code_type] ?? "text-[#8a7a60] bg-[var(--border)] border-[#ddd8c4]"}`}>
                                     {CODE_TYPE_LABEL[c.code_type] ?? c.code_type}
                                   </span>
                                   <span className="text-[10px] tabular-nums text-zinc-500">{c.used_count}/{c.max_uses}</span>
@@ -770,7 +770,7 @@ export default function AdminPanel() {
                 )}
               </>
             )}
-            {!cliLoad && !clientes && <div className="rounded-xl border border-zinc-700 bg-zinc-900/50 p-6 text-center text-zinc-500 text-sm">No se puede cargar la información de embajadores.</div>}
+            {!cliLoad && !clientes && <div className="rounded-xl border border-[#ddd8c4] bg-[var(--panel)]/50 p-6 text-center text-zinc-500 text-sm">No se puede cargar la información de embajadores.</div>}
           </>
         )}
 

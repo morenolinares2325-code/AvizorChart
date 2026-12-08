@@ -167,13 +167,13 @@ function FvSelect({
         className={`w-full cursor-pointer appearance-none rounded border px-2 py-1.5 pr-6 text-[12px] outline-none transition-colors ${TEXT_GOLD_HOVER} ${filterCellButtonClass(isActive)}`}
       >
         {options.map((o) => (
-          <option key={o.value} value={o.value} className="bg-[#13131a] text-zinc-300">
+          <option key={o.value} value={o.value} className="bg-[#f3f0e6] text-[#8a7a60]">
             {o.label}
           </option>
         ))}
       </select>
       <ChevronDown
-        className={`pointer-events-none absolute right-1.5 top-1/2 h-3 w-3 -translate-y-1/2 ${isActive ? "text-[#00ff87]" : "text-zinc-500"}`}
+        className={`pointer-events-none absolute right-1.5 top-1/2 h-3 w-3 -translate-y-1/2 ${isActive ? "text-emerald-700" : "text-zinc-500"}`}
       />
     </div>
   );
@@ -190,7 +190,7 @@ function FvField({
 }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <span className={`text-[10px] font-medium uppercase tracking-wide ${active ? "text-[#00ff87]" : "text-zinc-500"}`}>
+      <span className={`text-[10px] font-medium uppercase tracking-wide ${active ? "text-emerald-700" : "text-zinc-500"}`}>
         {label}
       </span>
       {children}
@@ -593,15 +593,15 @@ export function EquityFilterPanel({
 
   const scanStatusLine = !scanSummary?.hasScanned ? (
     <span>
-      Marco <span className="font-semibold text-zinc-300">{SCREENER_TIMEFRAME_LABELS[filters.timeframe]}</span>
+      Marco <span className="font-semibold text-[#8a7a60]">{SCREENER_TIMEFRAME_LABELS[filters.timeframe]}</span>
       {" · "}
       <span className="text-zinc-500">{previewCount} pasarían ahora (estimación)</span>
       {" — pulsa "}
       <span className="font-semibold text-amber-200/90">Ejecutar Cribado</span>
     </span>
   ) : previewCount > 0 ? (
-    <span className="text-zinc-400">
-      <span className="font-bold text-[#00ff87]">{previewCount}</span> activos pasaron los filtros ·{" "}
+    <span className="text-[#8a7a60]">
+      <span className="font-bold text-emerald-700">{previewCount}</span> activos pasaron los filtros ·{" "}
       {scanSummary.elegidasCount} entregadas
     </span>
   ) : (
@@ -609,19 +609,19 @@ export function EquityFilterPanel({
   );
 
   return (
-    <div className="w-full shrink-0 border-b border-white/[0.06] bg-[#0b0b0f]">
+    <div className="w-full shrink-0 border-b border-[#ddd8c4]/50 bg-[#faf8f2]">
 
       {/* ── Arriba: perfiles + acciones ── */}
-      <div className="border-b border-white/[0.08] bg-gradient-to-b from-[#0e0e14] to-[#0b0b0f] px-4 py-2.5 shadow-[0_8px_24px_rgba(0,0,0,0.25)]">
+      <div className="border-b border-[#ddd8c4]/50 bg-[var(--panel)] px-4 py-2.5 shadow-sm">
         <div className="flex flex-col gap-2 lg:flex-row lg:items-stretch">
-          <div className="flex min-w-0 flex-1 flex-col gap-1.5 rounded-xl border border-[#6e6ea8]/40 bg-[#13131a]/80 p-2">
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5 rounded-xl border border-[#ddd8c4]/40 bg-[#f3f0e6]/80 p-2">
             <div className="flex min-w-0 flex-1 flex-col gap-2 md:flex-row md:items-center">
-              <div className="flex shrink-0 items-center gap-2 md:border-r md:border-white/[0.06] md:pr-3">
+              <div className="flex shrink-0 items-center gap-2 md:border-r md:border-[#ddd8c4]/50 md:pr-3">
                 <span className="flex h-8 w-8 items-center justify-center rounded-md border border-amber-500/28 bg-amber-500/10 text-amber-200">
                   <Bookmark className="h-3.5 w-3.5" strokeWidth={2.25} />
                 </span>
                 <div className="leading-tight">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-zinc-300">Mis búsquedas</p>
+                  <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#8a7a60]">Mis búsquedas</p>
                   <p className="text-[10px] text-zinc-600">Perfiles guardados</p>
                 </div>
               </div>
@@ -642,8 +642,8 @@ export function EquityFilterPanel({
                         onClick={() => loadSavedProfile(profile)}
                         className={`shrink-0 truncate rounded-md border px-2.5 py-1 text-[11px] font-medium ${
                           on
-                            ? "max-w-[11rem] border-[#00ff87]/55 bg-[#00ff87]/12 text-[#b8ffe0]"
-                            : `max-w-[9rem] border-[#6e6ea8]/55 bg-[#0b0b10] text-zinc-400 hover:border-zinc-500/80 ${TEXT_GOLD_HOVER}`
+                            ? "max-w-[11rem] border-emerald-500/55 bg-emerald-100 text-emerald-700"
+                            : `max-w-[9rem] border-[#ddd8c4]/55 bg-[#faf8f2] text-[#8a7a60] hover:border-zinc-500/80 ${TEXT_GOLD_HOVER}`
                         }`}
                         title={profile.name}
                       >
@@ -663,7 +663,7 @@ export function EquityFilterPanel({
                     if (e.key === "Enter") handleSaveProfile();
                   }}
                   placeholder="Nombre del perfil…"
-                  className="h-9 min-w-[8rem] flex-1 rounded-lg border border-[#6e6ea8]/55 bg-[#0b0b0f] px-2.5 text-[11px] text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-amber-500/40 sm:w-36 sm:flex-none"
+                  className="h-9 min-w-[8rem] flex-1 rounded-lg border border-[#ddd8c4]/55 bg-[#faf8f2] px-2.5 text-[11px] text-[#2a2418] outline-none placeholder:text-[#8a7a60]/60 focus:border-amber-500/40 sm:w-36 sm:flex-none"
                 />
                 <button
                   type="button"
@@ -679,22 +679,22 @@ export function EquityFilterPanel({
                     type="button"
                     onClick={handleDeleteProfile}
                     title="Eliminar búsqueda guardada"
-                    className="flex h-9 items-center justify-center rounded-lg border border-zinc-700/80 bg-[#0b0b0f] px-2.5 text-zinc-500 hover:text-rose-300"
+                    className="flex h-9 items-center justify-center rounded-lg border border-[#ddd8c4]/80 bg-[#faf8f2] px-2.5 text-zinc-500 hover:text-rose-300"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 ) : null}
               </div>
             </div>
-            {profileNote ? <p className="text-[10px] font-medium text-[#00ff87]/90">{profileNote}</p> : null}
+            {profileNote ? <p className="text-[10px] font-medium text-emerald-700/90">{profileNote}</p> : null}
           </div>
 
           <div className="flex flex-wrap items-center justify-end gap-2 lg:shrink-0">
             <span
               className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold tabular-nums ${
                 activeFilterCount > 0
-                  ? "border-[#00ff87]/40 bg-[#00ff87]/10 text-[#9dffd0]"
-                  : "border-[#6e6ea8]/50 bg-[#131318] text-zinc-500"
+                  ? "border-emerald-500/40 bg-emerald-100 text-emerald-700"
+                  : "border-[#ddd8c4]/50 bg-[#f3f0e6] text-zinc-500"
               }`}
             >
               {activeFilterCount} filtros activos
@@ -703,7 +703,7 @@ export function EquityFilterPanel({
               type="button"
               onClick={resetFilters}
               title="Limpiar filtros"
-              className={`flex h-9 items-center gap-1 rounded-lg border border-[#6e6ea8]/55 bg-[#131318] px-3 text-[11px] text-zinc-300 hover:border-zinc-500 ${TEXT_GOLD_HOVER}`}
+              className={`flex h-9 items-center gap-1 rounded-lg border border-[#ddd8c4]/55 bg-[#f3f0e6] px-3 text-[11px] text-[#8a7a60] hover:border-zinc-500 ${TEXT_GOLD_HOVER}`}
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Limpiar
@@ -711,7 +711,7 @@ export function EquityFilterPanel({
             <button
               type="button"
               onClick={() => setCollapsed((v) => !v)}
-              className={`flex h-9 items-center gap-1 rounded-lg border border-[#6e6ea8]/55 bg-[#131318] px-3 text-[11px] text-zinc-300 hover:border-zinc-500 ${TEXT_GOLD_HOVER}`}
+              className={`flex h-9 items-center gap-1 rounded-lg border border-[#ddd8c4]/55 bg-[#f3f0e6] px-3 text-[11px] text-[#8a7a60] hover:border-zinc-500 ${TEXT_GOLD_HOVER}`}
             >
               {collapsed ? "▼ Expandir" : "▲ Colapsar"}
             </button>
@@ -720,7 +720,7 @@ export function EquityFilterPanel({
       </div>
 
       {/* ── Marco temporal (fijo fuera de Cuenta) ── */}
-      <div className="border-b border-white/[0.05] bg-[#0d0d12] px-4 py-2">
+      <div className="border-b border-[#ddd8c4]/50 bg-[var(--panel)] px-4 py-2">
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-500">Marco temporal</p>
           <div className="flex flex-wrap gap-1" role="group" aria-label="Marco temporal del cribado">
@@ -733,8 +733,8 @@ export function EquityFilterPanel({
                   onClick={() => patchFilters({ timeframe: tf as ScreenerScanTimeframe })}
                   className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold tabular-nums transition ${
                     on
-                      ? "border-[#00ff87]/50 bg-[#00ff87]/12 text-[#c8ffe8]"
-                      : `border-[#6e6ea8]/45 bg-[#13131a] text-zinc-400 hover:border-zinc-500 ${TEXT_GOLD_HOVER}`
+                      ? "border-emerald-500/50 bg-emerald-600/15 text-emerald-700"
+                      : `border-[#ddd8c4]/45 bg-[#f3f0e6] text-[#8a7a60] hover:border-zinc-500 ${TEXT_GOLD_HOVER}`
                   }`}
                   aria-pressed={on}
                 >
@@ -745,7 +745,7 @@ export function EquityFilterPanel({
           </div>
           <Link
             href="/perfil?tab=trading"
-            className="ml-auto flex items-center gap-1.5 rounded-md border border-[#00ff87]/40 bg-[#00ff87]/8 px-3 py-1 text-[11px] font-bold text-[#00e87a] transition hover:border-[#00ff87]/70 hover:bg-[#00ff87]/15 hover:text-[#c8ffe8]"
+            className="ml-auto flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-600/10 px-3 py-1 text-[11px] font-bold text-emerald-700 transition hover:border-emerald-500/70 hover:bg-[var(--border)]/15 hover:text-emerald-800"
             title="Configurar tu perfil de trading"
           >
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
@@ -755,9 +755,9 @@ export function EquityFilterPanel({
       </div>
 
       {/* ── Categorías de filtro ── */}
-      <div className="border-b border-white/[0.05] bg-gradient-to-b from-[#14141c] to-[#0b0b0f] px-4 py-2.5">
+      <div className="border-b border-[#ddd8c4]/50 bg-[var(--panel)] px-4 py-2.5">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-amber-200/45">
+          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#8a7a60]">
             Criterios del cribado
           </p>
           {headerExtra ? <div className="flex items-center gap-1.5">{headerExtra}</div> : null}
@@ -781,14 +781,14 @@ export function EquityFilterPanel({
                 }}
                 className={`avizor-filter-galleta rounded-lg border px-2.5 py-2 text-left transition-[transform,box-shadow,border-color,background] duration-200 ease-out hover:z-[1] hover:scale-[1.03] active:scale-[0.99] ${
                   on
-                    ? "border-[#00ff87]/50 bg-[#00ff87]/10 text-white shadow-[0_0_16px_rgba(0,255,135,0.1)] hover:border-[#00ff87]/70 hover:bg-[#00ff87]/16 hover:shadow-[0_0_28px_rgba(0,255,135,0.22)]"
+                    ? "border-emerald-500/50 bg-emerald-600/10 text-emerald-700  hover:border-emerald-500/70 hover:bg-[var(--border)]/16 "
                     : "border-amber-500/22 bg-gradient-to-b from-amber-500/[0.08] to-[#13131a] text-amber-100/65 hover:border-amber-400/45 hover:from-amber-500/[0.14] hover:to-[#1a1a24] hover:shadow-[0_0_24px_rgba(251,191,36,0.14)]"
                 }`}
               >
                 <span className={`block text-[12px] font-semibold tracking-wide ${on ? "text-[#d4ffe8]" : ""}`}>
                   {tab.label}
                 </span>
-                <span className={`mt-0.5 block text-[9px] ${on ? "text-[#00ff87]/75" : "text-amber-200/35"}`}>
+                <span className={`mt-0.5 block text-[9px] ${on ? "text-emerald-700/75" : "text-amber-200/35"}`}>
                   {on ? "Activo" : "Configurar"}
                 </span>
               </button>
@@ -809,7 +809,7 @@ export function EquityFilterPanel({
       )}
 
       {/* ── Cribado centrado ── */}
-      <div className="flex flex-col items-center border-t border-white/[0.06] bg-[#0a0a0e]/80 px-4 py-4">
+      <div className="flex flex-col items-center border-t border-[#ddd8c4]/50 bg-[var(--background)]/80 px-4 py-4">
         <button
           type="button"
           onClick={onScan}

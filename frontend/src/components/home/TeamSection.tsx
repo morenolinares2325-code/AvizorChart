@@ -23,7 +23,7 @@ export const TEAM = [
   { id: "jake",     name: 'Jake "The Hawk" Morrison',role: "Trading League Commentator",photo: "/team/jake-morrison.jpg",    despacho: "/league",                     mesa: false },
 ];
 
-const CARD_CLASS = `group relative flex flex-col overflow-hidden rounded-lg bg-white/[.04] transition hover:bg-white/[.07] ${CARD_GOLD_METAL}`;
+const CARD_CLASS = `group relative flex flex-col overflow-hidden rounded-lg bg-[var(--panel)] transition hover:bg-[var(--background)] ${CARD_GOLD_METAL}`;
 
 // ─── Tarjeta individual ───────────────────────────────────────────────────
 function MemberCard({ member }: { member: (typeof TEAM)[number] }) {
@@ -45,8 +45,8 @@ function MemberCard({ member }: { member: (typeof TEAM)[number] }) {
           </span>
         )}
       </div>
-      <div className="relative z-[1] flex flex-1 flex-col p-2 sm:p-2.5">
-        <p className="text-xs font-bold leading-tight text-zinc-100 sm:text-[13px]">{member.name}</p>
+      <div className="relative z-[1] flex flex-1 flex-col border-t-2 border-[#ddd8c4]/80 bg-[#f3f0e6] px-2.5 py-2 sm:px-3 sm:py-2.5">
+        <p className="text-xs font-bold leading-tight text-[#2a2418] sm:text-[13px]">{member.name}</p>
         <p className={`mt-0.5 text-[9px] uppercase tracking-wide sm:text-[10px] ${TEXT_GOLD_METAL}`}>
           {member.role}
         </p>
@@ -115,7 +115,7 @@ function TeamCarousel() {
         type="button"
         onClick={prev}
         aria-label="Anterior"
-        className="absolute -left-3 top-1/2 z-10 -translate-y-1/2 rounded-full border border-white/[0.12] bg-[#1a1a2e]/90 p-1.5 text-zinc-300 shadow-lg backdrop-blur-sm transition hover:border-white/25 hover:text-white"
+        className="absolute -left-3 top-1/2 z-10 -translate-y-1/2 rounded-full border border-[#ddd8c4]/60 bg-[var(--panel)]/90 p-1.5 text-[#8a7a60] shadow-lg backdrop-blur-sm transition hover:border-[#ddd8c4] hover:text-[#2a2418]"
       >
         <ChevronLeft className="h-4 w-4" />
       </button>
@@ -123,7 +123,7 @@ function TeamCarousel() {
         type="button"
         onClick={next}
         aria-label="Siguiente"
-        className="absolute -right-3 top-1/2 z-10 -translate-y-1/2 rounded-full border border-white/[0.12] bg-[#1a1a2e]/90 p-1.5 text-zinc-300 shadow-lg backdrop-blur-sm transition hover:border-white/25 hover:text-white"
+        className="absolute -right-3 top-1/2 z-10 -translate-y-1/2 rounded-full border border-[#ddd8c4]/60 bg-[var(--panel)]/90 p-1.5 text-[#8a7a60] shadow-lg backdrop-blur-sm transition hover:border-[#ddd8c4] hover:text-[#2a2418]"
       >
         <ChevronRight className="h-4 w-4" />
       </button>
@@ -139,7 +139,7 @@ function TeamCarousel() {
             className={`h-1.5 rounded-full transition-all duration-300 ${
               i === index % total
                 ? "w-5 bg-amber-400/80"
-                : "w-1.5 bg-white/20 hover:bg-white/35"
+                : "w-1.5 bg-[#ddd8c4] hover:bg-[#b8860b]/50"
             }`}
           />
         ))}
@@ -160,17 +160,17 @@ export function TeamSection() {
         />
         <div
           aria-hidden
-          className="pointer-events-none absolute left-1/2 top-4 -z-10 h-24 w-[min(100%,20rem)] -translate-x-1/2 rounded-full bg-[#d0d4f8]/[0.08] blur-2xl"
+          className="pointer-events-none absolute left-1/2 top-4 -z-10 h-24 w-[min(100%,20rem)] -translate-x-1/2 rounded-full bg-[#1a56a0]/[0.06] blur-2xl"
         />
         <div
           aria-hidden
           className="mx-auto mb-5 h-[3px] w-12 rounded-full"
-          style={{ background: "linear-gradient(90deg,#d0d4f8,rgba(208,212,248,0.15))" }}
+          style={{ background: "linear-gradient(90deg,var(--gold),rgba(184,134,11,0.15))" }}
         />
         <p className={`text-[10px] font-semibold uppercase tracking-[0.18em] ${TEXT_GOLD_METAL}`}>
           Presentación · El equipo
         </p>
-        <h2 className="mt-2 text-2xl font-semibold tracking-tight text-zinc-50 sm:text-3xl md:text-[2.1rem]">
+        <h2 className="mt-2 text-2xl font-semibold tracking-tight text-[#2a2418] sm:text-3xl md:text-[2.1rem]">
           Detrás de cada análisis
         </h2>
         <p className="mx-auto mt-3 max-w-xl text-xs leading-relaxed text-zinc-400 sm:text-sm">

@@ -83,15 +83,15 @@ export function Nasdaq100ScreenerMvp() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
-      <header className="shrink-0 rounded-lg border border-white/5 bg-[#0a0a0c] px-4 py-3">
+      <header className="shrink-0 rounded-lg border border-[#ddd8c4]/50 bg-[var(--background)] px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold text-zinc-100">Ojeador Nasdaq-100 · MVP</h2>
+            <h2 className="text-sm font-semibold text-[#2a2418]">Ojeador Nasdaq-100 · MVP</h2>
             <p className="text-[11px] text-zinc-500">
               Universo fijo · caché SQLite ·{" "}
               {cache ? (
                 <>
-                  <span className="font-mono text-[#00ff87]">{cache.tickers}</span> tickers ·{" "}
+                  <span className="font-mono text-emerald-700">{cache.tickers}</span> tickers ·{" "}
                   {cache.estado}
                   {cache.ultima_actualizacion ? (
                     <span className="text-zinc-600">
@@ -109,7 +109,7 @@ export function Nasdaq100ScreenerMvp() {
       </header>
 
       <div className={`${hudPanelClass} flex min-h-0 flex-1 flex-col overflow-hidden`}>
-        <div className="flex shrink-0 border-b border-[#6e6ea8]/60">
+        <div className="flex shrink-0 border-b border-[#ddd8c4]/60">
           {(
             [
               { id: "technical" as const, label: "Técnicos" },
@@ -123,8 +123,8 @@ export function Nasdaq100ScreenerMvp() {
               onClick={() => setFilterTab(tab.id)}
               className={`h-10 flex-1 text-sm transition ${
                 filterTab === tab.id
-                  ? "border-b-2 border-[#00ff87] text-white"
-                  : "text-zinc-500 hover:text-zinc-300"
+                  ? "border-b-2 border-emerald-600 text-[#2a2418]"
+                  : "text-zinc-500 hover:text-[#8a7a60]"
               }`}
             >
               {tab.label}
@@ -138,7 +138,7 @@ export function Nasdaq100ScreenerMvp() {
               <label className="block text-[11px] uppercase text-zinc-500">
                 Timeframe
                 <select
-                  className="mt-1 w-full rounded-md border border-[#6e6ea8]/60 bg-[#2e2e48] px-2 py-2 text-sm text-zinc-100"
+                  className="mt-1 w-full rounded-md border border-[#ddd8c4]/60 bg-[var(--panel)] px-2 py-2 text-sm text-[#2a2418]"
                   value={timeframe}
                   onChange={(e) => setTimeframe(e.target.value as MvpTimeframe)}
                 >
@@ -152,7 +152,7 @@ export function Nasdaq100ScreenerMvp() {
               <label className="block text-[11px] uppercase text-zinc-500">
                 Sesgo (score)
                 <select
-                  className="mt-1 w-full rounded-md border border-[#6e6ea8]/60 bg-[#2e2e48] px-2 py-2 text-sm text-zinc-100"
+                  className="mt-1 w-full rounded-md border border-[#ddd8c4]/60 bg-[var(--panel)] px-2 py-2 text-sm text-[#2a2418]"
                   value={sesgo}
                   onChange={(e) => setSesgo(e.target.value as "any" | "buy" | "sell")}
                 >
@@ -167,7 +167,7 @@ export function Nasdaq100ScreenerMvp() {
                   type="number"
                   min={5}
                   max={100}
-                  className="mt-1 w-full rounded-md border border-[#6e6ea8]/60 bg-[#2e2e48] px-2 py-2 text-sm text-zinc-100"
+                  className="mt-1 w-full rounded-md border border-[#ddd8c4]/60 bg-[var(--panel)] px-2 py-2 text-sm text-[#2a2418]"
                   value={topN}
                   onChange={(e) => setTopN(Math.min(100, Math.max(5, Number(e.target.value) || 30)))}
                 />
@@ -178,7 +178,7 @@ export function Nasdaq100ScreenerMvp() {
                   type="number"
                   min={0}
                   max={100}
-                  className="mt-1 w-full rounded-md border border-[#6e6ea8]/60 bg-[#2e2e48] px-2 py-2 text-sm text-zinc-100"
+                  className="mt-1 w-full rounded-md border border-[#ddd8c4]/60 bg-[var(--panel)] px-2 py-2 text-sm text-[#2a2418]"
                   value={scoreMin}
                   onChange={(e) => setScoreMin(Number(e.target.value) || 0)}
                 />
@@ -186,7 +186,7 @@ export function Nasdaq100ScreenerMvp() {
               <label className="block text-[11px] uppercase text-zinc-500">
                 Precio mín. USD
                 <input
-                  className="mt-1 w-full rounded-md border border-[#6e6ea8]/60 bg-[#2e2e48] px-2 py-2 text-sm text-zinc-100"
+                  className="mt-1 w-full rounded-md border border-[#ddd8c4]/60 bg-[var(--panel)] px-2 py-2 text-sm text-[#2a2418]"
                   value={precioMin}
                   onChange={(e) => setPrecioMin(e.target.value)}
                   placeholder="Opcional"
@@ -195,7 +195,7 @@ export function Nasdaq100ScreenerMvp() {
               <label className="block text-[11px] uppercase text-zinc-500">
                 Precio máx. USD
                 <input
-                  className="mt-1 w-full rounded-md border border-[#6e6ea8]/60 bg-[#2e2e48] px-2 py-2 text-sm text-zinc-100"
+                  className="mt-1 w-full rounded-md border border-[#ddd8c4]/60 bg-[var(--panel)] px-2 py-2 text-sm text-[#2a2418]"
                   value={precioMax}
                   onChange={(e) => setPrecioMax(e.target.value)}
                   placeholder="Opcional"
@@ -219,7 +219,7 @@ export function Nasdaq100ScreenerMvp() {
           ) : null}
         </div>
 
-        <div className="shrink-0 border-t border-[#6e6ea8]/60 p-4">
+        <div className="shrink-0 border-t border-[#ddd8c4]/60 p-4">
           <button
             type="button"
             disabled={scanning || cache?.estado !== "listo"}
@@ -249,11 +249,11 @@ export function Nasdaq100ScreenerMvp() {
 
       <section className="min-h-0 flex-1 overflow-y-auto pb-2">
         {!hasScanned ? (
-          <p className="rounded-lg border border-dashed border-[#6e6ea8]/60 px-4 py-8 text-center text-sm text-zinc-500">
+          <p className="rounded-lg border border-dashed border-[#ddd8c4]/60 px-4 py-8 text-center text-sm text-zinc-500">
             Pulsa ejecutar cribado para ver las cards del Nasdaq-100 (datos en caché local).
           </p>
         ) : results.length === 0 ? (
-          <p className="rounded-lg border border-[#6e6ea8]/60 px-4 py-8 text-center text-sm text-zinc-500">
+          <p className="rounded-lg border border-[#ddd8c4]/60 px-4 py-8 text-center text-sm text-zinc-500">
             Sin resultados para {activeTf} con los filtros actuales.
           </p>
         ) : (
@@ -267,12 +267,12 @@ export function Nasdaq100ScreenerMvp() {
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <p className="font-mono text-lg font-semibold text-white">{row.ticker}</p>
-                      <p className="font-mono text-sm text-zinc-300">{formatPrice(row.precio)} USD</p>
+                      <p className="font-mono text-sm text-[#8a7a60]">{formatPrice(row.precio)} USD</p>
                       <p className="mt-1 text-[11px] text-zinc-500">{row.sector ?? "N/D"}</p>
                     </div>
                     <ScoreBar score={row.score} />
                   </div>
-                  <p className="mt-2 text-xs text-zinc-400">
+                  <p className="mt-2 text-xs text-[#8a7a60]">
                     {row.estado_visual ?? row.tipo_setup ?? "—"} · RSI {row.rsi ?? "—"} ·{" "}
                     {row.accion ?? "—"}
                   </p>

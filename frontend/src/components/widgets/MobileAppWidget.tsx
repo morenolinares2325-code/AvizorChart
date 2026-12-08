@@ -16,7 +16,7 @@ export function MobileAppWidget({ embedded = false }: { embedded?: boolean }) {
     QRCode.toDataURL(url, {
       width: 120,
       margin: 1,
-      color: { dark: "#00ff87", light: "#0e0e0e" },
+      color: { dark: "#1a56a0", light: "#1a56a0" },
     })
       .then((dataUrl) => {
         if (!cancelled) {
@@ -67,14 +67,14 @@ export function MobileAppWidget({ embedded = false }: { embedded?: boolean }) {
     <div className={shell}>
       {embedded ? (
         <div className="mb-3 flex justify-end">
-          <span className="rounded border border-[#00ff8730] bg-[#00ff8715] px-2 py-0.5 text-[10px] text-[#00ff87]">
+          <span className="rounded border border-emerald-500/20 bg-emerald-600/8 px-2 py-0.5 text-[10px] text-emerald-700">
             ACTIVA
           </span>
         </div>
       ) : (
         <div className="mb-3 flex items-center justify-between">
           <span className="text-sm font-semibold text-white">App Móvil</span>
-          <span className="rounded border border-[#00ff8730] bg-[#00ff8715] px-2 py-0.5 text-[10px] text-[#00ff87]">
+          <span className="rounded border border-emerald-500/20 bg-emerald-600/8 px-2 py-0.5 text-[10px] text-emerald-700">
             ACTIVA
           </span>
         </div>
@@ -82,11 +82,11 @@ export function MobileAppWidget({ embedded = false }: { embedded?: boolean }) {
 
       <div className="flex items-center gap-3">
         {qrDataUrl ? (
-          <div className="rounded-lg border border-[#1e1e1e] bg-[#0e0e0e] p-1.5">
+          <div className="rounded-lg border border-[#ddd8c4] bg-[var(--background)] p-1.5">
             <img src={qrDataUrl} width={80} height={80} alt="QR App móvil AvizorChart" />
           </div>
         ) : (
-          <div className="flex h-[86px] w-[86px] items-center justify-center rounded-lg border border-[#1e1e1e] bg-[#0e0e0e] text-[10px] text-zinc-600">
+          <div className="flex h-[86px] w-[86px] items-center justify-center rounded-lg border border-[#ddd8c4] bg-[var(--background)] text-[10px] text-zinc-600">
             QR…
           </div>
         )}
@@ -97,7 +97,7 @@ export function MobileAppWidget({ embedded = false }: { embedded?: boolean }) {
               href={mobileUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="block rounded-lg border border-[#00ff8730] bg-[#00ff8715] py-1.5 text-center text-[11px] font-semibold text-[#00ff87] transition-colors hover:bg-[#00ff8725]"
+              className="block rounded-lg border border-emerald-500/20 bg-emerald-600/8 py-1.5 text-center text-[11px] font-semibold text-emerald-700 transition-colors hover:bg-emerald-600/15"
             >
               Abrir →
             </a>
@@ -118,7 +118,7 @@ export function MobileAppWidget({ embedded = false }: { embedded?: boolean }) {
         </div>
       </div>
 
-      <div className="mt-3 grid grid-cols-3 gap-2 border-t border-[#1a1a1a] pt-3">
+      <div className="mt-3 grid grid-cols-3 gap-2 border-t border-[#ddd8c4] pt-3">
         {[
           { label: "Signal", value: stats.radar },
           { label: "Señales", value: stats.senales },

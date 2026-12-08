@@ -32,7 +32,7 @@ const SIGNAL_LABEL: Record<MesaSignalSide, string> = {
 };
 
 const th =
-  "whitespace-nowrap border-b border-slate-800 bg-[#0A0E17] px-2.5 py-2 text-left font-mono text-[9px] font-semibold uppercase tracking-[0.12em] text-zinc-500";
+  "whitespace-nowrap border-b border-[#ddd8c4]/60 bg-[var(--panel)] px-2.5 py-2 text-left font-mono text-[9px] font-semibold uppercase tracking-[0.12em] text-[#8a7a60]";
 const td = "whitespace-nowrap px-2.5 py-2";
 
 export function CarteraHomePreview() {
@@ -40,11 +40,11 @@ export function CarteraHomePreview() {
 
   return (
     <div
-      className={`mt-10 overflow-hidden rounded-xl border border-[#6e6ea8]/40 bg-[#0A0E17] shadow-terminal ${CARD_GOLD_METAL}`}
+      className={`mt-10 overflow-hidden rounded-xl border border-[#ddd8c4]/40 bg-[var(--panel)] shadow-terminal ${CARD_GOLD_METAL}`}
     >
-      <div className="border-b border-slate-800 bg-[#0A0E17] px-3 py-2">
+      <div className="border-b border-[#ddd8c4]/60 bg-[var(--panel)] px-3 py-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-zinc-500">
+          <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#8a7a60]">
             Vista previa · Portafolio / listas
           </p>
           <div className="flex items-center gap-2">
@@ -68,7 +68,7 @@ export function CarteraHomePreview() {
               className={`rounded-md border px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wide ${
                 index === 0
                   ? "border-emerald-500/55 bg-emerald-500/15 text-emerald-200 shadow-[0_0_14px_rgba(16,185,129,0.15)]"
-                  : "border-slate-800 bg-[#0D1322] text-zinc-500"
+                  : "border-[#ddd8c4]/60 bg-[var(--background)] text-[#8a7a60]"
               }`}
             >
               {name}
@@ -77,7 +77,7 @@ export function CarteraHomePreview() {
         </div>
       </div>
 
-      <div className="overflow-x-auto bg-[#0D1322]">
+      <div className="overflow-x-auto bg-[var(--background)]">
         <table className="min-w-[920px] w-full border-collapse text-left text-sm">
           <thead>
             <tr>
@@ -96,31 +96,31 @@ export function CarteraHomePreview() {
           </thead>
           <tbody>
             {rows.map((row) => (
-              <tr key={row.ticker} className="border-t border-slate-800/80 hover:bg-emerald-500/[0.04]">
+              <tr key={row.ticker} className="border-t border-[#ddd8c4]/60/80 hover:bg-emerald-500/[0.04]">
                 <td className={td}>
                   <div className="flex min-w-[7.5rem] flex-col">
-                    <span className="font-mono text-xs font-semibold text-white">[{row.ticker}]</span>
-                    <span className="max-w-[8rem] truncate text-[10px] text-zinc-500">{row.name}</span>
+                    <span className="font-mono text-xs font-semibold text-[#2a2418]">[{row.ticker}]</span>
+                    <span className="max-w-[8rem] truncate text-[10px] text-[#8a7a60]">{row.name}</span>
                   </div>
                 </td>
-                <td className={`${td} hidden md:table-cell text-xs text-zinc-400`}>{row.sector ?? "—"}</td>
+                <td className={`${td} hidden md:table-cell text-xs text-[#8a7a60]`}>{row.sector ?? "—"}</td>
                 <td className={td}>
-                  <span className="font-mono text-xs tabular-nums text-zinc-100">{formatPrice(row.price)}</span>
+                  <span className="font-mono text-xs tabular-nums text-[#2a2418]">{formatPrice(row.price)}</span>
                 </td>
                 <td className={td}>
                   <ChangeCell value={row.changePct} />
                 </td>
                 <td className={td}>
-                  <span className="font-mono text-[10px] tabular-nums text-zinc-400">{row.volumeLabel}</span>
+                  <span className="font-mono text-[10px] tabular-nums text-[#8a7a60]">{row.volumeLabel}</span>
                 </td>
                 <td className={`${td} hidden sm:table-cell`}>
-                  <span className="font-mono text-[10px] tabular-nums text-zinc-400">{row.rvol.toFixed(2)}×</span>
+                  <span className="font-mono text-[10px] tabular-nums text-[#8a7a60]">{row.rvol.toFixed(2)}×</span>
                 </td>
                 <td className={td}>
                   <ScoreCell score={row.score} />
                 </td>
                 <td className={`${td} hidden lg:table-cell`}>
-                  <span className="font-mono text-[10px] tabular-nums text-zinc-400">{row.rsi.toFixed(0)}</span>
+                  <span className="font-mono text-[10px] tabular-nums text-[#8a7a60]">{row.rsi.toFixed(0)}</span>
                 </td>
                 <td className={td}>
                   <span
@@ -140,7 +140,7 @@ export function CarteraHomePreview() {
                   <div className="flex flex-nowrap items-center gap-1">
                     <Link
                       href={`/grafico?symbol=${encodeURIComponent(row.ticker)}`}
-                      className="inline-flex h-7 shrink-0 items-center justify-center rounded-lg bg-[#00ff87] px-2 text-[10px] font-bold text-black"
+                      className="inline-flex h-7 shrink-0 items-center justify-center rounded-lg bg-[var(--bull)] px-2 text-[10px] font-bold text-white"
                     >
                       Gráfico
                     </Link>

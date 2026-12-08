@@ -1,0 +1,1352 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PULSE MACRO // RADAR VISUAL</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Orbitron, Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700;800&family=Orbitron:wght@600;700;800;900&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                        hud: ['Orbitron', 'sans-serif'],
+                    },
+                    colors: {
+                        oled: '#05070b',
+                        neon: {
+                            green: '#4cbe8a',
+                            gold: '#c9a96e',
+                            red: '#ff2a5f',
+                            yellow: '#ffd60a',
+                            purple: '#a08060'
+                        }
+                    },
+                    animation: {
+                        'scan': 'scanline 1.6s ease-in-out',
+                    },
+                    keyframes: {
+                        scanline: {
+                            '0%': { transform: 'translateY(-100%)', opacity: '0' },
+                            '25%': { opacity: '1' },
+                            '75%': { opacity: '1' },
+                            '100%': { transform: 'translateY(100vh)', opacity: '0' }
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #05070b;
+            color: #f1f5f9;
+            font-variant-numeric: tabular-nums;
+            background-image: 
+                radial-gradient(circle at 12% 10%, rgba(201, 169, 110, 0.06) 0%, transparent 38%),
+                radial-gradient(circle at 88% 85%, rgba(160, 130, 90, 0.05) 0%, transparent 40%),
+                linear-gradient(rgba(15, 23, 42, 0.45) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(15, 23, 42, 0.45) 1px, transparent 1px);
+            background-size: 100% 100%, 100% 100%, 32px 32px, 32px 32px;
+        }
+
+        .hud-card {
+            background: linear-gradient(155deg, rgba(11, 16, 26, 0.92) 0%, rgba(6, 9, 15, 0.96) 100%);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 10px 35px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        }
+
+        .hud-card:hover {
+            border-color: rgba(201, 169, 110, 0.3);
+        }
+
+        @keyframes flowStream {
+            to { stroke-dashoffset: -48; }
+        }
+        .flow-stream {
+            stroke-dasharray: 8 8;
+            animation: flowStream 1.2s linear infinite;
+        }
+        .flow-stream-fast {
+            stroke-dasharray: 10 6;
+            animation: flowStream 0.75s linear infinite;
+        }
+
+        /* Scrollbar minimalista */
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: #05070b; }
+        ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #c9a96e; }
+    </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-amber-500/30 selection:text-amber-200 overflow-x-hidden relative">
+
+    <!-- Línea de escaneo radar -->
+    <div id="radar-scanner" class="pointer-events-none fixed inset-x-0 top-0 h-0.5 bg-gradient-to-r from-transparent via-amber-400 to-transparent shadow-[0_0_25px_#c9a96e] z-50 opacity-0"></div>
+
+    <!-- CONTENEDOR PRINCIPAL -->
+    <div class="max-w-[1520px] mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5">
+
+        <!-- 1. TOP HUD SIGNAL BAR & CONTROLES -->
+        <header class="hud-card rounded-2xl p-3.5 sm:p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3.5">
+            <!-- Identidad + Veredicto Instantáneo -->
+            <div class="flex flex-wrap items-center gap-3 sm:gap-4">
+                <div class="flex items-center gap-2.5">
+                    <div class="relative flex items-center justify-center w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-400/35">
+                        <span class="absolute inline-flex h-full w-full rounded-xl bg-amber-400 opacity-15 animate-ping"></span>
+                        <svg class="w-5 h-5 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                            <circle cx="12" cy="12" r="9" stroke-opacity="0.35"/>
+                            <path d="M12 3v3m0 12v3M3 12h3m12 0h3"/>
+                            <path d="M12 12l4.5-4.5" stroke-linecap="round"/>
+                            <circle cx="12" cy="12" r="2" fill="currentColor"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h1 class="font-hud text-sm sm:text-base font-extrabold tracking-widest text-white">
+                                PULSE MACRO <span class="text-amber-400">//</span> RADAR VISUAL
+                            </h1>
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>LIVE
+                            </span>
+                        </div>
+                        <div class="flex items-center gap-2 text-[10px] font-mono text-slate-400 mt-0.5">
+                            <span>TELEMETRÍA G8 & ÍNDICES</span>
+                            <span>•</span>
+                            <span id="utc-clock" class="text-amber-300">14:32:08 UTC</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- BADGE VEREDICTO MACRO (ESTILO INDICADOR TRADINGVIEW) -->
+                <div id="verdict-badge" class="flex items-center gap-3 px-4 py-2 rounded-xl bg-emerald-500/15 border border-emerald-400/50 shadow-[0_0_25px_rgba(76,190,138,0.2)] transition-all duration-300">
+                    <span class="text-[10px] font-mono uppercase tracking-wider text-slate-300 hidden sm:inline">SEÑAL MACRO:</span>
+                    <span id="verdict-text" class="font-hud text-xs sm:text-sm font-black tracking-wider text-[#4cbe8a]">
+                        COMPRA FUERTE 🚀
+                    </span>
+                </div>
+            </div>
+
+            <!-- Controles Interactivos: Escenarios + Sesiones -->
+            <div class="flex flex-wrap items-center gap-2">
+                <!-- Selector de Escenarios -->
+                <div class="flex items-center bg-slate-950/95 p-1 rounded-xl border border-slate-800 text-[11px] font-mono">
+                    <button onclick="setScenario('live')" id="scen-live" class="px-3 py-1.5 rounded-lg font-bold transition-all bg-amber-500/20 text-amber-300 border border-amber-400/40">
+                        HOY (EN VIVO)
+                    </button>
+                    <button onclick="setScenario('buy')" id="scen-buy" class="px-3 py-1.5 rounded-lg font-bold transition-all text-slate-400 hover:text-[#4cbe8a]">
+                        COMPRA FUERTE 🚀
+                    </button>
+                    <button onclick="setScenario('danger')" id="scen-danger" class="px-3 py-1.5 rounded-lg font-bold transition-all text-slate-400 hover:text-[#ff2a5f]">
+                        PELIGRO / VIX ALTO 🛑
+                    </button>
+                </div>
+
+                <!-- Filtro de Sesión -->
+                <div class="flex items-center bg-slate-950/95 p-1 rounded-xl border border-slate-800 text-[11px] font-mono">
+                    <button onclick="setSession('24H')" id="sess-24H" class="px-2.5 py-1.5 rounded-lg font-bold bg-amber-500/15 text-amber-300 border border-amber-400/30 transition">24H</button>
+                    <button onclick="setSession('ASIA')" id="sess-ASIA" class="px-2.5 py-1.5 rounded-lg font-bold text-slate-400 hover:text-white transition">ASIA</button>
+                    <button onclick="setSession('EUROPA')" id="sess-EUROPA" class="px-2.5 py-1.5 rounded-lg font-bold text-slate-400 hover:text-white transition">EUROPA</button>
+                    <button onclick="setSession('NY')" id="sess-NY" class="px-2.5 py-1.5 rounded-lg font-bold text-slate-400 hover:text-white transition">NY</button>
+                </div>
+
+                <!-- Botón Escaneo -->
+                <button onclick="triggerScan()" title="Sincronizar Radar" class="p-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-400/35 transition active:scale-95">
+                    <svg id="sync-icon" class="w-4 h-4 transition-transform duration-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- 2. FILA PRINCIPAL: GAUGE SENTIMIENTO + FLUJO FOREX G8 -->
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+
+            <!-- COLUMNA IZQUIERDA (4 cols): RADIAL GAUGE + MATRIZ FILTRO RÁPIDO -->
+            <div class="xl:col-span-4 hud-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4">
+                <div class="flex items-center justify-between border-b border-slate-800/80 pb-2.5">
+                    <span class="font-hud text-xs font-bold tracking-wider text-amber-400">01 // SENTIMIENTO BURSÁTIL</span>
+                    <span id="regime-chip" class="font-mono text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-emerald-500/15 text-[#4cbe8a] border border-emerald-500/35">
+                        RISK-ON ACTIVO
+                    </span>
+                </div>
+
+                <!-- VELOCÍMETRO RADIAL ANIMADO -->
+                <div class="relative flex flex-col items-center justify-center pt-1">
+                    <svg viewBox="0 0 340 190" class="w-full max-w-[330px] overflow-visible">
+                        <defs>
+                            <linearGradient id="speedoGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                                <stop offset="0%" stop-color="#ff2a5f" />
+                                <stop offset="42%" stop-color="#ffd60a" />
+                                <stop offset="72%" stop-color="#c9a96e" />
+                                <stop offset="100%" stop-color="#4cbe8a" />
+                            </linearGradient>
+                            <filter id="glowStrong" x="-25%" y="-25%" width="150%" height="150%">
+                                <feGaussianBlur stdDeviation="4.5" result="blur" />
+                                <feComposite in="SourceGraphic" in2="blur" operator="over" />
+                            </filter>
+                        </defs>
+
+                        <!-- Ticks radiales -->
+                        <g stroke="#1e293b" stroke-width="2">
+                            <line x1="28" y1="160" x2="43" y2="160" />
+                            <line x1="47" y1="90" x2="60" y2="98" />
+                            <line x1="99" y1="39" x2="107" y2="52" />
+                            <line x1="170" y1="20" x2="170" y2="35" />
+                            <line x1="241" y1="39" x2="233" y2="52" />
+                            <line x1="293" y1="90" x2="280" y2="98" />
+                            <line x1="312" y1="160" x2="297" y2="160" />
+                        </g>
+
+                        <!-- Pista base -->
+                        <path d="M 45 160 A 125 125 0 0 1 295 160" fill="none" stroke="#0f172a" stroke-width="18" stroke-linecap="round" />
+
+                        <!-- Arco activo -->
+                        <path id="gauge-arc" d="M 45 160 A 125 125 0 0 1 295 160" fill="none" stroke="url(#speedoGrad)" stroke-width="18" stroke-linecap="round" filter="url(#glowStrong)" stroke-dasharray="392.7" stroke-dashoffset="78.5" class="transition-all duration-700 ease-out" />
+
+                        <!-- Anillo interior HUD -->
+                        <path d="M 68 160 A 102 102 0 0 1 272 160" fill="none" stroke="rgba(201, 169, 110, 0.2)" stroke-width="1.5" stroke-dasharray="3 5" />
+
+                        <!-- Aguja -->
+                        <g id="gauge-needle" transform="rotate(54 170 160)" class="transition-transform duration-700 ease-out">
+                            <polygon points="170,46 164,160 176,160" fill="#ffffff" />
+                            <circle cx="170" cy="49" r="5" fill="#4cbe8a" filter="url(#glowStrong)" />
+                        </g>
+
+                        <!-- Eje central -->
+                        <circle cx="170" cy="160" r="12" fill="#05070b" stroke="#c9a96e" stroke-width="2.5" />
+                        <circle cx="170" cy="160" r="4.5" fill="#ffffff" />
+
+                        <text x="34" y="182" fill="#ff2a5f" font-family="JetBrains Mono" font-size="10" font-weight="800" text-anchor="middle">0 PÁNICO</text>
+                        <text x="170" y="12" fill="#64748b" font-family="JetBrains Mono" font-size="10" font-weight="700" text-anchor="middle">50 NEUTRAL</text>
+                        <text x="304" y="182" fill="#4cbe8a" font-family="JetBrains Mono" font-size="10" font-weight="800" text-anchor="middle">100 EUFORIA</text>
+                    </svg>
+
+                    <div class="text-center -mt-3">
+                        <div class="inline-flex items-baseline gap-1 font-hud">
+                            <span id="gauge-value" class="text-4xl font-black text-white">80</span>
+                            <span class="text-sm font-bold text-slate-400">/100</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- TABLA HUD COMPACTA (INSPIRADA EN FILTRO DE COMPRA DE LA CAPTURA) -->
+                <div class="rounded-xl bg-slate-950/90 border border-slate-800/90 overflow-hidden font-mono text-xs">
+                    <div class="grid grid-cols-2 bg-slate-900/90 px-3 py-2 border-b border-slate-800 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        <span>FILTRO MACRO</span>
+                        <span id="filter-header-status" class="text-right text-[#4cbe8a]">APROBADO 🟢</span>
+                    </div>
+                    <div id="hud-filter-rows" class="divide-y divide-slate-800/70">
+                        <!-- Filas generadas por JS -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- A. FLUJO DE LIQUIDEZ G8 (SANKEY ANIMADO + FUERZA RELATIVA) (7 cols) -->
+            <div class="xl:col-span-8 hud-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2.5">
+                    <span class="font-hud text-xs font-bold tracking-wider text-amber-400">02 // FLUJO DEL DINERO MUNDIAL (G8 FOREX)</span>
+                    <div class="flex items-center gap-3 font-mono text-[11px]">
+                        <span class="flex items-center gap-1.5 text-[#ff2a5f] font-bold">
+                            <span class="w-2 h-2 rounded-full bg-[#ff2a5f]"></span>ORIGEN / FONDEO
+                        </span>
+                        <span class="flex items-center gap-1.5 text-[#4cbe8a] font-bold">
+                            <span class="w-2 h-2 rounded-full bg-[#4cbe8a]"></span>DESTINO CAPITAL
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Diagrama Vectorial de Liquidez -->
+                <div class="rounded-xl bg-[#04060a] border border-slate-800/90 p-2.5 overflow-hidden">
+                    <svg id="g8-flow-svg" viewBox="0 0 700 225" class="w-full h-auto select-none">
+                        <defs>
+                            <linearGradient id="gradFlowGreen" x1="0%" y1="0%" x2="100%" y2="0%">
+                                <stop offset="0%" stop-color="#ff2a5f" stop-opacity="0.85" />
+                                <stop offset="50%" stop-color="#c9a96e" stop-opacity="0.75" />
+                                <stop offset="100%" stop-color="#4cbe8a" stop-opacity="0.95" />
+                            </linearGradient>
+                            <linearGradient id="gradFlowCyan" x1="0%" y1="0%" x2="100%" y2="0%">
+                                <stop offset="0%" stop-color="#ffd60a" stop-opacity="0.85" />
+                                <stop offset="100%" stop-color="#c9a96e" stop-opacity="0.95" />
+                            </linearGradient>
+                        </defs>
+                        <g id="g8-paths-bg" fill="none" stroke-linecap="round"></g>
+                        <g id="g8-paths-anim" fill="none" stroke-linecap="round"></g>
+
+                        <!-- Hub Central -->
+                        <g transform="translate(350, 112)">
+                            <circle r="32" fill="#05070b" stroke="rgba(201,169,110,0.35)" stroke-width="1.5" />
+                            <circle r="24" fill="rgba(201,169,110,0.08)" stroke="#c9a96e" stroke-width="1" stroke-dasharray="3 3" />
+                            <text y="-2" fill="#c9a96e" font-family="Orbitron" font-size="8.5" font-weight="800" text-anchor="middle">FX FLOW</text>
+                            <text y="9" fill="#94a3b8" font-family="JetBrains Mono" font-size="7.5" font-weight="700" text-anchor="middle">$7.5T/D</text>
+                        </g>
+
+                        <g id="g8-nodes-left"></g>
+                        <g id="g8-nodes-right"></g>
+                    </svg>
+                </div>
+
+                <!-- HEATMAP DE FUERZA RELATIVA G8 (8 DIVISAS) -->
+                <div id="g8-heatmap-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono">
+                    <!-- 8 badges de fuerza G8 renderizados por JS -->
+                </div>
+            </div>
+        </div>
+
+        <!-- 2b. VECTORES FOREX & ORO -->
+        <div class="grid grid-cols-1 gap-5">
+            <!-- B. MATRIZ DE PARES CLAVE CON SPARKLINES (5 cols) -->
+            <div class="xl:col-span-12 hud-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4">
+                <div class="flex items-center justify-between border-b border-slate-800/80 pb-2.5">
+                    <span class="font-hud text-xs font-bold tracking-wider text-amber-400">03 // VECTORES FOREX & ORO</span>
+                    <span class="font-mono text-[10px] text-slate-400">SPARKLINE INTRADÍA</span>
+                </div>
+
+                <div id="pairs-sparkline-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+                    <!-- 6 tarjetas ultra-visuales de pares renderizadas por JS -->
+                </div>
+            </div>
+        </div>
+
+        <!-- 4. MÓDULO PROTAGÓNICO: MAPA DE CALOR CUADRADO DE CRUCES G8 & FLUJO DE CAPITAL -->
+        <section class="hud-card rounded-2xl p-4 sm:p-6 space-y-5 border-amber-500/20">
+            <!-- Cabecera + Conmutador Vista + Filtros Rápidos -->
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 border-b border-slate-800/90 pb-3.5">
+                <div class="flex flex-wrap items-center gap-3">
+                    <span class="font-hud text-xs sm:text-sm font-extrabold tracking-wider text-amber-400">
+                        04 // MAPA DE CALOR CUADRADO DE CRUCES G8
+                    </span>
+                    <span class="px-2 py-0.5 rounded bg-amber-500/10 border border-amber-400/30 font-mono text-[10px] font-bold text-amber-300">
+                        28 CRUCES + METALES
+                    </span>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+                    <!-- Conmutador Vista: MATRIZ 8x8 | MOSAICO TREEMAP -->
+                    <div class="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800">
+                        <button onclick="setHeatmapView('matrix')" id="hm-view-matrix" class="px-3 py-1.5 rounded-lg font-bold bg-amber-500/20 text-amber-300 border border-amber-400/40 transition">
+                            MATRIZ 8x8
+                        </button>
+                        <button onclick="setHeatmapView('treemap')" id="hm-view-treemap" class="px-3 py-1.5 rounded-lg font-bold text-slate-400 hover:text-white transition">
+                            MOSAICO TREEMAP
+                        </button>
+                    </div>
+
+                    <!-- Filtros de Intensidad -->
+                    <div class="flex flex-wrap items-center bg-slate-950 p-1 rounded-xl border border-slate-800 gap-0.5">
+                        <button onclick="setHeatmapFilter('all')" id="hm-flt-all" class="px-2.5 py-1.5 rounded-lg font-bold bg-slate-800 text-white transition">
+                            TODOS
+                        </button>
+                        <button onclick="setHeatmapFilter('inflow')" id="hm-flt-inflow" class="px-2.5 py-1.5 rounded-lg font-bold text-slate-400 hover:text-[#4cbe8a] transition">
+                            SOLO ENTRADAS (VERDE)
+                        </button>
+                        <button onclick="setHeatmapFilter('outflow')" id="hm-flt-outflow" class="px-2.5 py-1.5 rounded-lg font-bold text-slate-400 hover:text-[#ff2a5f] transition">
+                            SOLO SALIDAS (ROJO)
+                        </button>
+                        <button onclick="setHeatmapFilter('high')" id="hm-flt-high" class="px-2.5 py-1.5 rounded-lg font-bold text-slate-400 hover:text-amber-300 transition">
+                            MÁX. INTENSIDAD (&gt;0.8%)
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Leyenda Gradiente Térmico -->
+            <div class="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2 rounded-xl bg-slate-950/90 border border-slate-800/80 font-mono text-[10px]">
+                <span class="font-bold text-slate-400 tracking-wider">ESCALA DE PRESIÓN DE CAPITAL:</span>
+                <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                    <span class="px-2 py-0.5 rounded font-bold text-white" style="background:#991b3b; border:1px solid #ff2a5f">&lt;-1.2% SALIDA EXTREMA</span>
+                    <span class="px-2 py-0.5 rounded font-bold text-rose-100" style="background:#5e1427">-0.4% a -1.2%</span>
+                    <span class="px-2 py-0.5 rounded font-bold text-rose-200" style="background:#2d111a">0% a -0.4%</span>
+                    <span class="px-2 py-0.5 rounded font-bold text-slate-400 bg-slate-900 border border-slate-800">0.0%</span>
+                    <span class="px-2 py-0.5 rounded font-bold text-emerald-200" style="background:#0d2e22">0% a +0.4%</span>
+                    <span class="px-2 py-0.5 rounded font-bold text-emerald-100" style="background:#0f593e">+0.4% a +1.2%</span>
+                    <span class="px-2 py-0.5 rounded font-bold text-slate-950" style="background:#4cbe8a">&gt;+1.2% ENTRADA EXTREMA</span>
+                </div>
+            </div>
+
+            <!-- Cuerpo Principal Heatmap: Cuadrícula 8x8 / Treemap (8 cols) + Visor HUD del Cruce Seleccionado (4 cols) -->
+            <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
+
+                <!-- Contenedor Cuadrado Matriz 8x8 o Mosaico Treemap -->
+                <div class="xl:col-span-8 flex flex-col justify-center">
+                    <!-- Vista 1: Matriz Cuadrada 8x8 -->
+                    <div id="hm-matrix-wrapper" class="w-full overflow-x-auto pb-1">
+                        <div id="hm-matrix-grid" class="min-w-[620px] aspect-square max-h-[650px] mx-auto grid grid-cols-9 grid-rows-9 gap-1.5 p-2 rounded-2xl bg-[#04060a] border border-slate-800/90 select-none">
+                            <!-- Celdas 9x9 (Headers + 8x8) generadas por JS -->
+                        </div>
+                    </div>
+
+                    <!-- Vista 2: Mosaico Cuadrado Estilo Finviz (Treemap Blocks) -->
+                    <div id="hm-treemap-wrapper" class="hidden w-full">
+                        <div id="hm-treemap-grid" class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 auto-rows-[74px] grid-flow-dense gap-1.5 p-2.5 rounded-2xl bg-[#04060a] border border-slate-800/90 select-none">
+                            <!-- Bloques proporcionales generados por JS -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Panel Derecho: Telemetría en Vivo del Cruce Seleccionado / Hover -->
+                <div class="xl:col-span-4 rounded-2xl bg-[#04060a] border border-slate-800/90 p-4 sm:p-5 flex flex-col justify-between gap-4">
+                    <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                        <span class="font-hud text-xs font-bold text-amber-400 tracking-wider">INSPECTOR DE FLUJO</span>
+                        <span id="hm-sel-session" class="font-mono text-[10px] px-2 py-0.5 rounded bg-slate-900 text-slate-300 border border-slate-700">SESIÓN 24H</span>
+                    </div>
+
+                    <!-- Par Activo + Variación Gigante -->
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <h3 id="hm-sel-pair" class="font-hud text-2xl sm:text-3xl font-black text-white tracking-wide">AUD/JPY</h3>
+                                <span id="hm-sel-arrow" class="text-xl font-black text-[#4cbe8a]">▲</span>
+                            </div>
+                            <div id="hm-sel-price" class="font-mono text-sm font-bold text-slate-400 mt-0.5">104.850</div>
+                        </div>
+                        <div id="hm-sel-pct-badge" class="px-3.5 py-2 rounded-xl font-mono text-lg sm:text-xl font-black bg-emerald-500/20 text-[#4cbe8a] border border-[#4cbe8a]/50">
+                            +1.80%
+                        </div>
+                    </div>
+
+                    <!-- Vector Visual: SALIDA DE [B] ➔ ENTRADA EN [A] -->
+                    <div class="rounded-xl bg-slate-950 border border-slate-800 p-3 flex items-center justify-between font-mono text-xs">
+                        <div class="flex flex-col">
+                            <span class="text-[9px] text-slate-500 font-bold">SALIDA DE CAPITAL</span>
+                            <span id="hm-sel-out" class="text-sm font-black text-[#ff2a5f]">JPY ↘</span>
+                        </div>
+                        <div class="flex items-center gap-1 text-amber-400 font-black text-base animate-pulse">
+                            <span>➔➔➔</span>
+                        </div>
+                        <div class="flex flex-col text-right">
+                            <span class="text-[9px] text-slate-500 font-bold">ENTRADA DE CAPITAL</span>
+                            <span id="hm-sel-in" class="text-sm font-black text-[#4cbe8a]">AUD ↗</span>
+                        </div>
+                    </div>
+
+                    <!-- Sparkline Ampliado del Cruce Seleccionado -->
+                    <div class="rounded-xl bg-slate-950/90 border border-slate-800/80 p-3">
+                        <div class="flex items-center justify-between font-mono text-[10px] text-slate-400 mb-1.5">
+                            <span>TRAYECTORIA INTRADÍA</span>
+                            <span id="hm-sel-regime-tag" class="font-bold text-[#4cbe8a]">FLUJO ALCISTA FUERTE</span>
+                        </div>
+                        <svg id="hm-sel-sparkline" viewBox="0 0 280 85" class="w-full h-24 overflow-visible">
+                            <!-- Sparkline renderizado dinámicamente -->
+                        </svg>
+                    </div>
+
+                    <!-- Barra de Presión Institucional + Métricas ATR / Spread -->
+                    <div class="space-y-3 font-mono">
+                        <div>
+                            <div class="flex justify-between text-[11px] font-bold mb-1">
+                                <span class="text-slate-400">PRESIÓN INSTITUCIONAL</span>
+                                <span id="hm-sel-pressure-val" class="text-[#4cbe8a]">92%</span>
+                            </div>
+                            <div class="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden border border-slate-800">
+                                <div id="hm-sel-pressure-bar" class="h-full rounded-full bg-[#4cbe8a] transition-all duration-500" style="width:92%"></div>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-3 gap-2 pt-1">
+                            <div class="rounded-lg bg-slate-900/90 border border-slate-800 p-2 text-center">
+                                <div class="text-[9px] text-slate-500 font-bold">VOLATILIDAD ATR</div>
+                                <div id="hm-sel-atr" class="text-xs font-extrabold text-amber-300 mt-0.5">118 PIPS</div>
+                            </div>
+                            <div class="rounded-lg bg-slate-900/90 border border-slate-800 p-2 text-center">
+                                <div class="text-[9px] text-slate-500 font-bold">SPREAD ECN</div>
+                                <div id="hm-sel-spread" class="text-xs font-extrabold text-white mt-0.5">0.4 PIPS</div>
+                            </div>
+                            <div class="rounded-lg bg-slate-900/90 border border-slate-800 p-2 text-center">
+                                <div class="text-[9px] text-slate-500 font-bold">SESGO</div>
+                                <div id="hm-sel-bias" class="text-xs font-extrabold text-[#4cbe8a] mt-0.5">COMPRA</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </div>
+
+    <script>
+        // =========================================================================
+        // TELEMETRÍA VISUAL Y DATOS DE ESCENARIOS (CERO PÁRRAFOS)
+        // =========================================================================
+        const G8_CURRENCIES = ['USD', 'EUR', 'GBP', 'JPY', 'CHF', 'CAD', 'AUD', 'NZD'];
+
+        const BASE_PRICES = {
+            'EUR/USD': 1.0845, 'GBP/USD': 1.2710, 'AUD/USD': 0.6590, 'NZD/USD': 0.6015,
+            'USD/JPY': 158.90, 'USD/CHF': 0.8840, 'USD/CAD': 1.3840, 'EUR/JPY': 172.30,
+            'GBP/JPY': 201.95, 'AUD/JPY': 104.85, 'NZD/JPY': 95.60, 'CAD/JPY': 114.80,
+            'CHF/JPY': 179.75, 'EUR/GBP': 0.8532, 'EUR/CHF': 0.9585, 'EUR/CAD': 1.5010,
+            'EUR/AUD': 1.6455, 'EUR/NZD': 1.8030, 'GBP/CHF': 1.1420, 'GBP/CAD': 1.7590,
+            'GBP/AUD': 1.9285, 'GBP/NZD': 2.1130, 'AUD/CAD': 0.9120, 'AUD/CHF': 0.5825,
+            'AUD/NZD': 1.0955, 'NZD/CAD': 0.8325, 'NZD/CHF': 0.5315, 'CAD/CHF': 0.6385,
+            'XAU/USD': 2742.0, 'XAG/USD': 32.85
+        };
+
+        const SESSION_MULTIPLIERS = {
+            '24H': 1.0,
+            'ASIA': 0.72,
+            'EUROPA': 0.94,
+            'NY': 1.15
+        };
+
+        const ASSETS_META = [
+            { key: 'es', label: 'S&P 500 (ES)', color: '#4cbe8a', bgHex: 'rgba(76,190,138,0.14)', borderHex: 'rgba(76,190,138,0.45)' },
+            { key: 'nq', label: 'Nasdaq (NQ)', color: '#c9a96e', bgHex: 'rgba(201,169,110,0.14)', borderHex: 'rgba(201,169,110,0.45)' },
+            { key: 'vix', label: 'VIX (Miedo)', color: '#ff2a5f', bgHex: 'rgba(255,42,95,0.16)', borderHex: 'rgba(255,42,95,0.5)' },
+            { key: 'dxy', label: 'DXY (Dólar)', color: '#ffd60a', bgHex: 'rgba(255,214,10,0.14)', borderHex: 'rgba(255,214,10,0.45)' },
+            { key: 'us10y', label: 'US10Y (Bonos)', color: '#a08060', bgHex: 'rgba(160,130,90,0.16)', borderHex: 'rgba(160,130,90,0.5)' }
+        ];
+
+        const SCENARIOS = {
+            live: {
+                score: 80,
+                verdictText: 'COMPRA FUERTE 🚀',
+                verdictStyle: 'bg-emerald-500/15 border-emerald-400/50 text-[#4cbe8a] shadow-[0_0_25px_rgba(76,190,138,0.2)]',
+                regimeChip: 'RISK-ON ACTIVO',
+                regimeChipStyle: 'bg-emerald-500/15 text-[#4cbe8a] border-emerald-500/35',
+                filterHeader: 'APROBADO 🟢',
+                filterHeaderColor: 'text-[#4cbe8a]',
+                filters: [
+                    { label: 'Futuros NQ (Nasdaq)', val: '+1.95%', good: true },
+                    { label: 'Futuros ES (S&P 500)', val: '+1.44%', good: true },
+                    { label: 'VIX (Miedo)', val: '14.20 (-12.75%)', good: true },
+                    { label: 'Bono 10Y (US10Y)', val: '+0.16%', good: true },
+                    { label: 'Acción vs EMA20', val: 'POR ENCIMA 🟢', good: true }
+                ],
+                latest: { es: '+1.44%', nq: '+1.95%', vix: '-12.75%', dxy: '+0.28%', us10y: '+0.16%' },
+                // 24 puntos temporales para el gráfico estilo TradingView
+                times: ['08:00','08:30','09:00','09:30','10:00','10:30','11:00','11:30','12:00','12:30','13:00','13:30','14:00','14:30','15:00','15:30','16:00','16:30','17:00','17:30','18:00','18:30','19:00','19:30'],
+                regimes: [1,1,0,-1,-1,0,1,1,1,0,-1,-1,-1,0,1,1,1,1,0,1,1,1,1,1], // 1=verde, 0=ámbar, -1=rojo
+                series: {
+                    es:    [0.1, 0.25, 0.05, -0.35, -0.42, -0.1, 0.35, 0.55, 0.62, 0.30, -0.15, -0.25, -0.10, 0.20, 0.58, 0.82, 0.95, 1.10, 0.88, 1.05, 1.22, 1.31, 1.38, 1.44],
+                    nq:    [0.15, 0.40, 0.10, -0.50, -0.60, -0.15, 0.50, 0.78, 0.85, 0.42, -0.22, -0.38, -0.12, 0.32, 0.80, 1.12, 1.35, 1.50, 1.20, 1.48, 1.68, 1.79, 1.88, 1.95],
+                    vix:   [-1.2, -2.5, 0.8, 5.4, 7.2, 2.1, -3.4, -5.8, -6.5, -2.0, 4.8, 8.9, 6.2, 1.5, -4.2, -7.1, -8.5, -9.8, -7.4, -9.2, -10.6, -11.4, -12.1, -12.75],
+                    dxy:   [0.05, 0.12, 0.18, 0.32, 0.38, 0.25, 0.15, 0.10, 0.08, 0.18, 0.29, 0.35, 0.31, 0.24, 0.19, 0.22, 0.25, 0.27, 0.30, 0.26, 0.25, 0.27, 0.28, 0.28],
+                    us10y: [0.02, 0.08, 0.14, 0.28, 0.34, 0.22, 0.12, 0.06, 0.04, 0.15, 0.26, 0.32, 0.28, 0.20, 0.14, 0.12, 0.15, 0.18, 0.21, 0.17, 0.15, 0.16, 0.16, 0.16]
+                },
+                g8: [
+                    { code: 'AUD', delta: '+0.88%', strength: 88, up: true },
+                    { code: 'USD', delta: '+0.64%', strength: 74, up: true },
+                    { code: 'CAD', delta: '+0.51%', strength: 66, up: true },
+                    { code: 'GBP', delta: '+0.32%', strength: 58, up: true },
+                    { code: 'NZD', delta: '+0.19%', strength: 52, up: true },
+                    { code: 'EUR', delta: '-0.24%', strength: 38, up: false },
+                    { code: 'CHF', delta: '-0.58%', strength: 24, up: false },
+                    { code: 'JPY', delta: '-0.92%', strength: 14, up: false }
+                ],
+                flow: {
+                    left: [
+                        { code: 'JPY', val: '-0.92%', y: 38, color: '#ff2a5f' },
+                        { code: 'CHF', val: '-0.58%', y: 112, color: '#ff2a5f' },
+                        { code: 'EUR', val: '-0.24%', y: 186, color: '#ffd60a' }
+                    ],
+                    right: [
+                        { code: 'AUD', val: '+0.88%', y: 38, color: '#4cbe8a' },
+                        { code: 'USD', val: '+0.64%', y: 112, color: '#c9a96e' },
+                        { code: 'CAD', val: '+0.51%', y: 186, color: '#4cbe8a' }
+                    ],
+                    links: [
+                        { from: 0, to: 0, w: 7, grad: 'url(#gradFlowGreen)', fast: true },
+                        { from: 0, to: 1, w: 5, grad: 'url(#gradFlowCyan)', fast: true },
+                        { from: 1, to: 0, w: 4, grad: 'url(#gradFlowGreen)', fast: false },
+                        { from: 2, to: 1, w: 5, grad: 'url(#gradFlowCyan)', fast: true },
+                        { from: 1, to: 2, w: 4, grad: 'url(#gradFlowGreen)', fast: false }
+                    ]
+                },
+                pairs: [
+                    { pair: 'AUD/JPY', price: '104.85', chg: '+1.42%', flow: 'JPY ➔ AUD', up: true, pts: [20,24,22,28,35,33,42,48,54,60] },
+                    { pair: 'USD/JPY', price: '158.90', chg: '+0.98%', flow: 'JPY ➔ USD', up: true, pts: [25,27,30,29,34,38,41,45,49,53] },
+                    { pair: 'EUR/USD', price: '1.0845', chg: '-0.52%', flow: 'EUR ➔ USD', up: false, pts: [58,55,56,50,46,44,39,35,30,26] },
+                    { pair: 'GBP/CHF', price: '1.1420', chg: '+0.76%', flow: 'CHF ➔ GBP', up: true, pts: [22,25,24,30,32,37,40,44,47,51] },
+                    { pair: 'USD/CAD', price: '1.3840', chg: '-0.34%', flow: 'USD ➔ CAD', up: false, pts: [50,48,49,45,42,40,38,35,33,30] },
+                    { pair: 'XAU/USD', price: '2,742.0', chg: '+0.45%', flow: 'FIAT ➔ ORO', up: true, pts: [30,32,31,35,38,37,41,43,46,49] }
+                ]
+            },
+
+            buy: {
+                score: 92,
+                verdictText: 'EUFORIA RISK-ON 🚀🔥',
+                verdictStyle: 'bg-emerald-500/20 border-[#4cbe8a] text-[#4cbe8a] shadow-[0_0_30px_rgba(0,255,136,0.35)]',
+                regimeChip: 'MOMENTUM ALCISTA',
+                regimeChipStyle: 'bg-emerald-500/20 text-[#4cbe8a] border-[#4cbe8a]/50',
+                filterHeader: 'LUZ VERDE TOTAL 🟢',
+                filterHeaderColor: 'text-[#4cbe8a]',
+                filters: [
+                    { label: 'Futuros NQ (Nasdaq)', val: '+2.85%', good: true },
+                    { label: 'Futuros ES (S&P 500)', val: '+2.10%', good: true },
+                    { label: 'VIX (Miedo)', val: '12.15 (-18.4%)', good: true },
+                    { label: 'Bono 10Y (US10Y)', val: '-0.42%', good: true },
+                    { label: 'Acción vs EMA20', val: 'RUPTURA ALCISTA 🟢', good: true }
+                ],
+                latest: { es: '+2.10%', nq: '+2.85%', vix: '-18.40%', dxy: '-0.65%', us10y: '-0.42%' },
+                times: ['08:00','08:30','09:00','09:30','10:00','10:30','11:00','11:30','12:00','12:30','13:00','13:30','14:00','14:30','15:00','15:30','16:00','16:30','17:00','17:30','18:00','18:30','19:00','19:30'],
+                regimes: [1,1,1,1,1,1,1,1,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+                series: {
+                    es:    [0.2, 0.35, 0.5, 0.65, 0.8, 0.92, 1.05, 1.15, 1.08, 1.22, 1.35, 1.48, 1.55, 1.62, 1.70, 1.78, 1.84, 1.90, 1.95, 1.99, 2.02, 2.05, 2.08, 2.10],
+                    nq:    [0.3, 0.52, 0.74, 0.95, 1.12, 1.28, 1.45, 1.60, 1.50, 1.68, 1.85, 2.02, 2.15, 2.25, 2.35, 2.45, 2.52, 2.60, 2.66, 2.71, 2.75, 2.79, 2.82, 2.85],
+                    vix:   [-2.0, -3.5, -5.0, -6.8, -8.2, -9.5, -10.8, -11.9, -10.5, -12.2, -13.5, -14.4, -15.1, -15.8, -16.3, -16.8, -17.1, -17.4, -17.7, -17.9, -18.1, -18.2, -18.3, -18.4],
+                    dxy:   [-0.05, -0.10, -0.15, -0.22, -0.28, -0.32, -0.36, -0.40, -0.38, -0.42, -0.46, -0.50, -0.52, -0.55, -0.57, -0.59, -0.60, -0.61, -0.62, -0.63, -0.64, -0.64, -0.65, -0.65],
+                    us10y: [-0.04, -0.08, -0.12, -0.16, -0.20, -0.23, -0.26, -0.28, -0.25, -0.29, -0.32, -0.34, -0.36, -0.37, -0.38, -0.39, -0.40, -0.40, -0.41, -0.41, -0.42, -0.42, -0.42, -0.42]
+                },
+                g8: [
+                    { code: 'AUD', delta: '+1.35%', strength: 95, up: true },
+                    { code: 'NZD', delta: '+1.12%', strength: 88, up: true },
+                    { code: 'GBP', delta: '+0.84%', strength: 78, up: true },
+                    { code: 'EUR', delta: '+0.68%', strength: 72, up: true },
+                    { code: 'CAD', delta: '+0.55%', strength: 66, up: true },
+                    { code: 'USD', delta: '-0.65%', strength: 28, up: false },
+                    { code: 'CHF', delta: '-0.95%', strength: 18, up: false },
+                    { code: 'JPY', delta: '-1.48%', strength: 8, up: false }
+                ],
+                flow: {
+                    left: [
+                        { code: 'JPY', val: '-1.48%', y: 38, color: '#ff2a5f' },
+                        { code: 'CHF', val: '-0.95%', y: 112, color: '#ff2a5f' },
+                        { code: 'USD', val: '-0.65%', y: 186, color: '#ffd60a' }
+                    ],
+                    right: [
+                        { code: 'AUD', val: '+1.35%', y: 38, color: '#4cbe8a' },
+                        { code: 'NZD', val: '+1.12%', y: 112, color: '#c9a96e' },
+                        { code: 'GBP', val: '+0.84%', y: 186, color: '#4cbe8a' }
+                    ],
+                    links: [
+                        { from: 0, to: 0, w: 8, grad: 'url(#gradFlowGreen)', fast: true },
+                        { from: 0, to: 1, w: 6, grad: 'url(#gradFlowCyan)', fast: true },
+                        { from: 1, to: 2, w: 6, grad: 'url(#gradFlowGreen)', fast: true },
+                        { from: 2, to: 0, w: 5, grad: 'url(#gradFlowCyan)', fast: true },
+                        { from: 2, to: 1, w: 4, grad: 'url(#gradFlowGreen)', fast: false }
+                    ]
+                },
+                pairs: [
+                    { pair: 'AUD/JPY', price: '106.20', chg: '+2.45%', flow: 'JPY ➔ AUD', up: true, pts: [15,20,26,31,37,43,49,55,61,68] },
+                    { pair: 'NZD/JPY', price: '96.40', chg: '+2.18%', flow: 'JPY ➔ NZD', up: true, pts: [18,22,27,32,38,44,48,54,59,65] },
+                    { pair: 'EUR/USD', price: '1.1040', chg: '+1.15%', flow: 'USD ➔ EUR', up: true, pts: [22,26,30,34,38,42,46,50,54,58] },
+                    { pair: 'GBP/USD', price: '1.2890', chg: '+1.28%', flow: 'USD ➔ GBP', up: true, pts: [20,24,29,33,39,43,48,52,57,62] },
+                    { pair: 'AUD/CHF', price: '0.5980', chg: '+1.92%', flow: 'CHF ➔ AUD', up: true, pts: [16,21,25,31,36,42,47,53,58,64] },
+                    { pair: 'USD/CHF', price: '0.8690', chg: '+0.32%', flow: 'CHF ➔ USD', up: true, pts: [30,31,33,34,36,37,38,40,41,42] }
+                ]
+            },
+
+            danger: {
+                score: 12,
+                verdictText: 'NI DE COÑA (PELIGRO) 🛑',
+                verdictStyle: 'bg-rose-500/20 border-[#ff2a5f] text-[#ff2a5f] shadow-[0_0_30px_rgba(255,42,95,0.35)]',
+                regimeChip: 'PÁNICO / RISK-OFF',
+                regimeChipStyle: 'bg-rose-500/20 text-[#ff2a5f] border-[#ff2a5f]/50',
+                filterHeader: 'BLOQUEADO 🔴',
+                filterHeaderColor: 'text-[#ff2a5f]',
+                filters: [
+                    { label: 'Futuros NQ (Nasdaq)', val: '-3.15%', good: false },
+                    { label: 'Futuros ES (S&P 500)', val: '-2.45%', good: false },
+                    { label: 'VIX (Miedo)', val: '29.85 (+34.2%)', good: false },
+                    { label: 'Bono 10Y (US10Y)', val: '-1.85%', good: false },
+                    { label: 'Acción vs EMA20', val: 'POR DEBAJO 🔴', good: false }
+                ],
+                latest: { es: '-2.45%', nq: '-3.15%', vix: '+34.20%', dxy: '+1.18%', us10y: '-1.85%' },
+                times: ['08:00','08:30','09:00','09:30','10:00','10:30','11:00','11:30','12:00','12:30','13:00','13:30','14:00','14:30','15:00','15:30','16:00','16:30','17:00','17:30','18:00','18:30','19:00','19:30'],
+                regimes: [0,-1,-1,-1,-1,-1,0,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1],
+                series: {
+                    es:    [-0.1, -0.35, -0.6, -0.85, -1.1, -1.25, -1.05, -1.35, -1.55, -1.72, -1.88, -2.0, -2.1, -2.18, -2.24, -2.30, -2.34, -2.38, -2.40, -2.42, -2.43, -2.44, -2.45, -2.45],
+                    nq:    [-0.2, -0.55, -0.9, -1.25, -1.55, -1.75, -1.50, -1.88, -2.12, -2.35, -2.52, -2.68, -2.80, -2.88, -2.95, -3.00, -3.04, -3.08, -3.10, -3.12, -3.13, -3.14, -3.15, -3.15],
+                    vix:   [2.5, 6.4, 10.2, 14.8, 18.5, 20.4, 17.2, 21.8, 24.5, 26.8, 28.4, 29.9, 31.0, 31.8, 32.4, 32.9, 33.2, 33.5, 33.7, 33.9, 34.0, 34.1, 34.15, 34.20],
+                    dxy:   [0.10, 0.22, 0.35, 0.48, 0.60, 0.68, 0.62, 0.74, 0.82, 0.90, 0.96, 1.02, 1.06, 1.09, 1.11, 1.13, 1.14, 1.15, 1.16, 1.17, 1.17, 1.18, 1.18, 1.18],
+                    us10y: [-0.15, -0.32, -0.50, -0.72, -0.90, -1.05, -0.95, -1.15, -1.30, -1.42, -1.52, -1.60, -1.66, -1.71, -1.75, -1.78, -1.80, -1.82, -1.83, -1.84, -1.84, -1.85, -1.85, -1.85]
+                },
+                g8: [
+                    { code: 'JPY', delta: '+1.65%', strength: 96, up: true },
+                    { code: 'CHF', delta: '+1.28%', strength: 89, up: true },
+                    { code: 'USD', delta: '+1.18%', strength: 84, up: true },
+                    { code: 'EUR', delta: '-0.48%', strength: 36, up: false },
+                    { code: 'CAD', delta: '-0.85%', strength: 26, up: false },
+                    { code: 'GBP', delta: '-1.05%', strength: 20, up: false },
+                    { code: 'NZD', delta: '-1.42%', strength: 12, up: false },
+                    { code: 'AUD', delta: '-1.68%', strength: 6, up: false }
+                ],
+                flow: {
+                    left: [
+                        { code: 'AUD', val: '-1.68%', y: 38, color: '#ff2a5f' },
+                        { code: 'NZD', val: '-1.42%', y: 112, color: '#ff2a5f' },
+                        { code: 'GBP', val: '-1.05%', y: 186, color: '#ff2a5f' }
+                    ],
+                    right: [
+                        { code: 'JPY', val: '+1.65%', y: 38, color: '#c9a96e' },
+                        { code: 'CHF', val: '+1.28%', y: 112, color: '#4cbe8a' },
+                        { code: 'USD', val: '+1.18%', y: 186, color: '#ffd60a' }
+                    ],
+                    links: [
+                        { from: 0, to: 0, w: 8, grad: 'url(#gradFlowCyan)', fast: true },
+                        { from: 1, to: 0, w: 6, grad: 'url(#gradFlowCyan)', fast: true },
+                        { from: 2, to: 1, w: 6, grad: 'url(#gradFlowGreen)', fast: true },
+                        { from: 0, to: 2, w: 5, grad: 'url(#gradFlowCyan)', fast: true },
+                        { from: 1, to: 1, w: 4, grad: 'url(#gradFlowGreen)', fast: true }
+                    ]
+                },
+                pairs: [
+                    { pair: 'USD/JPY', price: '153.40', chg: '-2.35%', flow: 'USD ➔ JPY', up: false, pts: [65,59,54,48,42,37,31,26,20,14] },
+                    { pair: 'AUD/JPY', price: '98.15', chg: '-3.10%', flow: 'AUD ➔ JPY', up: false, pts: [68,60,52,45,38,32,25,19,14,10] },
+                    { pair: 'AUD/CHF', price: '0.5480', chg: '-2.40%', flow: 'AUD ➔ CHF', up: false, pts: [64,58,51,44,39,33,28,22,17,12] },
+                    { pair: 'EUR/USD', price: '1.0710', chg: '-1.24%', flow: 'EUR ➔ USD', up: false, pts: [58,53,49,44,40,36,31,27,23,19] },
+                    { pair: 'GBP/USD', price: '1.2510', chg: '-1.45%', flow: 'GBP ➔ USD', up: false, pts: [60,54,48,43,37,32,27,22,18,14] },
+                    { pair: 'XAU/USD', price: '2,845.0', chg: '+2.65%', flow: 'TODO ➔ ORO', up: true, pts: [16,22,29,36,42,49,55,61,66,72] }
+                ]
+            }
+        };
+
+        let currentScenario = 'live';
+        let currentSession = '24H';
+        let visibleSeries = { es: true, nq: true, vix: true, dxy: true, us10y: true };
+        let heatmapView = 'matrix'; // 'matrix' | 'treemap'
+        let heatmapFilter = 'all';  // 'all' | 'inflow' | 'outflow' | 'high'
+        let selectedCross = { base: 'AUD', quote: 'JPY' };
+        let scanJitter = 0;
+
+        // =========================================================================
+        // RENDERIZADO GLOBAL
+        // =========================================================================
+        function renderAll() {
+            const data = SCENARIOS[currentScenario];
+
+            // 1. Veredicto Top HUD
+            const vBadge = document.getElementById('verdict-badge');
+            const vText = document.getElementById('verdict-text');
+            vBadge.className = `flex items-center gap-3 px-4 py-2 rounded-xl border transition-all duration-300 ${data.verdictStyle}`;
+            vText.textContent = data.verdictText;
+            vText.className = `font-hud text-xs sm:text-sm font-black tracking-wider`;
+
+            const rChip = document.getElementById('regime-chip');
+            rChip.textContent = `${data.regimeChip} • ${currentSession}`;
+            rChip.className = `font-mono text-[10px] sm:text-[11px] font-bold px-2.5 py-0.5 rounded-md border ${data.regimeChipStyle}`;
+
+            // 2. Velocímetro Radial
+            const arcLen = 392.7;
+            document.getElementById('gauge-arc').style.strokeDashoffset = arcLen - (arcLen * (data.score / 100));
+            const deg = -90 + (data.score / 100) * 180;
+            document.getElementById('gauge-needle').setAttribute('transform', `rotate(${deg} 170 160)`);
+            document.getElementById('gauge-value').textContent = data.score;
+
+            // 3. Tabla HUD Filtro Rápido
+            const fHeader = document.getElementById('filter-header-status');
+            fHeader.textContent = data.filterHeader;
+            fHeader.className = `text-right font-bold ${data.filterHeaderColor}`;
+
+            document.getElementById('hud-filter-rows').innerHTML = data.filters.map(f => `
+                <div class="grid grid-cols-2 px-3 py-2 items-center hover:bg-slate-900/50 transition">
+                    <span class="text-slate-300 font-semibold truncate">${f.label}</span>
+                    <span class="text-right font-bold ${f.good ? 'text-[#4cbe8a]' : 'text-[#ff2a5f]'}">${f.val}</span>
+                </div>
+            `).join('');
+
+            // 4. Flujo G8 (Sankey + Heatmap)
+            renderG8Flow(data);
+
+            // 7. Sparklines de Pares Clave
+            renderPairsSparklines(data.pairs);
+
+            // 8. Mapa de Calor Cuadrado 8x8 & Mosaico Treemap
+            renderForexHeatmap(data);
+        }
+
+        function renderMacroLegendAndCards(data) {
+            const pillsEl = document.getElementById('macro-legend-pills');
+            const cardsEl = document.getElementById('macro-bottom-cards');
+            if (!pillsEl || !cardsEl) return;
+
+            pillsEl.innerHTML = ASSETS_META.map(a => {
+                const active = visibleSeries[a.key];
+                return `
+                    <button onclick="toggleSeries('${a.key}')"
+                        class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border transition-all ${active ? 'opacity-100' : 'opacity-40 grayscale'}"
+                        style="background:${a.bgHex}; border-color:${a.borderHex}; color:${a.color}">
+                        <span class="w-2 h-2 rounded-full" style="background:${a.color}"></span>
+                        <span class="font-bold">${a.label.split(' ')[0]}</span>
+                    </button>
+                `;
+            }).join('');
+
+            cardsEl.innerHTML = ASSETS_META.map(a => {
+                const valStr = data.latest[a.key];
+                return `
+                    <div class="rounded-xl px-3 py-2 border flex items-center justify-between transition-transform hover:-translate-y-0.5"
+                         style="background:${a.bgHex}; border-color:${a.borderHex}">
+                        <span class="text-[11px] font-bold text-white truncate">${a.label}</span>
+                        <span class="text-xs sm:text-sm font-extrabold" style="color:${a.color}">${valStr}</span>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderMacroPulseChart(data) {
+            const svg = document.getElementById('macro-pulse-svg');
+            if (!svg) return;
+            const bandsG = document.getElementById('chart-regime-bands');
+            const gridG = document.getElementById('chart-grid');
+            const linesG = document.getElementById('chart-lines');
+
+            const W = 840, H = 310;
+            const padL = 42, padR = 14, padT = 18, padB = 26;
+            const plotW = W - padL - padR;
+            const plotH = H - padT - padB;
+            const n = data.times.length;
+            const stepX = plotW / (n - 1);
+
+            // 1. Bandas verticales de régimen (como en la captura de TradingView)
+            let bandsHtml = '';
+            for (let i = 0; i < n - 1; i++) {
+                const x = padL + i * stepX;
+                const reg = data.regimes[i];
+                let fill = 'rgba(0, 255, 136, 0.09)'; // Verde Compra
+                if (reg === 0) fill = 'rgba(255, 214, 10, 0.08)'; // Ámbar Neutral
+                if (reg === -1) fill = 'rgba(255, 42, 95, 0.13)'; // Carmesí Peligro
+                bandsHtml += `<rect x="${x}" y="${padT}" width="${stepX + 0.6}" height="${plotH}" fill="${fill}" />`;
+            }
+            bandsG.innerHTML = bandsHtml;
+
+            // Calcular min/max normalizado para escalar VIX y porcentajes en el mismo lienzo visual
+            // Normalizamos cada serie a [-100, +100] visualmente para superposición estilo indicador
+            const scales = { es: 42, nq: 32, vix: 2.8, dxy: 75, us10y: 50 };
+
+            const toY = (val, key) => {
+                const norm = Math.max(-95, Math.min(95, val * scales[key]));
+                const midY = padT + plotH / 2;
+                return midY - (norm / 100) * (plotH / 2);
+            };
+
+            // 2. Cuadrícula y línea cero
+            const midY = padT + plotH / 2;
+            let gridHtml = `
+                <line x1="${padL}" y1="${midY}" x2="${W - padR}" y2="${midY}" stroke="#475569" stroke-width="1.2" stroke-dasharray="5 5" />
+                <line x1="${padL}" y1="${padT + plotH * 0.25}" x2="${W - padR}" y2="${padT + plotH * 0.25}" stroke="#1e293b" stroke-width="0.8" />
+                <line x1="${padL}" y1="${padT + plotH * 0.75}" x2="${W - padR}" y2="${padT + plotH * 0.75}" stroke="#1e293b" stroke-width="0.8" />
+                <text x="6" y="${midY + 3}" fill="#94a3b8" font-family="JetBrains Mono" font-size="10" font-weight="700">0.0%</text>
+                <text x="6" y="${padT + 10}" fill="#4cbe8a" font-family="JetBrains Mono" font-size="9" font-weight="700">+MAX</text>
+                <text x="6" y="${padT + plotH - 3}" fill="#ff2a5f" font-family="JetBrains Mono" font-size="9" font-weight="700">-MIN</text>
+            `;
+            // Etiquetas de tiempo en eje X
+            [0, 5, 11, 17, 23].forEach(idx => {
+                const x = padL + idx * stepX;
+                gridHtml += `<text x="${x}" y="${H - 7}" fill="#64748b" font-family="JetBrains Mono" font-size="10" text-anchor="middle">${data.times[idx]}</text>`;
+            });
+            gridG.innerHTML = gridHtml;
+
+            // 3. Dibujar las 5 curvas neón
+            let linesHtml = '';
+            ASSETS_META.forEach(a => {
+                if (!visibleSeries[a.key]) return;
+                const pts = data.series[a.key].map((v, i) => `${(padL + i * stepX).toFixed(1)},${toY(v, a.key).toFixed(1)}`).join(' ');
+                linesHtml += `<polyline fill="none" stroke="${a.color}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" points="${pts}" />`;
+            });
+            linesG.innerHTML = linesHtml;
+
+            // 4. Interacción Crosshair
+            svg.onmousemove = (e) => {
+                const rect = svg.getBoundingClientRect();
+                const scaleX = W / rect.width;
+                const mouseX = (e.clientX - rect.left) * scaleX;
+                let idx = Math.round((mouseX - padL) / stepX);
+                idx = Math.max(0, Math.min(n - 1, idx));
+
+                const cx = padL + idx * stepX;
+                const ch = document.getElementById('chart-crosshair');
+                const vline = document.getElementById('ch-vline');
+                const dotsG = document.getElementById('ch-dots');
+
+                ch.classList.remove('hidden');
+                vline.setAttribute('x1', cx);
+                vline.setAttribute('x2', cx);
+
+                let dotsHtml = '';
+                let ttHtml = '';
+                ASSETS_META.forEach(a => {
+                    const val = data.series[a.key][idx];
+                    const sign = val >= 0 ? '+' : '';
+                    if (visibleSeries[a.key]) {
+                        const cy = toY(val, a.key);
+                        dotsHtml += `<circle cx="${cx}" cy="${cy}" r="4.5" fill="${a.color}" stroke="#05070b" stroke-width="1.5" />`;
+                    }
+                    ttHtml += `
+                        <span style="color:${a.color}" class="font-bold">${a.label.split(' ')[0]}</span>
+                        <span class="text-right font-bold text-white">${sign}${val.toFixed(2)}%</span>
+                    `;
+                });
+                dotsG.innerHTML = dotsHtml;
+
+                const tt = document.getElementById('chart-tooltip');
+                tt.classList.remove('hidden');
+                document.getElementById('tt-time').textContent = `${data.times[idx]} UTC`;
+                const reg = data.regimes[idx];
+                const ttReg = document.getElementById('tt-regime');
+                if (reg === 1) { ttReg.textContent = 'COMPRA 🚀'; ttReg.className = 'font-bold text-[#4cbe8a]'; }
+                else if (reg === 0) { ttReg.textContent = 'NEUTRAL ⚠️'; ttReg.className = 'font-bold text-[#ffd60a]'; }
+                else { ttReg.textContent = 'PELIGRO 🛑'; ttReg.className = 'font-bold text-[#ff2a5f]'; }
+
+                document.getElementById('tt-values').innerHTML = ttHtml;
+            };
+
+            svg.onmouseleave = () => {
+                document.getElementById('chart-crosshair').classList.add('hidden');
+                document.getElementById('chart-tooltip').classList.add('hidden');
+            };
+        }
+
+        function renderG8Flow(data) {
+            const bgG = document.getElementById('g8-paths-bg');
+            const animG = document.getElementById('g8-paths-anim');
+            const leftG = document.getElementById('g8-nodes-left');
+            const rightG = document.getElementById('g8-nodes-right');
+
+            let bgHtml = '', animHtml = '';
+            data.flow.links.forEach(l => {
+                const s = data.flow.left[l.from];
+                const e = data.flow.right[l.to];
+                const d = `M 106 ${s.y} C 225 ${s.y}, 270 112, 350 112 C 430 112, 475 ${e.y}, 594 ${e.y}`;
+                bgHtml += `<path d="${d}" stroke="${l.grad}" stroke-width="${l.w}" opacity="0.22" />`;
+                animHtml += `<path d="${d}" stroke="${l.grad}" stroke-width="${Math.max(2, l.w - 2)}" class="${l.fast ? 'flow-stream-fast' : 'flow-stream'}" />`;
+            });
+            bgG.innerHTML = bgHtml;
+            animG.innerHTML = animHtml;
+
+            leftG.innerHTML = data.flow.left.map(n => `
+                <g transform="translate(14, ${n.y - 19})">
+                    <rect width="92" height="38" rx="9" fill="#090e18" stroke="${n.color}" stroke-width="1.6" />
+                    <text x="12" y="16" fill="#ffffff" font-family="Orbitron" font-size="11.5" font-weight="800">${n.code}</text>
+                    <text x="12" y="30" fill="${n.color}" font-family="JetBrains Mono" font-size="10.5" font-weight="700">${n.val} ↘</text>
+                    <circle cx="92" cy="19" r="3.5" fill="${n.color}" />
+                </g>
+            `).join('');
+
+            rightG.innerHTML = data.flow.right.map(n => `
+                <g transform="translate(594, ${n.y - 19})">
+                    <rect width="92" height="38" rx="9" fill="#090e18" stroke="${n.color}" stroke-width="1.6" />
+                    <text x="14" y="16" fill="#ffffff" font-family="Orbitron" font-size="11.5" font-weight="800">${n.code}</text>
+                    <text x="14" y="30" fill="${n.color}" font-family="JetBrains Mono" font-size="10.5" font-weight="700">${n.val} ↗</text>
+                    <circle cx="0" cy="19" r="3.5" fill="${n.color}" />
+                </g>
+            `).join('');
+
+            // Heatmap G8 (8 divisas)
+            document.getElementById('g8-heatmap-grid').innerHTML = data.g8.map(c => {
+                const bg = c.up ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-rose-500/10 border-rose-500/30';
+                const txt = c.up ? 'text-[#4cbe8a]' : 'text-[#ff2a5f]';
+                const bar = c.up ? 'bg-[#4cbe8a]' : 'bg-[#ff2a5f]';
+                const arrow = c.up ? '↗' : '↘';
+                return `
+                    <div class="rounded-xl px-2.5 py-2 border ${bg} flex flex-col gap-1.5">
+                        <div class="flex items-center justify-between">
+                            <span class="font-hud text-xs font-extrabold text-white">${c.code}</span>
+                            <span class="text-[11px] font-extrabold ${txt}">${c.delta} ${arrow}</span>
+                        </div>
+                        <div class="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden">
+                            <div class="h-full rounded-full ${bar} transition-all duration-700" style="width:${c.strength}%"></div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderPairsSparklines(pairs) {
+            const container = document.getElementById('pairs-sparkline-grid');
+            container.innerHTML = pairs.map((p, idx) => {
+                const stroke = p.up ? '#4cbe8a' : '#ff2a5f';
+                const fillGradId = `spGrad_${idx}`;
+                const badgeCls = p.up
+                    ? 'bg-emerald-500/15 text-[#4cbe8a] border-emerald-500/35'
+                    : 'bg-rose-500/15 text-[#ff2a5f] border-rose-500/35';
+
+                // Construir polilínea sparkline (120 x 36)
+                const min = Math.min(...p.pts);
+                const max = Math.max(...p.pts);
+                const span = Math.max(1, max - min);
+                const coords = p.pts.map((v, i) => {
+                    const x = (i / (p.pts.length - 1)) * 120;
+                    const y = 32 - ((v - min) / span) * 26;
+                    return `${x.toFixed(1)},${y.toFixed(1)}`;
+                });
+                const polyPts = coords.join(' ');
+                const areaPts = `0,36 ${polyPts} 120,36`;
+
+                return `
+                    <div class="rounded-xl bg-slate-950/85 border border-slate-800/90 hover:border-amber-500/40 p-3 flex flex-col justify-between gap-2 transition">
+                        <div class="flex items-center justify-between font-mono">
+                            <span class="font-hud text-xs font-extrabold text-white">${p.pair}</span>
+                            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded border ${badgeCls}">${p.chg}</span>
+                        </div>
+
+                        <div class="flex items-end justify-between gap-2">
+                            <div class="font-mono">
+                                <div class="text-sm font-extrabold text-slate-100">${p.price}</div>
+                                <div class="text-[10px] font-bold text-amber-300 mt-0.5">${p.flow}</div>
+                            </div>
+
+                            <svg viewBox="0 0 120 36" class="w-24 h-9 overflow-visible shrink-0">
+                                <defs>
+                                    <linearGradient id="${fillGradId}" x1="0" y1="0" x2="0" y2="1">
+                                        <stop offset="0%" stop-color="${stroke}" stop-opacity="0.35" />
+                                        <stop offset="100%" stop-color="${stroke}" stop-opacity="0.0" />
+                                    </linearGradient>
+                                </defs>
+                                <polygon points="${areaPts}" fill="url(#${fillGradId})" />
+                                <polyline fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${polyPts}" />
+                            </svg>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // =========================================================================
+        // MÓDULO 04: MAPA DE CALOR CUADRADO 8x8 + MOSAICO TREEMAP + INSPECTOR
+        // =========================================================================
+        function getCurrencyDeltaMap(data) {
+            const mult = SESSION_MULTIPLIERS[currentSession] || 1.0;
+            const map = {};
+            data.g8.forEach((item, idx) => {
+                const raw = parseFloat(item.delta.replace('%', ''));
+                const jitter = scanJitter * (((idx % 3) - 1) * 0.06);
+                map[item.code] = (raw * mult) + jitter;
+            });
+            return map;
+        }
+
+        function getHeatStyle(pct) {
+            // Tonos graduados de verde neón (entrada) a rojo carmesí (salida)
+            if (pct > 1.2) {
+                return { bg: '#4cbe8a', border: '#6ee7b7', text: '#03130b', sub: '#064e3b', glow: '0 0 14px rgba(0,255,136,0.35)' };
+            } else if (pct > 0.4) {
+                return { bg: '#0d5c3f', border: '#4cbe8a', text: '#ecfdf5', sub: '#6ee7b7', glow: 'none' };
+            } else if (pct > 0.03) {
+                return { bg: '#0a291e', border: '#10b981', text: '#a7f3d0', sub: '#34d399', glow: 'none' };
+            } else if (pct < -1.2) {
+                return { bg: '#ff2a5f', border: '#fda4af', text: '#ffffff', sub: '#ffe4e6', glow: '0 0 14px rgba(255,42,95,0.35)' };
+            } else if (pct < -0.4) {
+                return { bg: '#69142b', border: '#ff2a5f', text: '#ffe4e6', sub: '#fda4af', glow: 'none' };
+            } else if (pct < -0.03) {
+                return { bg: '#2e0e18', border: '#e11d48', text: '#fecdd3', sub: '#fb7185', glow: 'none' };
+            }
+            return { bg: '#0f172a', border: '#334155', text: '#94a3b8', sub: '#64748b', glow: 'none' };
+        }
+
+        function passesHeatmapFilter(pct) {
+            if (heatmapFilter === 'inflow') return pct > 0.05;
+            if (heatmapFilter === 'outflow') return pct < -0.05;
+            if (heatmapFilter === 'high') return Math.abs(pct) >= 0.8;
+            return true;
+        }
+
+        function renderForexHeatmap(data) {
+            const deltaMap = getCurrencyDeltaMap(data);
+
+            // 1. Renderizar Matriz Cuadrada 8x8 (9x9 con encabezados)
+            const matrixEl = document.getElementById('hm-matrix-grid');
+            let html = `<div class="rounded-lg bg-slate-950 border border-slate-800 flex flex-col items-center justify-center font-hud text-[9px] text-slate-500 leading-tight">
+                            <span>BASE</span>
+                            <span class="text-amber-400">↘ COT</span>
+                        </div>`;
+
+            // Encabezados de columnas (Cotizadas)
+            G8_CURRENCIES.forEach(q => {
+                const d = deltaMap[q] || 0;
+                const c = d >= 0 ? 'text-[#4cbe8a]' : 'text-[#ff2a5f]';
+                html += `
+                    <div data-col-header="${q}" class="rounded-lg bg-slate-900/95 border border-slate-800 flex flex-col items-center justify-center font-hud transition-colors">
+                        <span class="text-xs font-black text-white">${q}</span>
+                        <span class="font-mono text-[9px] font-bold ${c}">${d >= 0 ? '+' : ''}${d.toFixed(2)}%</span>
+                    </div>
+                `;
+            });
+
+            // Filas (Base) x Columnas (Cotizada)
+            G8_CURRENCIES.forEach(base => {
+                const bd = deltaMap[base] || 0;
+                const bc = bd >= 0 ? 'text-[#4cbe8a]' : 'text-[#ff2a5f]';
+                html += `
+                    <div data-row-header="${base}" class="rounded-lg bg-slate-900/95 border border-slate-800 flex flex-col items-center justify-center font-hud transition-colors">
+                        <span class="text-xs font-black text-white">${base}</span>
+                        <span class="font-mono text-[9px] font-bold ${bc}">${bd >= 0 ? '+' : ''}${bd.toFixed(2)}%</span>
+                    </div>
+                `;
+
+                G8_CURRENCIES.forEach(quote => {
+                    if (base === quote) {
+                        html += `
+                            <div class="rounded-lg bg-slate-950/90 border border-slate-900 flex items-center justify-center font-hud text-[10px] font-bold text-slate-700">
+                                ${base}
+                            </div>
+                        `;
+                        return;
+                    }
+
+                    const pct = (deltaMap[base] || 0) - (deltaMap[quote] || 0);
+                    const st = getHeatStyle(pct);
+                    const visible = passesHeatmapFilter(pct);
+                    const isSelected = selectedCross.base === base && selectedCross.quote === quote;
+                    const arrow = pct >= 0 ? '▲' : '▼';
+                    const sign = pct >= 0 ? '+' : '';
+
+                    html += `
+                        <button type="button"
+                            data-base="${base}" data-quote="${quote}"
+                            onmouseenter="inspectCross('${base}', '${quote}', false)"
+                            onclick="inspectCross('${base}', '${quote}', true)"
+                            style="background:${st.bg}; border-color:${isSelected ? '#c9a96e' : st.border}; box-shadow:${isSelected ? '0 0 0 2px #c9a96e' : st.glow};"
+                            class="hm-cell rounded-lg border p-1 flex flex-col items-center justify-center transition-all duration-200 hover:scale-[1.04] hover:z-10 ${visible ? 'opacity-100' : 'opacity-15 grayscale'}">
+                            <span style="color:${st.sub}" class="font-mono text-[8.5px] font-extrabold tracking-tighter leading-none">${base}/${quote}</span>
+                            <span style="color:${st.text}" class="font-mono text-[10.5px] sm:text-[11px] font-black leading-tight mt-0.5">${sign}${pct.toFixed(2)}%</span>
+                            <span style="color:${st.text}" class="text-[8px] leading-none opacity-90">${arrow}</span>
+                        </button>
+                    `;
+                });
+            });
+            matrixEl.innerHTML = html;
+
+            // 2. Renderizar Mosaico Treemap Estilo Finviz (28 Cruces Únicos + XAU/USD + XAG/USD)
+            const uniquePairs = [];
+            for (let i = 0; i < G8_CURRENCIES.length; i++) {
+                for (let j = i + 1; j < G8_CURRENCIES.length; j++) {
+                    const b = G8_CURRENCIES[i];
+                    const q = G8_CURRENCIES[j];
+                    const pct = (deltaMap[b] || 0) - (deltaMap[q] || 0);
+                    uniquePairs.push({ base: b, quote: q, label: `${b}/${q}`, pct });
+                }
+            }
+            // Añadir Oro y Plata
+            const goldPct = currentScenario === 'danger' ? 2.65 : (currentScenario === 'buy' ? 0.55 : 0.45);
+            const silverPct = currentScenario === 'danger' ? 3.10 : (currentScenario === 'buy' ? 0.82 : 0.62);
+            uniquePairs.push({ base: 'XAU', quote: 'USD', label: 'XAU/USD', pct: goldPct });
+            uniquePairs.push({ base: 'XAG', quote: 'USD', label: 'XAG/USD', pct: silverPct });
+
+            // Ordenar por magnitud de flujo absoluto
+            uniquePairs.sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct));
+
+            const treemapEl = document.getElementById('hm-treemap-grid');
+            treemapEl.innerHTML = uniquePairs.map(item => {
+                const abs = Math.abs(item.pct);
+                const st = getHeatStyle(item.pct);
+                const visible = passesHeatmapFilter(item.pct);
+                const spanCls = abs >= 1.35
+                    ? 'col-span-2 row-span-2'
+                    : (abs >= 0.75 ? 'col-span-2 row-span-1' : 'col-span-1 row-span-1');
+                const sign = item.pct >= 0 ? '+' : '';
+                const arrow = item.pct >= 0 ? '▲' : '▼';
+
+                return `
+                    <button type="button"
+                        onmouseenter="inspectCross('${item.base}', '${item.quote}', false)"
+                        onclick="inspectCross('${item.base}', '${item.quote}', true)"
+                        style="background:${st.bg}; border-color:${st.border}; box-shadow:${st.glow};"
+                        class="${spanCls} rounded-xl border p-2 flex flex-col items-center justify-center transition-all hover:scale-[1.02] ${visible ? 'opacity-100' : 'opacity-15 grayscale'}">
+                        <span style="color:${st.text}" class="font-hud text-xs sm:text-sm font-black tracking-wide">${item.label}</span>
+                        <span style="color:${st.text}" class="font-mono text-xs sm:text-sm font-extrabold mt-0.5">${sign}${item.pct.toFixed(2)}% ${arrow}</span>
+                        <span style="color:${st.sub}" class="font-mono text-[9px] font-bold mt-0.5">${item.pct >= 0 ? `${item.quote} ➔ ${item.base}` : `${item.base} ➔ ${item.quote}`}</span>
+                    </button>
+                `;
+            }).join('');
+
+            // Actualizar Inspector con el cruce actualmente seleccionado
+            inspectCross(selectedCross.base, selectedCross.quote, false);
+        }
+
+        function inspectCross(base, quote, lockSelection) {
+            if (lockSelection) {
+                selectedCross = { base, quote };
+            }
+            const data = SCENARIOS[currentScenario];
+            const deltaMap = getCurrencyDeltaMap(data);
+
+            let pct = 0;
+            if (base === 'XAU') pct = currentScenario === 'danger' ? 2.65 : (currentScenario === 'buy' ? 0.55 : 0.45);
+            else if (base === 'XAG') pct = currentScenario === 'danger' ? 3.10 : (currentScenario === 'buy' ? 0.82 : 0.62);
+            else pct = (deltaMap[base] || 0) - (deltaMap[quote] || 0);
+
+            const isUp = pct >= 0;
+            const sign = isUp ? '+' : '';
+            const pairName = `${base}/${quote}`;
+            const invPairName = `${quote}/${base}`;
+
+            // Precio sintético realista
+            let refPrice = BASE_PRICES[pairName] || (BASE_PRICES[invPairName] ? (1 / BASE_PRICES[invPairName]) : 1.1250);
+            const livePrice = refPrice * (1 + pct / 100);
+            const decimals = pairName.includes('JPY') ? 2 : (base === 'XAU' ? 1 : 4);
+
+            // Resaltar fila y columna en matriz 8x8
+            document.querySelectorAll('[data-row-header]').forEach(el => {
+                el.style.borderColor = el.dataset.rowHeader === base ? '#c9a96e' : '';
+                el.style.background = el.dataset.rowHeader === base ? 'rgba(0, 229, 255, 0.14)' : '';
+            });
+            document.querySelectorAll('[data-col-header]').forEach(el => {
+                el.style.borderColor = el.dataset.colHeader === quote ? '#c9a96e' : '';
+                el.style.background = el.dataset.colHeader === quote ? 'rgba(0, 229, 255, 0.14)' : '';
+            });
+
+            // Actualizar textos y badges del Inspector
+            document.getElementById('hm-sel-session').textContent = `SESIÓN ${currentSession}`;
+            document.getElementById('hm-sel-pair').textContent = pairName;
+            document.getElementById('hm-sel-price').textContent = livePrice.toFixed(decimals);
+
+            const arrowEl = document.getElementById('hm-sel-arrow');
+            arrowEl.textContent = isUp ? '▲' : '▼';
+            arrowEl.className = `text-xl font-black ${isUp ? 'text-[#4cbe8a]' : 'text-[#ff2a5f]'}`;
+
+            const badgeEl = document.getElementById('hm-sel-pct-badge');
+            badgeEl.textContent = `${sign}${pct.toFixed(2)}%`;
+            badgeEl.className = isUp
+                ? 'px-3.5 py-2 rounded-xl font-mono text-lg sm:text-xl font-black bg-emerald-500/20 text-[#4cbe8a] border border-[#4cbe8a]/50'
+                : 'px-3.5 py-2 rounded-xl font-mono text-lg sm:text-xl font-black bg-rose-500/20 text-[#ff2a5f] border border-[#ff2a5f]/50';
+
+            // Dirección del dinero
+            document.getElementById('hm-sel-out').textContent = `${isUp ? quote : base} ↘`;
+            document.getElementById('hm-sel-in').textContent = `${isUp ? base : quote} ↗`;
+
+            const regTag = document.getElementById('hm-sel-regime-tag');
+            regTag.textContent = Math.abs(pct) > 1.0
+                ? (isUp ? 'ENTRADA INSTITUCIONAL EXTREMA' : 'LIQUIDACIÓN INSTITUCIONAL')
+                : (isUp ? 'FLUJO COMPRADOR' : 'FLUJO VENDEDOR');
+            regTag.className = `font-bold ${isUp ? 'text-[#4cbe8a]' : 'text-[#ff2a5f]'}`;
+
+            // Presión institucional (0-100%)
+            const pressure = Math.min(99, Math.max(18, Math.round(Math.abs(pct) * 48 + 22)));
+            const pVal = document.getElementById('hm-sel-pressure-val');
+            const pBar = document.getElementById('hm-sel-pressure-bar');
+            pVal.textContent = `${pressure}%`;
+            pVal.className = isUp ? 'text-[#4cbe8a]' : 'text-[#ff2a5f]';
+            pBar.style.width = `${pressure}%`;
+            pBar.className = `h-full rounded-full transition-all duration-500 ${isUp ? 'bg-[#4cbe8a]' : 'bg-[#ff2a5f]'}`;
+
+            // Métricas inferiores
+            const atrPips = Math.round(65 + Math.abs(pct) * 42);
+            document.getElementById('hm-sel-atr').textContent = `${atrPips} PIPS`;
+            document.getElementById('hm-sel-spread').textContent = pairName.includes('JPY') || pairName.includes('USD') ? '0.3 PIPS' : '0.7 PIPS';
+            const biasEl = document.getElementById('hm-sel-bias');
+            biasEl.textContent = isUp ? 'COMPRA' : 'VENTA';
+            biasEl.className = `text-xs font-extrabold mt-0.5 ${isUp ? 'text-[#4cbe8a]' : 'text-[#ff2a5f]'}`;
+
+            // Sparkline SVG del cruce
+            const sparkSvg = document.getElementById('hm-sel-sparkline');
+            const stroke = isUp ? '#4cbe8a' : '#ff2a5f';
+            const pts = [];
+            for (let i = 0; i < 14; i++) {
+                const progress = i / 13;
+                const wave = Math.sin(i * 1.3 + base.charCodeAt(0)) * 6;
+                const y = isUp
+                    ? 72 - progress * 52 + wave
+                    : 16 + progress * 52 + wave;
+                pts.push(`${(i / 13) * 280},${Math.max(6, Math.min(78, y)).toFixed(1)}`);
+            }
+            const poly = pts.join(' ');
+            sparkSvg.innerHTML = `
+                <defs>
+                    <linearGradient id="inspGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="${stroke}" stop-opacity="0.38" />
+                        <stop offset="100%" stop-color="${stroke}" stop-opacity="0.0" />
+                    </linearGradient>
+                </defs>
+                <line x1="0" y1="42" x2="280" y2="42" stroke="#1e293b" stroke-dasharray="4 4" stroke-width="1" />
+                <polygon points="0,85 ${poly} 280,85" fill="url(#inspGrad)" />
+                <polyline fill="none" stroke="${stroke}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" points="${poly}" />
+            `;
+        }
+
+        function setHeatmapView(view) {
+            heatmapView = view;
+            const btnM = document.getElementById('hm-view-matrix');
+            const btnT = document.getElementById('hm-view-treemap');
+            const wrapM = document.getElementById('hm-matrix-wrapper');
+            const wrapT = document.getElementById('hm-treemap-wrapper');
+
+            if (view === 'matrix') {
+                btnM.className = 'px-3 py-1.5 rounded-lg font-bold bg-amber-500/20 text-amber-300 border border-amber-400/40 transition';
+                btnT.className = 'px-3 py-1.5 rounded-lg font-bold text-slate-400 hover:text-white transition';
+                wrapM.classList.remove('hidden');
+                wrapT.classList.add('hidden');
+            } else {
+                btnT.className = 'px-3 py-1.5 rounded-lg font-bold bg-amber-500/20 text-amber-300 border border-amber-400/40 transition';
+                btnM.className = 'px-3 py-1.5 rounded-lg font-bold text-slate-400 hover:text-white transition';
+                wrapT.classList.remove('hidden');
+                wrapM.classList.add('hidden');
+            }
+        }
+
+        function setHeatmapFilter(flt) {
+            heatmapFilter = flt;
+            ['all', 'inflow', 'outflow', 'high'].forEach(id => {
+                document.getElementById(`hm-flt-${id}`).className = 'px-2.5 py-1.5 rounded-lg font-bold text-slate-400 hover:text-white transition';
+            });
+            const active = document.getElementById(`hm-flt-${flt}`);
+            if (flt === 'all') active.className = 'px-2.5 py-1.5 rounded-lg font-bold bg-slate-800 text-white transition';
+            if (flt === 'inflow') active.className = 'px-2.5 py-1.5 rounded-lg font-bold bg-emerald-500/20 text-[#4cbe8a] border border-emerald-500/40 transition';
+            if (flt === 'outflow') active.className = 'px-2.5 py-1.5 rounded-lg font-bold bg-rose-500/20 text-[#ff2a5f] border border-rose-500/40 transition';
+            if (flt === 'high') active.className = 'px-2.5 py-1.5 rounded-lg font-bold bg-amber-500/20 text-amber-300 border border-amber-400/40 transition';
+
+            renderForexHeatmap(SCENARIOS[currentScenario]);
+        }
+
+        // =========================================================================
+        // CONTROLES INTERACTIVOS
+        // =========================================================================
+        function setScenario(scen) {
+            currentScenario = scen;
+            ['live', 'buy', 'danger'].forEach(id => {
+                const el = document.getElementById(`scen-${id}`);
+                el.className = 'px-3 py-1.5 rounded-lg font-bold transition-all text-slate-400 hover:text-white';
+            });
+            const active = document.getElementById(`scen-${scen}`);
+            if (scen === 'live') active.className = 'px-3 py-1.5 rounded-lg font-bold transition-all bg-amber-500/20 text-amber-300 border border-amber-400/40';
+            if (scen === 'buy') active.className = 'px-3 py-1.5 rounded-lg font-bold transition-all bg-emerald-500/20 text-[#4cbe8a] border border-emerald-400/40';
+            if (scen === 'danger') active.className = 'px-3 py-1.5 rounded-lg font-bold transition-all bg-rose-500/20 text-[#ff2a5f] border border-rose-400/40';
+
+            triggerScan(false);
+            renderAll();
+        }
+
+        function setSession(sess) {
+            currentSession = sess;
+            ['24H', 'ASIA', 'EUROPA', 'NY'].forEach(s => {
+                document.getElementById(`sess-${s}`).className = 'px-2.5 py-1.5 rounded-lg font-bold text-slate-400 hover:text-white transition';
+            });
+            document.getElementById(`sess-${sess}`).className = 'px-2.5 py-1.5 rounded-lg font-bold bg-slate-800 text-amber-300 transition';
+            renderAll();
+        }
+
+        function toggleSeries(key) {
+            visibleSeries[key] = !visibleSeries[key];
+            renderMacroLegendAndCards(SCENARIOS[currentScenario]);
+            renderMacroPulseChart(SCENARIOS[currentScenario]);
+        }
+
+        function triggerScan(updateTime = true) {
+            const scanner = document.getElementById('radar-scanner');
+            const icon = document.getElementById('sync-icon');
+            scanner.classList.remove('animate-scan');
+            void scanner.offsetWidth;
+            scanner.classList.add('animate-scan');
+
+            icon.classList.add('rotate-180');
+            setTimeout(() => icon.classList.remove('rotate-180'), 500);
+
+            if (updateTime) {
+                scanJitter = (Math.random() - 0.5) * 1.4;
+                const now = new Date();
+                const hh = String(now.getUTCHours()).padStart(2, '0');
+                const mm = String(now.getUTCMinutes()).padStart(2, '0');
+                const ss = String(now.getUTCSeconds()).padStart(2, '0');
+                document.getElementById('utc-clock').textContent = `${hh}:${mm}:${ss} UTC`;
+                renderForexHeatmap(SCENARIOS[currentScenario]);
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            renderAll();
+            triggerScan(true);
+        });
+    </script>
+</body>
+</html>

@@ -1,18 +1,20 @@
 "use client";
 
 /**
- * BuilderMyPanel – vista unificada de todos los indicadores creados/modificados
- * en el Builder: scripts TypeScript + indicadores nativos (Rápidos).
- * Se muestra en la pestaña "Mis Indicadores" de BuilderWorkspace.
+ * BuilderMyPanel – «Creados»: vista unificada de todos los indicadores
+ * creados/modificados en el Builder (scripts de código + indicadores
+ * rápidos sin código). Permite activarlos en el gráfico, editarlos o
+ * borrarlos desde un único sitio.
  */
 
-import { Braces, Layers, Trash2, Zap } from "lucide-react";
+import { Braces, Layers, Play, Trash2, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 import { NATIVE_INDICATORS } from "@/lib/builderNativeIndicators";
 import { dequeueNativeInstance } from "@/lib/builderNativeRuntime";
 import type { NativeInstance } from "@/lib/builderNativeRuntime";
 import { loadSavedScripts, removeSavedScript } from "@/lib/scriptLibrary";
 import type { SavedScript } from "@/lib/scriptLibrary";
+import { runIndicatorOnActiveChart } from "@/lib/oakScriptBuilderRuntime";
 
 const NATIVE_KEY = "avizor.native.pending.v1";
 
@@ -31,6 +33,7 @@ interface BuilderMyPanelProps {
 export function BuilderMyPanel({ onEditScript }: BuilderMyPanelProps) {
   const [scripts, setScripts] = useState<SavedScript[]>([]);
   const [natives, setNatives] = useState<NativeInstance[]>([]);
+  const [activateMsg, setActivateMsg] = useState<{ id: string; ok: boolean; text: string } | null>(null);
 
   function reload() {
     setScripts(loadSavedScripts());
@@ -65,29 +68,43 @@ export function BuilderMyPanel({ onEditScript }: BuilderMyPanelProps) {
     }
   }
 
+  function activateItem(item: UnifiedItem) {
+    if (item.kind !== "script") {
+      return;
+    }
+    const script = item.raw as SavedScript;
+    const result = runIndicatorOnActiveChart(script.source);
+    setActivateMsg(
+      result.ok
+        ? { id: item.id, ok: true, text: result.ranLive ? "✓ Activo en el gráfico" : "✓ En cola para el gráfico" }
+        : { id: item.id, ok: false, text: `⚠ ${result.message}` },
+    );
+    window.setTimeout(() => setActivateMsg((current) => (current?.id === item.id ? null : current)), 3500);
+  }
+
   return (
     <div className="flex h-full flex-col gap-4 overflow-y-auto p-4">
       <div>
         <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-zinc-500">
-          Indicadores Builder activos — {items.length}
+          Indicadores creados — {items.length}
         </p>
         <p className="mt-0.5 font-mono text-[11px] text-zinc-600">
-          Scripts TypeScript compilados + indicadores nativos (Rápidos).
+          Todo lo que compilas en Código, o creas en Rápidos, aparece aquí.
         </p>
       </div>
 
       {items.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-[#38384a] p-6 text-center">
+        <div className="rounded-lg border border-dashed border-[#ddd8c4] p-6 text-center">
           <p className="font-mono text-[11px] text-zinc-600">
-            Todavía no has creado ningún indicador Builder.
+            Todavía no has creado ningún indicador.
           </p>
           <p className="mt-1 font-mono text-[10px] text-zinc-700">
-            Usa la pestaña <span className="text-[#2962ff]">TypeScript</span> para scripts o{" "}
-            <span className="text-[#ff9800]">Rápidos</span> para indicadores nativos.
+            Ve a la pestaña <span className="text-[#2962ff]">Código</span>, pega o escribe tu indicador y pulsa
+            Compilar.
           </p>
         </div>
       ) : (
-        <div className="divide-y divide-[#38384a] rounded-lg border border-[#38384a] bg-[#1a1a2e]">
+        <div className="divide-y divide-[#ddd8c4] rounded-lg border border-[#ddd8c4] bg-[var(--background)]">
           {items.map((item) => (
             <div key={item.id} className="flex items-center gap-3 px-4 py-3">
               <span className="shrink-0">
@@ -97,18 +114,36 @@ export function BuilderMyPanel({ onEditScript }: BuilderMyPanelProps) {
                   <Braces className="h-4 w-4 text-[#2962ff]" strokeWidth={1.75} />
                 )}
               </span>
-              <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-white">{item.label}</span>
-              <span
-                className={`font-mono text-[9px] uppercase tracking-wide ${
-                  item.kind === "native" ? "text-[#ff9800]" : "text-[#2962ff]"
-                }`}
-              >
-                {item.kind === "native" ? "nativo" : "script"}
-              </span>
+              <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-[#2a2418]">{item.label}</span>
+              {activateMsg?.id === item.id ? (
+                <span
+                  className={`shrink-0 font-mono text-[10px] ${activateMsg.ok ? "text-[#0ecb81]" : "text-[#f6465d]"}`}
+                >
+                  {activateMsg.text}
+                </span>
+              ) : (
+                <span
+                  className={`font-mono text-[9px] uppercase tracking-wide ${
+                    item.kind === "native" ? "text-[#ff9800]" : "text-[#2962ff]"
+                  }`}
+                >
+                  {item.kind === "native" ? "nativo" : "script"}
+                </span>
+              )}
+              {item.kind === "script" ? (
+                <button
+                  type="button"
+                  title="Activar en el gráfico"
+                  onClick={() => activateItem(item)}
+                  className="shrink-0 rounded p-1 text-zinc-500 hover:bg-white/[0.06] hover:text-[#0ecb81]"
+                >
+                  <Play className="h-3.5 w-3.5" strokeWidth={1.75} />
+                </button>
+              ) : null}
               {item.kind === "script" && onEditScript ? (
                 <button
                   type="button"
-                  title="Editar en TypeScript"
+                  title="Modificar código"
                   onClick={() => onEditScript(item.id)}
                   className="shrink-0 rounded p-1 text-zinc-500 hover:bg-white/[0.06] hover:text-[#2962ff]"
                 >
@@ -130,3 +165,5 @@ export function BuilderMyPanel({ onEditScript }: BuilderMyPanelProps) {
     </div>
   );
 }
+
+// touch 1796698240

@@ -193,24 +193,24 @@ function PreviewCard({
       <Shimmer />
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="font-mono text-xs text-[#6e6ea8]">{asset.venue}</p>
-          <h3 className="mt-1 text-lg font-bold tracking-tight text-zinc-50">{asset.label}</h3>
+          <p className="font-mono text-xs text-[#8a7a60]">{asset.venue}</p>
+          <h3 className="mt-1 text-lg font-bold tracking-tight text-[#2a2418]">{asset.label}</h3>
         </div>
-        <ChartLine className="h-5 w-5 text-[#d0d4f8]/50" aria-hidden />
+        <ChartLine className="h-5 w-5 text-[#1a56a0]/50" aria-hidden />
       </div>
 
-      <p className="mt-3 font-mono text-2xl tabular-nums text-zinc-50">{last}</p>
+      <p className="mt-3 font-mono text-2xl tabular-nums text-[#2a2418]">{last}</p>
       <p className={`mt-1 text-sm font-semibold ${up ? "text-bull" : "text-bear"}`}>{change}</p>
 
       <div className="relative mt-1 min-h-[100px]">
         {state.status === "loading" ? (
-          <div className="flex h-[100px] items-center justify-center gap-2 rounded-lg border border-white/[0.06] bg-black/20 text-xs text-zinc-500">
-            <Loader2 className="h-4 w-4 animate-spin text-[#d0d4f8]/60" />
+          <div className="flex h-[100px] items-center justify-center gap-2 rounded-lg border border-[#ddd8c4]/50 bg-[var(--panel)] text-xs text-[#9a8a70]">
+            <Loader2 className="h-4 w-4 animate-spin text-[#1a56a0]/60" />
             Cargando perfil 1D…
           </div>
         ) : null}
         {state.status === "error" ? (
-          <div className="flex h-[100px] items-center justify-center rounded-lg border border-dashed border-white/[0.08] bg-black/15 px-3 text-center text-[11px] text-zinc-500">
+          <div className="flex h-[100px] items-center justify-center rounded-lg border border-dashed border-[#ddd8c4]/60 bg-[var(--panel)] px-3 text-center text-[11px] text-[#9a8a70]">
             Sin datos — abre el Mega Gráfico con el backend activo
           </div>
         ) : null}
@@ -225,7 +225,7 @@ function PreviewCard({
       </div>
 
       <p className="mt-3 text-[10px] uppercase tracking-wider text-zinc-600">Línea de cierre + volumen por precio</p>
-      <p className="mt-1 text-xs text-zinc-500 transition group-hover:text-[#d0d4f8]">Abrir en Mega Gráfico →</p>
+      <p className="mt-1 text-xs text-[#9a8a70] transition group-hover:text-[#1a56a0]">Abrir en Mega Gráfico →</p>
     </Link>
   );
 }

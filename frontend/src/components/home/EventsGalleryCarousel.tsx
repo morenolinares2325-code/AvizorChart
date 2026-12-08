@@ -96,7 +96,7 @@ export function EventsGalleryCarousel() {
         <div
           aria-hidden
           className="mx-auto mb-4 h-[3px] w-12 rounded-full"
-          style={{ background: "linear-gradient(90deg,#d0d4f8,rgba(208,212,248,0.15))" }}
+          style={{ background: "linear-gradient(90deg,var(--gold),rgba(184,134,11,0.15))" }}
         />
         <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -104,7 +104,7 @@ export function EventsGalleryCarousel() {
               <Images className="h-3.5 w-3.5 opacity-80" strokeWidth={2.25} aria-hidden />
               Eventos
             </p>
-            <h3 className="mt-2 text-lg font-bold tracking-tight text-zinc-50 sm:text-xl">
+            <h3 className="mt-2 text-lg font-bold tracking-tight text-[#2a2418] sm:text-xl">
               Galería y anuncios
             </h3>
             <p className="mt-1 max-w-xl text-sm text-zinc-400">
@@ -119,7 +119,7 @@ export function EventsGalleryCarousel() {
         <div className="relative">
           <div
             ref={viewportRef}
-            className="overflow-hidden rounded-xl border border-[#6e6ea8]/25 bg-[#1a1a2e]/60 px-2 py-3 sm:px-3"
+            className="overflow-hidden rounded-xl border border-[#ddd8c4]/25 bg-[var(--panel)]/60 px-2 py-3 sm:px-3"
           >
             <div
               className="flex transition-transform duration-700 ease-in-out will-change-transform"
@@ -131,7 +131,7 @@ export function EventsGalleryCarousel() {
               {EVENT_GALLERY_SLIDES.map((s, i) => (
                 <figure
                   key={s.id}
-                  className="shrink-0 overflow-hidden rounded-lg border border-white/[0.08] bg-[#0f0f18]"
+                  className="shrink-0 overflow-hidden rounded-lg border border-white/[0.08] bg-[var(--border)]"
                   style={{ width: slideWidthPx > 0 ? slideWidthPx : undefined }}
                 >
                   <div className="relative flex h-40 w-full items-center justify-center sm:h-44 md:h-52 lg:h-56">
@@ -183,7 +183,7 @@ export function EventsGalleryCarousel() {
               type="button"
               onClick={() => setIndex(i)}
               className={`h-1.5 rounded-full transition-all ${
-                i === index ? "w-7 bg-[#d0d4f8]" : "w-1.5 bg-zinc-600 hover:bg-zinc-400"
+                i === index ? "w-7 bg-[#1a56a0]" : "w-1.5 bg-zinc-600 hover:bg-zinc-400"
               }`}
               aria-label={`Posición ${i + 1}`}
               aria-current={i === index ? "true" : undefined}

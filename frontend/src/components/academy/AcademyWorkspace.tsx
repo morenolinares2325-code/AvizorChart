@@ -20,18 +20,18 @@ export function AcademyWorkspace() {
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-transparent">
       <header
-        className={`pointer-events-none relative shrink-0 overflow-hidden border-b border-[#6e6ea8]/45 ${PL_IMMERSIVE} pr-4 ${CARD_GREY_METAL}`}
+        className={`pointer-events-none relative shrink-0 overflow-hidden border-b border-[#ddd8c4]/45 ${PL_IMMERSIVE} pr-4 ${CARD_GREY_METAL}`}
       >
         <div className="pointer-events-auto relative z-[2] flex h-[var(--immersive-mark-height)] min-w-0 items-center gap-3">
           <div className="hidden items-center gap-2 sm:flex">
             <span className="avizor-section-mark" aria-hidden />
-            <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-[#e8e8f4]">
+            <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-[#8a7a60]">
               Academia Avizor
             </p>
           </div>
 
           <nav
-            className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto rounded-lg border border-white/[0.1] bg-black/25 p-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
+            className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto rounded-lg border border-[#ddd8c4] bg-[var(--background)] p-1 shadow-sm"
             aria-label="Modos de academia"
           >
             {TABS.map(({ id, label, short, Icon }) => {
@@ -44,7 +44,7 @@ export function AcademyWorkspace() {
                   data-active={active ? "true" : "false"}
                   title={label}
                   className={`${COMMUNITY_TAB} ${TEXT_GOLD_HOVER} inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-wide sm:px-3 sm:text-[11px] ${
-                    active ? "text-amber-50" : "text-zinc-200"
+                    active ? "text-[var(--accent)]" : "text-[#2a2418]"
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5 shrink-0 opacity-90" strokeWidth={2} />
@@ -55,7 +55,7 @@ export function AcademyWorkspace() {
             })}
           </nav>
 
-          <p className="ml-auto hidden max-w-[14rem] text-right font-mono text-[10px] font-medium uppercase leading-snug tracking-wider text-zinc-200 md:block">
+          <p className="ml-auto hidden max-w-[14rem] text-right font-mono text-[10px] font-medium uppercase leading-snug tracking-wider text-[#2a2418] md:block">
             Formación directa · temario · interrogatorio
           </p>
         </div>

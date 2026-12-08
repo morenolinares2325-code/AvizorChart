@@ -38,15 +38,15 @@ export function BuilderLibraryPanel({
         onClick={onClose}
       />
       <aside
-        className="fixed right-0 top-0 z-50 flex h-full w-full max-w-md flex-col border-l border-[#1e222d] bg-[#0D1322] shadow-2xl"
+        className="fixed right-0 top-0 z-50 flex h-full w-full max-w-md flex-col border-l border-[#ddd8c4] bg-[var(--panel)] shadow-2xl"
         aria-label="Biblioteca de indicadores"
       >
-        <header className="flex shrink-0 items-center justify-between gap-2 border-b border-[#1e222d] px-4 py-3">
+        <header className="flex shrink-0 items-center justify-between gap-2 border-b border-[#ddd8c4] px-4 py-3">
           <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#848e9c]">Biblioteca personal</p>
           <button
             type="button"
             onClick={onClose}
-            className="rounded border border-[#1e222d] p-1.5 text-[#848e9c] hover:text-white"
+            className="rounded border border-[#ddd8c4] p-1.5 text-[#848e9c] hover:text-[#2a2418]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -64,7 +64,7 @@ export function BuilderLibraryPanel({
             onRefresh={onRefresh}
           />
         </div>
-        <footer className="shrink-0 border-t border-[#1e222d] px-4 py-2 font-mono text-[10px] text-[#848e9c]">
+        <footer className="shrink-0 border-t border-[#ddd8c4] px-4 py-2 font-mono text-[10px] text-[#848e9c]">
           {items.length} indicadores en biblioteca
         </footer>
       </aside>

@@ -27,7 +27,7 @@ export function HeroAnimatedScene() {
     >
       <div className="absolute inset-0 z-[2] overflow-hidden" aria-hidden>
         <MarketGlobe />
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#2e2e48] via-[#2e2e48]/40 to-transparent" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#faf8f2] via-[#faf8f2]/40 to-transparent" />
       </div>
     </HomeClientErrorBoundary>
   );

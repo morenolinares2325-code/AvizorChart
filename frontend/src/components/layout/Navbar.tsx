@@ -72,6 +72,7 @@ export function Navbar() {
   return (
     <header
       data-avizor-navbar
+      style={{ color: "rgb(255 251 235 / 0.9)" }}
       className={`fixed inset-x-0 top-0 z-50 border-b border-amber-500/25 backdrop-blur-md ${NAVBAR_GOLD_METAL}`}
     >
       {/* Línea de acento superior */}
@@ -149,8 +150,9 @@ export function Navbar() {
           <div className="flex shrink-0 items-center justify-end gap-3 pl-6">
             {/* Separador vertical decorativo */}
             <span className="hidden h-5 w-px bg-amber-200/25 lg:block" aria-hidden />
-            <div className="hidden lg:flex">
+            <div className="hidden lg:flex items-center gap-2">
               <MarketClock />
+              <span className="font-mono text-[10px] text-amber-200/45 select-none tracking-wider">v3.2</span>
             </div>
 
             {/* ── Auth: Welcome o Login ── */}

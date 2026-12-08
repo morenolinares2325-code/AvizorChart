@@ -5,6 +5,8 @@ import Link from "next/link";
 import { ChartLayoutMenu } from "@/components/chart/ChartLayoutMenu";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChartAutoSRMenu, type AutoSROptions } from "@/components/chart/ChartAutoSRMenu";
+import { ChartPatternMenu } from "@/components/chart/ChartPatternMenu";
+import type { AutoPatternId } from "@/components/chart/chartAutoPatterns";
 import { ChartIndicatorsMenu } from "@/components/chart/ChartIndicatorsMenu";
 import { ChartStyleMenu } from "@/components/chart/ChartStyleMenu";
 import { ChartTimeframeMenu } from "@/components/chart/ChartTimeframeMenu";
@@ -57,6 +59,8 @@ interface ChartToolbarProps {
   assetName?: string;
   autoSR: AutoSROptions;
   onAutoSR: (next: AutoSROptions) => void;
+  autoPatterns?: Set<AutoPatternId>;
+  onAutoPatterns?: (next: Set<AutoPatternId>) => void;
   split: SplitMode;
   onSplit: (mode: SplitMode) => void;
   /** Sin hueco ImmersiveMark (modo gráfico a pantalla completa). */
@@ -92,6 +96,8 @@ export function ChartToolbar({
   assetName: _assetName,
   autoSR,
   onAutoSR,
+  autoPatterns = new Set() as Set<AutoPatternId>,
+  onAutoPatterns = () => {},
   split,
   onSplit,
   onUndock,
@@ -111,6 +117,7 @@ export function ChartToolbar({
   const [tfOpen, setTfOpen] = useState(false);
   const [styleOpen, setStyleOpen] = useState(false);
   const [srOpen, setSrOpen] = useState(false);
+  const [patOpen, setPatOpen] = useState(false);
   const [splitOpen, setSplitOpen] = useState(false);
   const [customOpen, setCustomOpen] = useState(false);
   const [customDraft, setCustomDraft] = useState("");
@@ -120,7 +127,7 @@ export function ChartToolbar({
   const intervalById = useMemo(() => new Map(INTERVALS.map((item) => [item.id, item])), []);
   const mesaHref = useMemo(() => screenerMesaPathForTicker(ticker), [ticker]);
 
-  function closeMenus(except?: "tf" | "style" | "menu" | "sr" | "split") {
+  function closeMenus(except?: "tf" | "style" | "menu" | "sr" | "pat" | "split") {
     if (except !== "tf") {
       setTfOpen(false);
       setCustomOpen(false);
@@ -128,6 +135,7 @@ export function ChartToolbar({
     if (except !== "style") setStyleOpen(false);
     if (except !== "menu") setMenuOpen(false);
     if (except !== "sr") setSrOpen(false);
+    if (except !== "pat") setPatOpen(false);
     if (except !== "split") setSplitOpen(false);
   }
 
@@ -391,6 +399,17 @@ export function ChartToolbar({
             }}
             value={autoSR}
             onChange={onAutoSR}
+          />
+
+          <ChartPatternMenu
+            open={patOpen}
+            onToggle={() => {
+              const next = !patOpen;
+              closeMenus(next ? "pat" : undefined);
+              setPatOpen(next);
+            }}
+            value={autoPatterns}
+            onChange={onAutoPatterns}
           />
 
           {labMode ? null : (

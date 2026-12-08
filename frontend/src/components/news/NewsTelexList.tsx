@@ -27,7 +27,7 @@ const categoryLabel: Record<NewsArticle["category"], string> = {
 function railTone(article: NewsArticle): string {
   const bias = newsBias(article);
   if (bias.side === "buy") {
-    return "bg-[#C8CCF0]";
+    return "bg-[#1a56a0]";
   }
   if (bias.side === "sell") {
     return "bg-[#FF3366]";
@@ -39,7 +39,7 @@ function BiasMark({ article }: { article: NewsArticle }) {
   const bias = newsBias(article);
   if (bias.side === "buy") {
     return (
-      <span className={`${NEWS_CHIP} inline-flex items-center gap-1 border-[#00ff87]/35 px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wide text-[#9dffd0]`}>
+      <span className={`${NEWS_CHIP} inline-flex items-center gap-1 border-emerald-500/40 px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wide text-emerald-700`}>
         <ArrowUpRight className="h-3 w-3" />
         BUY · {bias.force}
       </span>
@@ -54,7 +54,7 @@ function BiasMark({ article }: { article: NewsArticle }) {
     );
   }
   return (
-    <span className={`${NEWS_CHIP} inline-flex items-center gap-1 px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wide text-zinc-300`}>
+    <span className={`${NEWS_CHIP} inline-flex items-center gap-1 px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wide text-[#8a7a60]`}>
       <Minus className="h-3 w-3" />
       WAIT · {bias.force}
     </span>
@@ -67,9 +67,9 @@ export function NewsTelexList({ articles, selectedId, onSelect, loading }: NewsT
       <ul className="space-y-2 p-2">
         {Array.from({ length: 8 }).map((_, index) => (
           <li key={index} className={`${NEWS_TELEX_CARD} animate-pulse p-3`}>
-            <div className="h-2 w-24 rounded bg-zinc-800" />
-            <div className="mt-2 h-3 w-full rounded bg-zinc-800" />
-            <div className="mt-1.5 h-3 w-2/3 rounded bg-zinc-800" />
+            <div className="h-2 w-24 rounded bg-[var(--border)]" />
+            <div className="mt-2 h-3 w-full rounded bg-[var(--border)]" />
+            <div className="mt-1.5 h-3 w-2/3 rounded bg-[var(--border)]" />
           </li>
         ))}
       </ul>
@@ -100,12 +100,12 @@ export function NewsTelexList({ articles, selectedId, onSelect, loading }: NewsT
                 <div className="min-w-0 flex-1 p-3">
                   <button type="button" onClick={() => onSelect(article.id)} className="w-full text-left">
                     <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-zinc-500">
-                      <span className={active ? "text-zinc-300" : ""}>{article.source}</span>
+                      <span className={active ? "text-[#8a7a60]" : ""}>{article.source}</span>
                       <span className="text-zinc-700">·</span>
                       <span>{formatNewsTime(article.published)}</span>
                       <span className="ml-auto text-zinc-500">{categoryLabel[article.category]}</span>
                     </div>
-                    <p className={`mt-1.5 text-[13px] leading-snug ${active ? "text-zinc-50" : "text-zinc-200"}`}>
+                    <p className={`mt-1.5 text-[13px] leading-snug ${active ? "text-[#2a2418]" : "text-[#2a2418]"}`}>
                       {article.title}
                     </p>
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -116,7 +116,7 @@ export function NewsTelexList({ articles, selectedId, onSelect, loading }: NewsT
                             ? "border-red-500/40 text-red-300"
                             : article.impact === "medium"
                               ? "border-amber-500/35 text-amber-300"
-                              : "text-zinc-400"
+                              : "text-[#8a7a60]"
                         }`}
                       >
                         Impacto {impactLabel[article.impact]}
@@ -124,16 +124,16 @@ export function NewsTelexList({ articles, selectedId, onSelect, loading }: NewsT
                       {article.tickers.map((ticker) => (
                         <span
                           key={ticker}
-                          className={`${NEWS_CHIP} px-1.5 py-0.5 font-mono text-[10px] text-zinc-200`}
+                          className={`${NEWS_CHIP} px-1.5 py-0.5 font-mono text-[10px] text-[#2a2418]`}
                         >
                           {ticker}
                         </span>
                       ))}
                     </div>
-                    <div className="mt-2 h-1 overflow-hidden rounded-full bg-black/40">
+                    <div className="mt-2 h-1 overflow-hidden rounded-full bg-[#ddd8c4]">
                       <div
                         className={`h-full rounded-full ${
-                          bias.side === "buy" ? "bg-[#C8CCF0]" : bias.side === "sell" ? "bg-[#FF3366]" : "bg-zinc-500"
+                          bias.side === "buy" ? "bg-[#1a56a0]" : bias.side === "sell" ? "bg-[#FF3366]" : "bg-zinc-500"
                         }`}
                         style={{ width: `${Math.min(100, bias.force)}%` }}
                       />
@@ -143,7 +143,7 @@ export function NewsTelexList({ articles, selectedId, onSelect, loading }: NewsT
                     <Link
                       href={`/grafico?symbol=${encodeURIComponent(chartSymbol)}`}
                       onClick={(event) => event.stopPropagation()}
-                      className={`${NEWS_GALLETA} mt-2.5 inline-flex items-center gap-1.5 px-2.5 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-zinc-200`}
+                      className={`${NEWS_GALLETA} mt-2.5 inline-flex items-center gap-1.5 px-2.5 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-[#2a2418]`}
                     >
                       <CandlestickChart className="h-3.5 w-3.5" aria-hidden />
                       Analizar en Mega Gráfico

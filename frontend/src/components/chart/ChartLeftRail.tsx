@@ -10,12 +10,11 @@ import {
   Magnet,
   Minus,
   Paintbrush,
+  Smile,
   Spline,
   Star,
   Target,
   Trash2,
-  TrendingDown,
-  TrendingUp,
   Type,
   Waves,
 } from "lucide-react";
@@ -25,6 +24,7 @@ import { SectionLabel } from "@/components/chart/chartChrome";
 import { DrawToolGlyph } from "@/components/chart/chartDrawGlyphs";
 import {
   DRAW_GROUPS,
+  EMOJI_STICKERS,
   groupForTool,
   type DrawGroupId,
   type DrawToolId,
@@ -40,6 +40,7 @@ const GROUP_ICONS: Record<DrawGroupId, LucideIcon> = {
   shapes: Paintbrush,
   waves: Waves,
   text: Type,
+  emoji: Smile,
   forecast: Target,
   magnet: Magnet,
   lock: Lock,
@@ -70,6 +71,8 @@ interface ChartLeftRailProps {
   onClear: () => void;
   onCenter: () => void;
   onRightPad: () => void;
+  activeEmoji?: string;
+  onEmojiPick?: (emoji: string) => void;
 }
 
 export function ChartLeftRail({
@@ -84,6 +87,8 @@ export function ChartLeftRail({
   onClear,
   onCenter,
   onRightPad,
+  activeEmoji,
+  onEmojiPick,
 }: ChartLeftRailProps) {
   const railRef = useRef<HTMLElement>(null);
   const activeGroup = groupForTool(tool);
@@ -183,42 +188,39 @@ export function ChartLeftRail({
               >
                 <ArrowRightFromLine className="h-[17px] w-[17px]" strokeWidth={1.75} />
               </button>
-              <button
-                type="button"
-                title="Caja BUY · entry / TP / SL"
-                aria-label="Caja BUY entry TP SL"
-                onClick={() => {
-                  onTool("long_position");
-                  onOpenGroup(null);
-                }}
-                className={`mt-0.5 flex h-8 w-8 items-center justify-center rounded-md ${
-                  tool === "long_position"
-                    ? "bg-[#C8CCF0]/12 text-[#C8CCF0] shadow-[inset_0_0_0_1px_rgba(0,255,102,0.35)]"
-                    : "text-zinc-200 hover:bg-white/[0.06] hover:text-[#C8CCF0]"
-                }`}
-              >
-                <TrendingUp className="h-[17px] w-[17px]" strokeWidth={1.75} />
-              </button>
-              <button
-                type="button"
-                title="Caja SELL · entry / TP / SL"
-                aria-label="Caja SELL entry TP SL"
-                onClick={() => {
-                  onTool("short_position");
-                  onOpenGroup(null);
-                }}
-                className={`mt-0.5 flex h-8 w-8 items-center justify-center rounded-md ${
-                  tool === "short_position"
-                    ? "bg-[#FF3366]/12 text-[#FF3366] shadow-[inset_0_0_0_1px_rgba(255,51,102,0.4)]"
-                    : "text-zinc-200 hover:bg-white/[0.06] hover:text-[#FF3366]"
-                }`}
-              >
-                <TrendingDown className="h-[17px] w-[17px]" strokeWidth={1.75} />
-              </button>
               </>
             ) : null}
 
-            {group.flyout && open ? (
+            {group.flyout && open && group.id === "emoji" ? (
+              <div
+                data-chrome="menu"
+                className="absolute left-[calc(100%+6px)] top-0 z-40 w-64 rounded-lg border border-[#38384a] bg-[#3a3a5c] p-2"
+              >
+                <SectionLabel>Emoticonos · clic en el gráfico para colocarlo</SectionLabel>
+                <div className="mt-1 grid grid-cols-8 gap-1">
+                  {EMOJI_STICKERS.map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      title={emoji}
+                      onClick={() => {
+                        onEmojiPick?.(emoji);
+                        onTool("emoji_sticker");
+                        onOpenGroup(null);
+                      }}
+                      className={`flex h-8 w-8 items-center justify-center rounded-md text-lg leading-none transition hover:bg-white/[0.08] ${
+                        tool === "emoji_sticker" && activeEmoji === emoji
+                          ? "bg-[#FFD700]/15 shadow-[inset_0_0_0_1px_rgba(255,215,0,0.5)]"
+                          : ""
+                      }`}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            {group.flyout && open && group.id !== "emoji" ? (
               <div
                 data-chrome="menu"
                 className={`absolute left-[calc(100%+6px)] z-40 max-h-[min(72vh,560px)] w-[22.5rem] overflow-y-auto rounded-lg border border-[#38384a] bg-[#3a3a5c] py-1.5 ${
@@ -290,3 +292,5 @@ export function ChartLeftRail({
     </aside>
   );
 }
+
+// touch 1796697371

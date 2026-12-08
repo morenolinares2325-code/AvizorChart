@@ -6,7 +6,7 @@ const BuilderWorkspace = dynamic(
   () => import("@/components/builder/BuilderWorkspace").then((mod) => mod.BuilderWorkspace),
   {
     ssr: false,
-    loading: () => <div className="h-full w-full" style={{ background: "#0A0E17" }} />,
+    loading: () => <div className="h-full w-full" style={{ background: "var(--background)" }} />,
   },
 );
 

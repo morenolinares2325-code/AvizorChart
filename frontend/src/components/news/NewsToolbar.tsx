@@ -43,7 +43,7 @@ export function NewsToolbar({
     <div className={`${NEWS_TOOLBAR} pointer-events-none flex shrink-0 flex-col gap-2 pb-2 pt-1.5 pr-3`}>
       <div className={`pointer-events-auto flex min-h-9 items-center gap-2.5 ${PL_IMMERSIVE}`}>
         <span className="avizor-section-mark" aria-hidden />
-        <h1 className="font-mono text-sm font-bold uppercase tracking-[0.22em] text-[#d0d4f8] sm:text-[15px]">
+        <h1 className="font-mono text-sm font-bold uppercase tracking-[0.22em] text-[#2a2418] sm:text-[15px]">
           Noticias / TV
         </h1>
       </div>
@@ -102,7 +102,7 @@ export function NewsToolbar({
           })}
         </div>
 
-        <p className="hidden shrink-0 whitespace-nowrap rounded-lg border border-white/[0.08] bg-black/25 px-2.5 py-2 font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-400 md:inline-flex md:items-center">
+        <p className="hidden shrink-0 whitespace-nowrap rounded-lg border border-[#ddd8c4] bg-[var(--panel)] px-2.5 py-2 font-mono text-[10px] uppercase tracking-[0.14em] text-[#8a7a60] md:inline-flex md:items-center">
           <span className="text-emerald-300/90">{count}</span>
           <span className="ml-1">teletipos</span>
         </p>

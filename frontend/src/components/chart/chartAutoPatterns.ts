@@ -456,17 +456,12 @@ function channelOnWindow(n: number, values: OhlcBar[], zz: Pivot[], start: numbe
 
 function channelOverlays(n: number, values: OhlcBar[], zz: Pivot[]): PatternOverlay[] {
   const hits: PatternOverlay[] = [];
-  const windowSize = Math.min(80, Math.max(36, Math.floor(n / 4)));
-  const step = Math.max(20, Math.floor(windowSize / 2));
-  for (let start = 0; start + windowSize <= n; start += step) {
-    const found = channelOnWindow(n, values, zz, start, Math.min(n - 1, start + windowSize));
-    if (found) {
-      pushCapped(hits, found);
-    }
-  }
+  // ── Solo el canal más reciente (últimas 60-100 velas) ──
+  // No mostramos canales históricos, solo el patrón actual en formación
+  const windowSize = Math.min(100, Math.max(40, Math.floor(n / 3)));
   const tail = channelOnWindow(n, values, zz, Math.max(0, n - windowSize), n - 1);
   if (tail) {
-    pushCapped(hits, tail);
+    hits.push(tail);
   }
   return hits;
 }
@@ -483,13 +478,15 @@ function classifyGeo(
   h2: Pivot,
   l1: Pivot,
   l2: Pivot,
+  flatTol = 0.025,
 ): PatternOverlay[] {
   const hits: PatternOverlay[] = [];
   const hs = slopeOf(h1, h2);
   const ls = slopeOf(l1, l2);
   const scale = Math.abs(lastPrice) || 1;
-  const flatH = Math.abs(h2.price - h1.price) / scale < 0.012;
-  const flatL = Math.abs(l2.price - l1.price) / scale < 0.012;
+  // flatTol adaptativa: 2.5% para 1D/semanal, 1.2% para intraday (ver llamada)
+  const flatH = Math.abs(h2.price - h1.price) / scale < flatTol;
+  const flatL = Math.abs(l2.price - l1.price) / scale < flatTol;
   const from = Math.min(h1.i, l1.i);
   const to = Math.max(h2.i, l2.i);
   const upper = rayFrom(n, h1, h2, from, to);
@@ -602,18 +599,29 @@ function classifyGeo(
   return hits;
 }
 
-function geoOverlays(n: number, zz: Pivot[], enabled: Set<AutoPatternId>, lastPrice: number): PatternOverlay[] {
+function geoOverlays(n: number, zz: Pivot[], enabled: Set<AutoPatternId>, lastPrice: number, interval = "1h"): PatternOverlay[] {
   const hits: PatternOverlay[] = [];
-  const highs = ofKind(zz, "h");
-  const lows = ofKind(zz, "l");
+  const allHighs = ofKind(zz, "h");
+  const allLows = ofKind(zz, "l");
   const scale = Math.abs(lastPrice) || 1;
 
+  // ── Solo últimos pivotes (patrón actual, no histórico) ──
+  // 6 pivotes dan más combinaciones sin incluir historia antigua
+  const highs = allHighs.slice(-6);
+  const lows = allLows.slice(-6);
+
+  // Ventana de búsqueda de lows proporcional a la distancia entre highs
   for (let hi = 1; hi < highs.length; hi += 1) {
     const h1 = highs[hi - 1];
     const h2 = highs[hi];
-    const windowLows = lows.filter((item) => item.i >= h1.i - 8 && item.i <= h2.i + 48);
+    const gap = Math.max(h2.i - h1.i, 1);
+    const windowLows = lows.filter((item) => item.i >= h1.i - Math.max(8, gap * 0.3) && item.i <= h2.i + Math.max(60, gap * 0.8));
     for (let li = 1; li < windowLows.length; li += 1) {
-      const found = classifyGeo(n, enabled, lastPrice, h1, h2, windowLows[li - 1], windowLows[li]);
+      // flatTol adaptativa: 2.5% en 1D/semanal, 1.5% en 4h, 1.2% intraday
+      const flatTol = /^(1d|1D|1w|1W|1mo|3mo)/.test(interval) ? 0.030
+                    : /^(4h|6h|8h|12h)/.test(interval) ? 0.020
+                    : 0.014;
+      const found = classifyGeo(n, enabled, lastPrice, h1, h2, windowLows[li - 1], windowLows[li], flatTol);
       for (const hit of found) {
         pushCapped(hits, hit);
       }
@@ -990,12 +998,19 @@ function candleHits(values: OhlcBar[], enabled: Set<AutoPatternId>): PatternOver
   return hits;
 }
 
-export function detectAutoPatterns(values: OhlcBar[], enabled: Set<AutoPatternId>): PatternOverlay[] {
+export function detectAutoPatterns(values: OhlcBar[], enabled: Set<AutoPatternId>, interval = "1h"): PatternOverlay[] {
   if (values.length < 16 || enabled.size === 0) {
     return [];
   }
   const n = values.length;
-  const zz = detectZigZag(values, 1.15);
+  // ── Sensibilidad ZigZag adaptativa al timeframe ──
+  // Timeframes largos necesitan k bajo (más pivotes) para detectar patrones en barras diarias
+  const zzK = /^(1d|1D|1w|1W|1mo|3mo)/.test(interval) ? 0.8
+            : /^(4h|6h|8h|12h)/.test(interval) ? 0.9
+            : /^(1h|2h)/.test(interval) ? 1.05
+            : /^(15m|30m)/.test(interval) ? 1.2
+            : 1.4; // 1m, 5m, cortos
+  const zz = detectZigZag(values, zzK);
   const hits: PatternOverlay[] = [];
   const last = values[n - 1][1];
 
@@ -1014,7 +1029,7 @@ export function detectAutoPatterns(values: OhlcBar[], enabled: Set<AutoPatternId
   if (enabled.has("channel_auto")) {
     hits.push(...channelOverlays(n, values, zz));
   }
-  hits.push(...geoOverlays(n, zz, enabled, last));
+  hits.push(...geoOverlays(n, zz, enabled, last, interval));
   hits.push(...candleHits(values, enabled));
   return sanitizePatternOverlays(
     hits.filter((hit) => enabled.has(hit.pattern)),

@@ -49,7 +49,7 @@ export function TickerCascadeBackdrop() {
         alt=""
         className="absolute inset-0 h-full w-full object-cover opacity-[0.22]"
       />
-      <div className="absolute inset-0 bg-[#2e2e48]/72" />
+      <div className="absolute inset-0 bg-[var(--background)]/95" />
       <div className="absolute inset-0 flex justify-between px-1">
         {columns.map((symbols, column) => (
           <div
@@ -64,7 +64,7 @@ export function TickerCascadeBackdrop() {
             {symbols.map((symbol, index) => (
               <span
                 key={`${symbol}-${index}`}
-                className="py-2.5 font-mono text-[10px] font-semibold tracking-[0.2em] text-[#C8CCF0]"
+                className="py-2.5 font-mono text-[10px] font-semibold tracking-[0.2em] text-[#2a2418]"
               >
                 {symbol}
               </span>
@@ -72,7 +72,7 @@ export function TickerCascadeBackdrop() {
           </div>
         ))}
       </div>
-      <div className="absolute inset-0 bg-gradient-to-b from-[#2e2e48]/50 via-transparent to-[#2e2e48]/80" />
+      <div className="absolute inset-0 bg-gradient-to-b from-[var(--background)]/60 via-[var(--background)]/30 to-[var(--background)]/90" />
     </div>
   );
 }

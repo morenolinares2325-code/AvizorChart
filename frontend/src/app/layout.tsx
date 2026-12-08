@@ -32,16 +32,36 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="es" className="dark" suppressHydrationWarning>
+    <html lang="es" style={{ colorScheme: "light" }} suppressHydrationWarning>
       <body
         suppressHydrationWarning
-        className={`${geistSans.variable} ${geistMono.variable} min-h-screen bg-[#2e2e48] font-sans text-white antialiased`}
+        className={`${geistSans.variable} ${geistMono.variable} min-h-screen bg-background font-sans text-foreground antialiased`}
       >
         <AuthProvider>
           <LiveTvShell>
             <ChromeFrame>{children}</ChromeFrame>
           </LiveTvShell>
         </AuthProvider>
+        {/* Badge de versión — esquina inferior derecha, siempre visible */}
+        <div style={{
+          position: "fixed",
+          bottom: "10px",
+          right: "12px",
+          zIndex: 9999,
+          background: "rgba(20,16,8,0.82)",
+          border: "1px solid rgba(255,210,80,0.35)",
+          borderRadius: "6px",
+          padding: "2px 8px",
+          fontFamily: "ui-monospace, monospace",
+          fontSize: "10px",
+          fontWeight: 700,
+          color: "rgba(255,220,100,0.75)",
+          letterSpacing: "0.08em",
+          pointerEvents: "none",
+          userSelect: "none",
+        }}>
+          v3.2.1
+        </div>
       </body>
     </html>
   );

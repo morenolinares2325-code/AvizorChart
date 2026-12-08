@@ -36,7 +36,7 @@ export function ScreenerElegidosWorkspace() {
   if (!session) {
     return (
       <div className={`${hudPanelClass} mx-auto max-w-lg p-8 text-center`}>
-        <p className="text-lg font-semibold text-zinc-100">Sin cribado reciente</p>
+        <p className="text-lg font-semibold text-[#2a2418]">Sin cribado reciente</p>
         <p className="mt-2 text-sm text-zinc-500">
           Ejecuta el ojeador y pulsa el botón de acciones revisadas al final del panel de filtros.
         </p>
@@ -52,22 +52,22 @@ export function ScreenerElegidosWorkspace() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      <header className="border-b border-white/5 pb-4">
+      <header className="border-b border-[#ddd8c4]/50 pb-4">
         <Link
           href="/screener"
-          className="mb-2 inline-flex items-center gap-1.5 text-xs text-zinc-500 transition hover:text-zinc-300"
+          className="mb-2 inline-flex items-center gap-1.5 text-xs text-zinc-500 transition hover:text-[#8a7a60]"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           Volver al ojeador
         </Link>
-        <h1 className="text-xl font-semibold text-zinc-50">Acciones elegidas</h1>
+        <h1 className="text-xl font-semibold text-[#2a2418]">Acciones elegidas</h1>
         <p className="mt-1 text-sm text-zinc-500">
-          <span className="font-mono text-zinc-300">{session.reviewedCount}</span> revisadas en cribado
-          · <span className="font-mono text-[#00ff87]">{session.elegidasCount}</span> entregadas · TF{" "}
+          <span className="font-mono text-[#8a7a60]">{session.reviewedCount}</span> revisadas en cribado
+          · <span className="font-mono text-emerald-700">{session.elegidasCount}</span> entregadas · TF{" "}
           {session.timeframe}
         </p>
         {session.message ? (
-          <p className="mt-2 max-w-2xl text-sm text-zinc-400">{session.message}</p>
+          <p className="mt-2 max-w-2xl text-sm text-[#8a7a60]">{session.message}</p>
         ) : null}
       </header>
 
@@ -76,19 +76,19 @@ export function ScreenerElegidosWorkspace() {
           const bullets = agentInsightBullets(cartera);
           return (
             <li key={asset.ticker} className={`${hudPanelClass} overflow-visible`}>
-              <div className="space-y-2 border-b border-[#6e6ea8]/60 bg-[#0c0c10] px-4 py-3">
+              <div className="space-y-2 border-b border-[#ddd8c4]/60 bg-[var(--background)] px-4 py-3">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <p className="font-mono text-lg font-semibold text-white">{asset.ticker}</p>
-                    <p className="text-sm text-zinc-400">{asset.name}</p>
-                    <p className="mt-0.5 font-mono text-base tabular-nums text-zinc-100">
+                    <p className="text-sm text-[#8a7a60]">{asset.name}</p>
+                    <p className="mt-0.5 font-mono text-base tabular-nums text-[#2a2418]">
                       {formatPrice(asset.last)}{" "}
                       <ChangeCell value={asset.changePct} />
                     </p>
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-2">
                     <ScoreBar score={asset.score} />
-                    <span className="text-[11px] font-medium text-zinc-400">
+                    <span className="text-[11px] font-medium text-[#8a7a60]">
                       {cartera.recommendationLabel}
                     </span>
                   </div>
@@ -109,13 +109,13 @@ export function ScreenerElegidosWorkspace() {
                   <SqueezeBadge state={asset.squeeze} />
                   <TimingBadge timing={asset.timing} />
                 </div>
-                <p className="text-sm text-zinc-400 sm:col-span-2 lg:col-span-4">
+                <p className="text-sm text-[#8a7a60] sm:col-span-2 lg:col-span-4">
                   {patternLabel(asset.pattern)} · {cartera.desk.moment}
                 </p>
               </div>
 
-              <div className="border-t border-[#6e6ea8]/50 px-4 py-3">
-                <ul className="space-y-2 text-sm leading-relaxed text-zinc-300">
+              <div className="border-t border-[#ddd8c4]/50 px-4 py-3">
+                <ul className="space-y-2 text-sm leading-relaxed text-[#8a7a60]">
                   {bullets.map((line) => (
                     <li key={line} className="border-l-2 border-accent-500/30 pl-3">
                       {line}
@@ -135,7 +135,7 @@ function Metric({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <p className="text-[10px] uppercase tracking-wider text-zinc-600">{label}</p>
-      <p className="font-mono text-sm text-zinc-200">{value}</p>
+      <p className="font-mono text-sm text-[#2a2418]">{value}</p>
     </div>
   );
 }

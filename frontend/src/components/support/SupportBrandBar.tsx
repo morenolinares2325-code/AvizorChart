@@ -7,7 +7,7 @@ import { TEXT_GOLD_HOVER } from "@/lib/uiClasses";
 export function SupportBrandBar() {
   return (
     <div
-      className="flex flex-col gap-4 border-b border-white/[0.08] bg-[#252538]/80 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-5"
+      className="flex flex-col gap-4 border-b border-[#ddd8c4]/60 bg-[var(--panel)] px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-5"
       role="banner"
     >
       <div className="flex min-w-0 flex-1 items-center gap-4 sm:gap-6">
@@ -23,11 +23,11 @@ export function SupportBrandBar() {
         </div>
 
         <div className="min-w-0 flex-1 py-1">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#d0d4f8]">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#2a2418]">
             Atención al usuario
           </p>
-          <h1 className="mt-1 text-xl font-bold leading-tight text-zinc-50 sm:text-2xl">Maya Santos</h1>
-          <p className="mt-0.5 text-sm font-medium text-zinc-300">Customer Support</p>
+          <h1 className="mt-1 text-xl font-bold leading-tight text-[#2a2418] sm:text-2xl">Maya Santos</h1>
+          <p className="mt-0.5 text-sm font-medium text-[#8a7a60]">Customer Support</p>
           <a
             href={`mailto:${SUPPORT_EMAIL}`}
             className="mt-2 inline-flex items-center text-sm text-accent-400 hover:text-accent-300 hover:underline"
@@ -48,12 +48,12 @@ export function SupportBrandBar() {
               alt=""
               width={80}
               height={88}
-              className="h-[72%] w-auto max-h-full object-contain opacity-90 transition group-hover:opacity-100 group-hover:drop-shadow-[0_0_12px_rgba(208,212,248,0.55)]"
+              className="h-[72%] w-auto max-h-full object-contain opacity-85 transition group-hover:opacity-100" style={{ filter: "brightness(0) sepia(1) saturate(0.5)" }}
             />
           </span>
-          <span className="text-center text-[13px] font-semibold leading-tight text-zinc-100">
+          <span className="text-center text-[13px] font-semibold leading-tight text-[#2a2418]">
             AvizorChart
-            <span className="text-[#C8CCF0]/75">.dev</span>
+            <span className="text-[#2a2418]/75">.dev</span>
           </span>
         </Link>
       </div>
@@ -69,10 +69,10 @@ export function SupportBrandBar() {
             alt=""
             width={40}
             height={44}
-            className="h-10 w-auto object-contain opacity-90"
+            className="h-10 w-auto object-contain opacity-85" style={{ filter: "brightness(0) sepia(1) saturate(0.5)" }}
           />
-          <span className="text-sm font-semibold text-zinc-100">
-            AvizorChart<span className="text-[#C8CCF0]/75">.dev</span>
+          <span className="text-sm font-semibold text-[#2a2418]">
+            AvizorChart<span className="text-[#2a2418]/75">.dev</span>
           </span>
         </Link>
         <Link

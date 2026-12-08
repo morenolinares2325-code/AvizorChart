@@ -12,7 +12,7 @@ export function SupportContactBlock() {
           <MessageSquareWarning className="h-3.5 w-3.5" aria-hidden />
           Incidencias
         </p>
-        <p className="mt-2 text-sm text-zinc-400">
+        <p className="mt-2 text-sm text-[#8a7a60]">
           Describe el fallo en el chat. Si es grave, Maya abre un expediente con referencia para
           revisión humana.
         </p>
@@ -22,7 +22,7 @@ export function SupportContactBlock() {
           <Mail className="h-3.5 w-3.5" aria-hidden />
           Correo
         </p>
-        <p className="mt-2 text-sm text-zinc-400">
+        <p className="mt-2 text-sm text-[#8a7a60]">
           <a
             href={`mailto:${SUPPORT_EMAIL}`}
             className="text-accent-400 hover:underline"
@@ -37,9 +37,9 @@ export function SupportContactBlock() {
           <LifeBuoy className="h-3.5 w-3.5" aria-hidden />
           Widget
         </p>
-        <p className="mt-2 text-sm text-zinc-400">
+        <p className="mt-2 text-sm text-[#8a7a60]">
           Desde el inicio, el botón flotante abre este mismo chat.{" "}
-          <Link href="/" className={`text-zinc-300 ${TEXT_GOLD_HOVER}`}>
+          <Link href="/" className={`text-[#8a7a60] ${TEXT_GOLD_HOVER}`}>
             Volver al inicio
           </Link>
         </p>

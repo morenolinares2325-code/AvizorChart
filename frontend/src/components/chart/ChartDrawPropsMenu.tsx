@@ -1,12 +1,19 @@
 "use client";
 
-import { Copy, Trash2 } from "lucide-react";
-import { DRAW_PALETTE, STROKE_PRESETS } from "@/components/chart/chartDrawTools";
+import { Minus, Plus, Copy, Trash2 } from "lucide-react";
+import {
+  DRAW_PALETTE,
+  STROKE_PRESETS,
+  EMOJI_MIN_SIZE,
+  EMOJI_MAX_SIZE,
+} from "@/components/chart/chartDrawTools";
 
 interface ChartDrawPropsMenuProps {
   color: string;
   strokeWidth: number;
   scheme?: "dark" | "light";
+  /** Cuando el dibujo seleccionado es un emoticono, mostramos un control de tamaño en vez de color/grosor. */
+  emoji?: boolean;
   onColor: (color: string) => void;
   onWidth: (width: number) => void;
   onDuplicate: () => void;
@@ -26,12 +33,88 @@ export function ChartDrawPropsMenu({
   color,
   strokeWidth,
   scheme = "dark",
+  emoji = false,
   onColor,
   onWidth,
   onDuplicate,
   onDelete,
 }: ChartDrawPropsMenuProps) {
   const light = scheme === "light";
+  if (emoji) {
+    const size = Math.round(strokeWidth || 26);
+    const step = (delta: number) => onWidth(Math.max(EMOJI_MIN_SIZE, Math.min(EMOJI_MAX_SIZE, size + delta)));
+    return (
+      <div
+        data-draw-props="menu"
+        className="pointer-events-auto absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-3 rounded-md border px-3 py-2"
+        style={{
+          borderColor: light ? "#d4d4d8" : "#3f3f46",
+          background: light ? "rgba(255,255,255,0.96)" : "rgba(10,10,15,0.96)",
+          boxShadow: light
+            ? "0 12px 32px rgba(24,24,27,0.16)"
+            : "0 12px 32px rgba(0,0,0,0.55)",
+          color: light ? "#3a3a5c" : "#e4e4e7",
+        }}
+      >
+        <div className="flex items-center gap-1.5" role="group" aria-label="Tamaño del emoticono">
+          <button
+            type="button"
+            title="Más pequeño"
+            onClick={() => step(-6)}
+            className="flex h-8 w-8 items-center justify-center rounded border"
+            style={{ borderColor: light ? "#d4d4d8" : "#52525b" }}
+          >
+            <Minus className="h-3.5 w-3.5" color="currentColor" />
+          </button>
+          <span className="w-10 text-center font-mono text-[11px] tabular-nums">{size}px</span>
+          <button
+            type="button"
+            title="Más grande"
+            onClick={() => step(6)}
+            className="flex h-8 w-8 items-center justify-center rounded border"
+            style={{ borderColor: light ? "#d4d4d8" : "#52525b" }}
+          >
+            <Plus className="h-3.5 w-3.5" color="currentColor" />
+          </button>
+        </div>
+        <input
+          type="range"
+          min={EMOJI_MIN_SIZE}
+          max={EMOJI_MAX_SIZE}
+          step={1}
+          value={size}
+          onChange={(event) => onWidth(Number(event.target.value))}
+          className="w-24 cursor-pointer"
+        />
+        <span className="h-6 w-px" style={{ background: light ? "#d4d4d8" : "#3f3f46" }} />
+        <button
+          type="button"
+          title="Duplicar"
+          onClick={onDuplicate}
+          className="flex h-8 w-8 items-center justify-center rounded border"
+          style={{
+            borderColor: light ? "#d4d4d8" : "#52525b",
+            color: light ? "#3f3f46" : "#e4e4e7",
+          }}
+        >
+          <Copy className="h-3.5 w-3.5" color="currentColor" />
+        </button>
+        <button
+          type="button"
+          title="Eliminar"
+          onClick={onDelete}
+          className="flex h-8 w-8 items-center justify-center rounded border"
+          style={{
+            borderColor: light ? "#fecdd3" : "#7f1d1d",
+            color: light ? "#be123c" : "#fb7185",
+            background: light ? "rgba(255,228,230,0.9)" : "rgba(127,29,29,0.35)",
+          }}
+        >
+          <Trash2 className="h-3.5 w-3.5" color="currentColor" />
+        </button>
+      </div>
+    );
+  }
   return (
     <div
       data-draw-props="menu"

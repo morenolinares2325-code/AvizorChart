@@ -33,7 +33,7 @@ import {
   type ChartVisualTheme,
 } from "@/components/chart/chartVisualTheme";
 import { CHART_DARK_PANEL } from "@/lib/uiClasses";
-import { applyPriceLevels, layoutChartPanes, syncLwIndicators, type OscPaneView } from "@/components/chart/lw/applyIndicators";
+import { applyPriceLevels, layoutChartPanes, syncLwIndicators, type ChartPriceLevel, type OscPaneView } from "@/components/chart/lw/applyIndicators";
 import { volumeSensitivityFromSettings } from "@/lib/chartVolumeSensitivity";
 import {
   clearLciIndicators,
@@ -71,6 +71,8 @@ interface LwChartCanvasProps {
   tradeGuide?: TradeGuideLevels | null;
   tradeMarkers?: TradeChartMarker[];
   autoSR?: AutoSRLevel[];
+  /** Líneas horizontales para alertas activas. */
+  alertLevels?: ChartPriceLevel[];
   theme?: ChartVisualTheme;
   indicatorSettings?: IndicatorSettingsMap;
   builtIndicators?: BuiltIndicator[];
@@ -348,6 +350,7 @@ export const LwChartCanvas = memo(function LwChartCanvas({
   indicators,
   tradeGuide = null,
   autoSR = [],
+  alertLevels = [],
   theme = DEFAULT_CHART_THEME,
   indicatorSettings = {},
   builtIndicators = [],
@@ -635,7 +638,7 @@ export const LwChartCanvas = memo(function LwChartCanvas({
     oscViewsRef.current = oscViews;
     setOscLegend(framesFromViews(chart, oscViews, null));
 
-    const levels = autoSR.map((item) => ({
+    const levels: ChartPriceLevel[] = autoSR.map((item) => ({
       price: item.price,
       color: item.kind === "resistance" ? look.bear : look.bull,
       title: item.kind === "resistance" ? "R" : "S",
@@ -666,6 +669,10 @@ export const LwChartCanvas = memo(function LwChartCanvas({
           lineStyle: 0,
         });
       }
+    }
+    // Añadir líneas de alertas activas al gráfico
+    for (const al of alertLevels) {
+      levels.push(al);
     }
     priceLinesRef.current = applyPriceLevels(main as never, levels, priceLinesRef.current);
 
@@ -698,6 +705,7 @@ export const LwChartCanvas = memo(function LwChartCanvas({
       console.warn("[Builder]", builderErrors.join(" · "));
     }
   }, [
+    alertLevels,
     autoSR,
     builtIndicators,
     enabledBuilderScripts,

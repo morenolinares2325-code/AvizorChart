@@ -22,7 +22,7 @@ export function StockScreenerTab() {
   const resultsFocus = scan.hasScanned && !scan.scanning;
 
   return (
-    <div className="flex h-full w-full min-h-0 flex-col overflow-hidden bg-[#2e2e48]">
+    <div className="flex h-full w-full min-h-0 flex-col overflow-hidden bg-[var(--panel)]">
       <div
         ref={scrollRef}
         className="scrollbar-thin min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-smooth"

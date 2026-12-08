@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import type { FilterSelectOption } from "@/components/screener/filters/FilterSelect";
 
 const selectClass =
-  "h-9 w-full rounded border border-[#6e6ea8]/60 bg-[#1a1a1a] px-3 text-sm text-white outline-none transition-colors hover:border-zinc-600 focus:border-zinc-600";
+  "h-9 w-full rounded border border-[#ddd8c4]/60 bg-[#faf8f2] px-3 text-sm text-white outline-none transition-colors hover:border-[#ddd8c4] focus:border-[#ddd8c4]";
 
 export function ScreenerField({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -31,7 +31,7 @@ export function ScreenerSelect({ label, value, options, onChange }: ScreenerSele
         onChange={(event) => onChange(event.target.value)}
       >
         {options.map((option) => (
-          <option key={option.value} value={option.value} className="bg-[#1a1a1a] text-white">
+          <option key={option.value} value={option.value} className="bg-[#faf8f2] text-white">
             {option.label}
           </option>
         ))}

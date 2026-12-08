@@ -117,7 +117,7 @@ export function TradingArenaCommentator({ lines }: TradingArenaCommentatorProps)
       <div
         className={[
           "pointer-events-auto absolute rounded-xl border-2 p-4 shadow-terminal backdrop-blur-md",
-          "border-emerald-400/45 bg-gradient-to-br from-[#0d1f1a]/95 via-[#1a1a2e]/92 to-[#2a1530]/90",
+          "border-emerald-400/45 bg-gradient-to-br from-[#0d1f1a]/95 via-[var(--background)]/92 to-[#2a1530]/90",
           "shadow-[0_0_0_1px_rgba(0,0,0,0.5),0_12px_40px_rgba(0,0,0,0.55),0_0_32px_rgba(45,212,191,0.18),0_0_48px_rgba(244,114,182,0.12)]",
         ].join(" ")}
         style={{

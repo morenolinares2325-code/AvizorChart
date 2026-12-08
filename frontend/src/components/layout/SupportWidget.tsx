@@ -10,24 +10,24 @@ export function SupportWidget() {
   return (
     <div data-avizor-support className="fixed bottom-5 right-5 z-50">
       {open ? (
-        <div className="mb-3 w-[min(22rem,calc(100vw-2.5rem))] overflow-hidden rounded-xl border border-[#6e6ea8]/60 bg-[#3a3a5c] shadow-terminal">
-          <div className="flex items-center justify-between border-b border-[#6e6ea8]/60 px-4 py-3">
+        <div className="mb-3 w-[min(22rem,calc(100vw-2.5rem))] overflow-hidden rounded-xl border border-[#ddd8c4]/60 bg-[var(--panel)] shadow-terminal">
+          <div className="flex items-center justify-between border-b border-[#ddd8c4]/60 px-4 py-3">
             <div>
-              <p className="text-sm font-semibold text-zinc-100">Soporte Avizor</p>
+              <p className="text-sm font-semibold text-[#2a2418]">Soporte Avizor</p>
               <p className="text-xs text-zinc-500">Asistencia técnica y operativa</p>
             </div>
             <button
               type="button"
               onClick={() => setOpen(false)}
-              className="rounded-md p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+              className="rounded-md p-1 text-[#8a7a60] hover:bg-[var(--border)] hover:text-[#2a2418]"
               aria-label="Cerrar soporte"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
-          <div className="space-y-3 px-4 py-4 text-sm text-zinc-400">
+          <div className="space-y-3 px-4 py-4 text-sm text-[#8a7a60]">
             <p>
-              Habla con <strong className="text-zinc-200">Maya Santos</strong> sobre
+              Habla con <strong className="text-[#1a56a0]">Maya Santos</strong> sobre
               suscripción, pagos, acceso, averías y MT5. Los casos graves quedan como
               expediente interno.
             </p>
@@ -51,7 +51,7 @@ export function SupportWidget() {
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
-        className="ml-auto flex h-12 w-12 items-center justify-center rounded-full border border-bull/40 bg-[#3a3a5c] text-accent-400 shadow-terminal hover:bg-zinc-800"
+        className="ml-auto flex h-12 w-12 items-center justify-center rounded-full border border-bull/40 bg-[var(--panel)] text-accent-400 shadow-terminal hover:bg-[var(--panel)]"
         aria-expanded={open}
         aria-label="Abrir soporte"
       >

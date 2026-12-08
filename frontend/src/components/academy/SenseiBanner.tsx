@@ -10,7 +10,7 @@ interface SenseiBannerProps {
 
 const TONE_RING: Record<SenseiTone, string> = {
   praise: "ring-accent-500/50",
-  advise: "ring-[#C8CCF0]/55",
+  advise: "ring-[#b8860b]/40",
   scold: "ring-red-500/55",
   ask: "ring-amber-400/55",
 };
@@ -18,7 +18,7 @@ const TONE_RING: Record<SenseiTone, string> = {
 export function SenseiBanner({ headline, headlineTone = "advise" }: SenseiBannerProps) {
   return (
     <header
-      className={`avizor-sensei-banner relative grid min-h-[132px] shrink-0 grid-cols-[auto_minmax(0,1fr)] gap-4 overflow-hidden border-b border-[#6e6ea8]/45 px-4 py-3 ${CARD_GREY_METAL}`}
+      className={`avizor-sensei-banner relative grid min-h-[132px] shrink-0 grid-cols-[auto_minmax(0,1fr)] gap-4 overflow-hidden border-b border-[#ddd8c4]/45 px-4 py-3 ${CARD_GREY_METAL}`}
     >
       <img
         src="/team/william-hartley.jpg"

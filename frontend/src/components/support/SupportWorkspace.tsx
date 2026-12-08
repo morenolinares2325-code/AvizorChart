@@ -31,8 +31,8 @@ function Bubble({ turn }: { turn: SupportChatTurn }) {
       <div
         className={`max-w-[min(28rem,85%)] rounded-xl px-3 py-2.5 text-[13px] leading-relaxed shadow-sm ${
           mine
-            ? "bg-bull/15 text-zinc-100 ring-1 ring-bull/25"
-            : "bg-white/[0.06] text-zinc-200 ring-1 ring-white/[0.08]"
+            ? "bg-bull/15 text-[#2a2418] ring-1 ring-bull/25"
+            : "bg-[var(--panel)] text-[#2a2418] ring-1 ring-[#ddd8c4]/60"
         }`}
       >
         <p className="whitespace-pre-wrap">{turn.content}</p>
@@ -90,9 +90,9 @@ export function SupportWorkspace() {
           <SupportBrandBar />
 
           {lastTicket ? (
-            <div className="border-b border-amber-500/20 bg-amber-500/10 px-4 py-2 text-sm text-amber-100">
+            <div className="border-b border-amber-500/20 bg-amber-500/10 px-4 py-2 text-sm text-amber-700">
               Expediente:{" "}
-              <span className="font-mono font-semibold text-amber-200">{lastTicket}</span>
+              <span className="font-mono font-semibold text-amber-700">{lastTicket}</span>
             </div>
           ) : null}
 
@@ -117,7 +117,7 @@ export function SupportWorkspace() {
               ) : null}
             </div>
 
-            <div className="border-t border-amber-500/15 bg-black/15 px-3 py-2.5 sm:px-4">
+            <div className="border-t border-[#ddd8c4]/50 bg-[var(--background)] px-3 py-2.5 sm:px-4">
             <div className="mb-2 flex flex-wrap gap-1.5">
               {QUICK_PROMPTS.map((q) => (
                 <button
@@ -125,7 +125,7 @@ export function SupportWorkspace() {
                   type="button"
                   disabled={pending}
                   onClick={() => void submit(q)}
-                  className="rounded-full border border-white/[0.08] bg-black/25 px-2.5 py-1 text-[10px] font-medium text-zinc-400 transition hover:border-bull/30 hover:text-zinc-200 disabled:opacity-50"
+                  className="rounded-full border border-[#ddd8c4] bg-[var(--background)] px-2.5 py-1 text-[10px] font-medium text-[#8a7a60] transition hover:border-[#1a56a0]/30 hover:text-[#2a2418] disabled:opacity-50"
                 >
                   {q}
                 </button>
@@ -153,7 +153,7 @@ export function SupportWorkspace() {
                 onChange={(e) => setDraft(e.target.value)}
                 disabled={pending}
                 placeholder="Describe tu consulta (pagos, acceso, error de página…)"
-                className="min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-black/30 px-4 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-bull/40 focus:outline-none focus:ring-1 focus:ring-bull/30"
+                className="min-w-0 flex-1 rounded-xl border border-[#ddd8c4] bg-[var(--background)] px-4 py-2.5 text-sm text-[#2a2418] placeholder:text-[#8a7a60]/60 focus:border-[#1a56a0]/40 focus:outline-none focus:ring-1 focus:ring-[#1a56a0]/30"
                 maxLength={2000}
                 autoComplete="off"
               />

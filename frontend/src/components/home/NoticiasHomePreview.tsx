@@ -50,13 +50,13 @@ function impactBadge(impact: NewsArticle["impact"]) {
   if (impact === "medium") {
     return "border border-amber-500/30 bg-amber-500/10 text-amber-300";
   }
-  return "border border-[#6e6ea8]/40 text-zinc-400";
+  return "border border-[#ddd8c4]/40 text-[#8a7a60]";
 }
 
 function sentimentBadge(sentiment: NewsArticle["sentiment"]) {
   if (sentiment === "Bullish") return "border border-bull/40 bg-bull/10 text-bull";
   if (sentiment === "Bearish") return "border border-bear/40 bg-bear/10 text-bear";
-  return "border border-[#6e6ea8]/40 text-zinc-400";
+  return "border border-[#ddd8c4]/40 text-[#8a7a60]";
 }
 
 function pickHeadlines(articles: NewsArticle[]): NewsArticle[] {
@@ -84,7 +84,7 @@ function HeadlineCard({ article, live }: { article: NewsArticle | (typeof FALLBA
     <>
       <Shimmer />
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-[#6e6ea8]">{article.source}</span>
+        <span className="text-[10px] font-semibold uppercase tracking-wider text-[#8a7a60]">{article.source}</span>
         <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${impactBadge(impact)}`}>
           {impact === "high" ? "Alto impacto" : impact === "medium" ? "Impacto medio" : "Impacto bajo"}
         </span>
@@ -92,10 +92,10 @@ function HeadlineCard({ article, live }: { article: NewsArticle | (typeof FALLBA
           {sentiment}
         </span>
         {bias ? (
-          <span className="ml-auto font-mono text-[10px] text-zinc-500">{bias.label}</span>
+          <span className="ml-auto font-mono text-[10px] text-[#9a8a70]">{bias.label}</span>
         ) : null}
       </div>
-      <p className="mt-3 text-sm font-semibold leading-snug text-zinc-100">{article.title}</p>
+      <p className="mt-3 text-sm font-semibold leading-snug text-[#2a2418]">{article.title}</p>
       {live && "published" in article && article.published ? (
         <p className="mt-2 text-[10px] text-zinc-600">{formatNewsTime(article.published)}</p>
       ) : null}
@@ -149,15 +149,15 @@ function HeadlineCarousel({ items, live }: { items: (NewsArticle | (typeof FALLB
       </div>
       {total > 1 && (
         <div className="mt-3 flex items-center justify-between px-1">
-          <button onClick={prev} className="flex h-7 w-7 items-center justify-center rounded-full border border-white/10 bg-white/5 text-zinc-400 transition hover:border-white/20 hover:text-zinc-200">
+          <button onClick={prev} className="flex h-7 w-7 items-center justify-center rounded-full border border-white/10 bg-white/5 text-[#8a7a60] transition hover:border-white/20 hover:text-zinc-200">
             <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M15 18l-6-6 6-6"/></svg>
           </button>
           <div className="flex gap-1.5">
             {items.map((_, i) => (
-              <button key={i} onClick={() => setIdx(i)} className={`h-1.5 rounded-full transition-all ${i === idx ? "w-5 bg-[#d0d4f8]" : "w-1.5 bg-zinc-600 hover:bg-zinc-500"}`} />
+              <button key={i} onClick={() => setIdx(i)} className={`h-1.5 rounded-full transition-all ${i === idx ? "w-5 bg-[#1a56a0]" : "w-1.5 bg-zinc-600 hover:bg-zinc-500"}`} />
             ))}
           </div>
-          <button onClick={next} className="flex h-7 w-7 items-center justify-center rounded-full border border-white/10 bg-white/5 text-zinc-400 transition hover:border-white/20 hover:text-zinc-200">
+          <button onClick={next} className="flex h-7 w-7 items-center justify-center rounded-full border border-white/10 bg-white/5 text-[#8a7a60] transition hover:border-white/20 hover:text-zinc-200">
             <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M9 18l6-6-6-6"/></svg>
           </button>
         </div>
@@ -204,14 +204,14 @@ export function NoticiasHomePreview() {
             <Newspaper className="h-5 w-5" aria-hidden />
             <span className="text-[10px] font-bold uppercase tracking-[0.22em]">Telex en vivo</span>
           </div>
-          <p className="mt-5 font-serif text-2xl font-semibold leading-tight text-zinc-50 md:text-[1.65rem]">
+          <p className="mt-5 font-serif text-2xl font-semibold leading-tight text-[#2a2418] md:text-[1.65rem]">
             Lo que mueve el mercado hoy, antes del primer trade.
           </p>
-          <p className="mt-4 text-sm leading-relaxed text-zinc-400">
+          <p className="mt-4 text-sm leading-relaxed text-[#8a7a60]">
             Titulares de CNBC, Yahoo Finance, MarketWatch e Investing, ordenados por impacto y sesgo.
             Del dato a la acción: filtra macro, resultados o general y salta al gráfico del ticker.
           </p>
-          <ul className="mt-5 space-y-2 text-[12px] text-zinc-500">
+          <ul className="mt-5 space-y-2 text-[12px] text-[#9a8a70]">
             <li className="flex items-center gap-2">
               <span className="h-1 w-1 rounded-full bg-bull" />
               Alertas de alto impacto en tiempo casi real
@@ -221,7 +221,7 @@ export function NoticiasHomePreview() {
               Sentimiento Bullish / Bearish / Neutral por titular
             </li>
             <li className="flex items-center gap-2">
-              <Radio className="h-3.5 w-3.5 text-[#d0d4f8]/60" />
+              <Radio className="h-3.5 w-3.5 text-[#1a56a0]/60" />
               Mismo escritorio: noticias + TV financiera global
             </li>
           </ul>
@@ -236,8 +236,8 @@ export function NoticiasHomePreview() {
 
       <div className="relative overflow-hidden">
         {loading ? (
-          <div className={`${CARD_CLASS} flex min-h-[220px] items-center justify-center gap-2 text-sm text-zinc-500`}>
-            <Loader2 className="h-4 w-4 animate-spin text-[#d0d4f8]/70" />
+          <div className={`${CARD_CLASS} flex min-h-[220px] items-center justify-center gap-2 text-sm text-[#9a8a70]`}>
+            <Loader2 className="h-4 w-4 animate-spin text-[#1a56a0]/70" />
             Cargando titulares…
           </div>
         ) : (

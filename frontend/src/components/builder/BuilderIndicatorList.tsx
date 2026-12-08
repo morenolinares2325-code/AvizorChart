@@ -67,7 +67,7 @@ export function BuilderIndicatorList({
               }`}
             >
               <button type="button" onClick={() => onSelect(item)} className="w-full text-left">
-                <p className="truncate font-mono text-[12px] font-semibold text-zinc-100">{item.nombre}</p>
+                <p className="truncate font-mono text-[12px] font-semibold text-[#2a2418]">{item.nombre}</p>
                 <p className="mt-0.5 truncate font-mono text-[9px] text-[#848e9c]">{formatDate(item.fechaCreacion)}</p>
                 {item.activo ? (
                   <span className="mt-1 inline-block font-mono text-[9px] uppercase tracking-wider text-[#0ecb81]">

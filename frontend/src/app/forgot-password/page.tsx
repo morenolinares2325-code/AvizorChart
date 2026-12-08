@@ -25,7 +25,7 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center bg-[#0a0a0f] px-4">
+    <main className="min-h-screen flex items-center justify-center bg-[var(--background)] px-4">
       <div className="w-full max-w-sm">
         <h1 className="text-2xl font-bold text-white mb-2">Recuperar contraseña</h1>
         <p className="text-sm text-gray-400 mb-6">

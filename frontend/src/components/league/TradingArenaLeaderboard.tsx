@@ -57,7 +57,7 @@ export function TradingArenaLeaderboard({
         "avizor-arena-leaderboard flex h-full w-full min-w-0 flex-col border-l shadow-[-12px_0_32px_rgba(0,0,0,0.35)]",
         isMk
           ? "border-orange-950/50 bg-gradient-to-b from-[#2a0c0c] via-[#1a0708] to-[#0f0304]"
-          : "border-[#6e6ea8]/35 bg-gradient-to-b from-[#32324f] via-[#2a2a42] to-[#222238]",
+          : "border-[#ddd8c4]/35 bg-gradient-to-b from-[#32324f] via-[#2a2a42] to-[#222238]",
         className,
       ].join(" ")}
     >
@@ -65,12 +65,12 @@ export function TradingArenaLeaderboard({
         className={`flex items-center justify-between border-b px-3 py-3 ${
           isMk
             ? "border-orange-950/60 bg-gradient-to-r from-[#3d1010]/90 to-[#1a0608]/95"
-            : "border-[#6e6ea8]/30 bg-[#1c1c2c]/90"
+            : "border-[#ddd8c4]/30 bg-[#1c1c2c]/90"
         }`}
       >
         <p
           className={`font-mono text-[11px] font-semibold uppercase tracking-[0.16em] ${
-            isMk ? "text-amber-200/95" : "text-[#d0d4f8]"
+            isMk ? "text-amber-200/95" : "text-[#2a2418]"
           }`}
         >
           {isMk ? "Mortal Kombat · 1 vs 1" : isBattle ? "Duelo 1 vs 1" : "Clasificación en vivo"}
@@ -82,7 +82,7 @@ export function TradingArenaLeaderboard({
       </div>
 
       {isBattle ? (
-        <div className={`flex border-b ${isMk ? "border-orange-950/50" : "border-[#6e6ea8]/25"}`}>
+        <div className={`flex border-b ${isMk ? "border-orange-950/50" : "border-[#ddd8c4]/25"}`}>
           <TabChip active={tab === "duel"} onClick={() => setTab("duel")}>
             Tu cruce
           </TabChip>
@@ -109,7 +109,7 @@ export function TradingArenaLeaderboard({
         <div className="min-h-0 flex-1 overflow-y-auto">
           <table className="w-full text-left text-xs">
             <thead className="sticky top-0 z-10 bg-[#252538]/95 backdrop-blur-sm">
-              <tr className="border-b border-[#6e6ea8]/25 text-[10px] uppercase tracking-wider text-zinc-400">
+              <tr className="border-b border-[#ddd8c4]/25 text-[10px] uppercase tracking-wider text-zinc-400">
                 <th className="w-8 px-2 py-2.5">#</th>
                 <th className="py-2.5">{isBattle ? "Duelista" : "Trader"}</th>
                 <th className="min-w-[4.5rem] px-1 py-2.5 text-center">W · L</th>
@@ -197,7 +197,7 @@ export function TradingArenaLeaderboard({
 
       <div
         className={`border-t px-3 py-2.5 ${
-          isMk ? "border-orange-950/50 bg-[#140506]/95" : "border-[#6e6ea8]/30 bg-[#1c1c2c]/80"
+          isMk ? "border-orange-950/50 bg-[#140506]/95" : "border-[#ddd8c4]/30 bg-[#1c1c2c]/80"
         }`}
       >
         <p className="text-center font-mono text-[10px] leading-relaxed text-zinc-400">
@@ -290,7 +290,7 @@ function WinLossBadges({
 function RivalHintMass({ active, mounted }: { active: number; mounted: boolean }) {
   if (!mounted || active === 0) {
     return (
-      <p className="border-b border-[#6e6ea8]/20 px-3 py-2 font-mono text-[10px] text-zinc-500">
+      <p className="border-b border-[#ddd8c4]/20 px-3 py-2 font-mono text-[10px] text-zinc-500">
         Nadie en mercado aún
       </p>
     );

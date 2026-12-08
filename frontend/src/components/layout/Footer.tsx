@@ -57,7 +57,7 @@ function LegalAccordion() {
             onClick={() => setOpen((v) => (v === sec.id ? null : sec.id))}
             className="flex w-full items-center justify-between gap-3 py-3 text-left"
           >
-            <span className={`text-xs font-semibold transition hover:text-zinc-200 ${TEXT_GOLD_HOVER} text-zinc-400`}>
+            <span className={`text-xs font-semibold transition hover:text-[#2a2418] ${TEXT_GOLD_HOVER} text-zinc-400`}>
               {sec.label}
             </span>
             <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-zinc-500 transition-transform duration-300 ${open === sec.id ? "rotate-180" : ""}`} />
@@ -80,10 +80,10 @@ function LegalAccordion() {
 
 export function Footer() {
   return (
-    <footer className="border-t border-[#6e6ea8]/60 bg-[#2e2e48]">
+    <footer className="border-t border-[#ddd8c4]/60 bg-[var(--background)]">
       <div className="mx-auto max-w-[1600px] gap-10 px-4 py-12">
         <div>
-          <p className="text-sm font-semibold tracking-tight text-zinc-100">AvizorChart.dev</p>
+          <p className="text-sm font-semibold tracking-tight text-[#2a2418]">AvizorChart.dev</p>
           <div className="mt-5 flex max-w-2xl flex-col gap-3 sm:flex-row sm:items-stretch sm:gap-3">
             <SectionAgentBoost
               href="/soporte"
@@ -131,7 +131,7 @@ export function Footer() {
         </div>
       </div>
 
-      <div className="border-t border-[#6e6ea8]/60 bg-[#3a3a5c]/50">
+      <div className="border-t border-[#ddd8c4]/60 bg-[var(--panel)]">
         <div className="mx-auto max-w-[1600px] px-4 py-6">
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-bear">
             Descargo de responsabilidad

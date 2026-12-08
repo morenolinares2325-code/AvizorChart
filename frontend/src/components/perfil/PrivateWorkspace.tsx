@@ -159,28 +159,28 @@ function AvatarUpload() {
   };
 
   return (
-    <div className="flex items-center gap-4 p-4 rounded-xl border border-emerald-500/30 bg-black/25">
+    <div className="flex items-center gap-4 p-4 rounded-xl border border-emerald-500/30 bg-emerald-50/60">
       {/* Avatar con botón de cámara */}
       <div className="relative shrink-0">
-        <div className="w-16 h-16 rounded-2xl overflow-hidden bg-gradient-to-br from-emerald-500/20 to-[#6e6ea8]/20 border border-emerald-400/45 flex items-center justify-center text-xl font-bold text-white shadow-[0_0_24px_rgba(16,185,129,0.2)]">
+        <div className="w-16 h-16 rounded-2xl overflow-hidden bg-gradient-to-br from-emerald-500/20 to-[#ddd8c4]/20 border border-emerald-400/45 flex items-center justify-center text-xl font-bold text-white shadow-[0_0_24px_rgba(16,185,129,0.2)]">
           {user.foto_url ? (
             <img src={user.foto_url} alt={user.nombre} className="w-full h-full object-cover" />
           ) : initials}
         </div>
-        <label className="absolute -bottom-1 -right-1 w-6 h-6 bg-emerald-600 hover:bg-emerald-500 rounded-full flex items-center justify-center cursor-pointer transition-colors border-2 border-[#0f1117]" title="Cambiar foto">
+        <label className="absolute -bottom-1 -right-1 w-6 h-6 bg-emerald-600 hover:bg-emerald-500 rounded-full flex items-center justify-center cursor-pointer transition-colors border-2 border-[var(--background)]" title="Cambiar foto">
           <span className="text-[10px]">📷</span>
           <input type="file" accept="image/*" className="hidden" onChange={handleFile} disabled={uploading} />
         </label>
       </div>
       {/* Info */}
       <div className="min-w-0">
-        <p className="truncate text-base font-semibold text-zinc-50">{user.nombre}</p>
-        <p className="truncate text-sm text-zinc-400">{user.email}</p>
+        <p className="truncate text-base font-semibold text-[#2a2418]">{user.nombre}</p>
+        <p className="truncate text-sm text-[#8a7a60]">{user.email}</p>
         <div className="flex items-center gap-2 mt-1">
           <span className="font-mono text-[10px] uppercase tracking-wider" style={{ color: roleColor[user.role] ?? "#10b981" }}>
             {roleLabel[user.role] ?? user.role}
           </span>
-          {msg && <span className="text-[10px] text-zinc-400">{uploading ? "Subiendo…" : msg}</span>}
+          {msg && <span className="text-[10px] text-[#8a7a60]">{uploading ? "Subiendo…" : msg}</span>}
           {!msg && <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">· clic en 📷 para cambiar foto</span>}
         </div>
       </div>
@@ -288,11 +288,11 @@ export function PrivateWorkspace() {
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-transparent">
       <header
-        className={`pointer-events-none flex min-h-[5.25rem] shrink-0 flex-wrap items-center gap-4 border-b border-[#6e6ea8]/35 bg-gradient-to-r from-[#3d3d5e]/95 via-[#3a3a5c]/90 to-[#353552]/95 shadow-[0_4px_24px_rgba(0,0,0,0.2)] backdrop-blur-md ${PL_IMMERSIVE} pr-4 py-3`}
+        className={`pointer-events-none flex min-h-[5.25rem] shrink-0 flex-wrap items-center gap-4 border-b border-[#ddd8c4]/35 bg-gradient-to-r from-[var(--panel)] via-[var(--panel)] to-[var(--panel)] border-b border-[#ddd8c4] shadow-[0_2px_8px_rgba(0,0,0,0.08)] backdrop-blur-md ${PL_IMMERSIVE} pr-4 py-3`}
       >
         <div className="pointer-events-auto flex min-w-0 flex-1 items-center gap-3">
         <div className="min-w-0">
-          <p className="font-mono text-[10px] font-bold uppercase tracking-[0.22em] text-[#C8CCF0]">Zona privada</p>
+          <p className="font-mono text-[10px] font-bold uppercase tracking-[0.22em] text-[#2a2418]">Zona privada</p>
           <p className="hidden truncate text-[11px] text-zinc-500 sm:block">Cuenta · conexiones</p>
         </div>
         <nav className="flex min-w-0 flex-1 items-center gap-2.5 overflow-x-auto">
@@ -359,7 +359,7 @@ export function PrivateWorkspace() {
         <button
           type="button"
           onClick={persist}
-          className="avizor-profile-save-btn ml-auto shrink-0 rounded-xl border border-amber-300/45 bg-gradient-to-r from-[#ffd66b] via-[#C8CCF0] to-cyan-200 font-mono font-bold uppercase text-black shadow-[0_0_22px_rgba(255,214,107,0.4)] transition hover:scale-[1.02] hover:brightness-110"
+          className="avizor-profile-save-btn ml-auto shrink-0 rounded-xl border border-amber-300/45 bg-gradient-to-r from-[#ffd66b] via-[#b8860b] to-amber-300 font-mono font-bold uppercase text-black shadow-[0_0_22px_rgba(255,214,107,0.4)] transition hover:scale-[1.02] hover:brightness-110"
         >
           {saved ? "Guardado" : "Guardar"}
         </button>
@@ -467,7 +467,7 @@ function AccountPane({
         >
           <AvatarUpload />
 
-          <div className="mt-4 space-y-1 rounded-xl border border-emerald-500/25 bg-black/20 p-4">
+          <div className="mt-4 space-y-1 rounded-xl border border-emerald-500/25 bg-emerald-50/40 p-4">
             <Field label="Nombre" value={state.name} onChange={(value) => patch({ name: value })} />
             <Field
               label="Email"
@@ -512,7 +512,7 @@ function AccountPane({
             <button
               type="button"
               onClick={applyNewPassword}
-              className="mt-3 w-full rounded-lg border border-[#C8CCF0]/35 bg-[#C8CCF0]/10 py-2.5 font-mono text-[11px] font-semibold uppercase tracking-wide text-[#C8CCF0] transition hover:bg-[#C8CCF0]/18"
+              className="mt-3 w-full rounded-lg border border-[#1a56a0]/35 bg-[#1a56a0]/10 py-2.5 font-mono text-[11px] font-semibold uppercase tracking-wide text-[#2a2418] transition hover:bg-[#1a56a0]/12"
             >
               Actualizar contraseña
             </button>
@@ -531,25 +531,25 @@ function AccountPane({
           subtitle="Un plan · toda la plataforma"
         >
           <div className="avizor-card-gold-metal overflow-hidden rounded-xl border border-amber-500/25">
-            <div className="relative bg-gradient-to-br from-[#2a2840] via-[#32324a] to-[#252538] p-5">
+            <div className="relative bg-gradient-to-br from-[#faf8f2] via-[#f3f0e6] to-[#f0ead6] p-5">
               <div
                 className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_100%_0%,rgba(255,214,107,0.12),transparent_45%)]"
                 aria-hidden
               />
-              <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-amber-200/70">Tarifa estándar</p>
-              <p className="mt-1 text-lg font-semibold text-zinc-50">{PLATFORM_PLAN_NAME}</p>
+              <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#8a7a60]">Tarifa estándar</p>
+              <p className="mt-1 text-lg font-semibold text-[#2a2418]">{PLATFORM_PLAN_NAME}</p>
               <div className="mt-3 flex flex-wrap items-end gap-3">
-                <p className="font-mono text-4xl font-black tabular-nums tracking-tight text-[#ffd66b]">
+                <p className="font-mono text-4xl font-black tabular-nums tracking-tight text-[#b8860b]">
                   {PLATFORM_MONTHLY_EUR.toLocaleString("es-ES")}
-                  <span className="ml-1 text-lg font-semibold text-amber-200/80">€/mes</span>
+                  <span className="ml-1 text-lg font-semibold text-[#8a7a60]">€/mes</span>
                 </p>
-                <p className="text-xs text-zinc-400">IVA incluido según mercado · cobro mensual</p>
+                <p className="text-xs text-[#8a7a60]">IVA incluido según mercado · cobro mensual</p>
               </div>
               <ul className="mt-4 flex flex-wrap gap-2">
                 {PLAN_PERKS.map((perk) => (
                   <li
                     key={perk}
-                    className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-medium text-emerald-100/90"
+                    className="rounded-full border border-emerald-600/25 bg-emerald-50 px-2.5 py-1 text-[10px] font-medium text-emerald-700"
                   >
                     {perk}
                   </li>
@@ -558,11 +558,11 @@ function AccountPane({
             </div>
           </div>
 
-          <div className="mt-4 rounded-xl border border-emerald-500/35 bg-[#2e2e48]/90 p-4 shadow-[inset_0_0_24px_rgba(16,185,129,0.06)]">
+          <div className="mt-4 rounded-xl border border-emerald-500/35 bg-[var(--panel)]/90 p-4 shadow-[inset_0_0_24px_rgba(16,185,129,0.06)]">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-zinc-500">Estado</p>
-                <p className="mt-1 inline-flex items-center gap-2 text-lg font-semibold text-white">
+                <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#8a7a60]">Estado</p>
+                <p className="mt-1 inline-flex items-center gap-2 text-lg font-semibold text-[#2a2418]">
                   <span
                     className={`h-2.5 w-2.5 rounded-full ${
                       state.subscriptionStatus === "active" || state.subscriptionStatus === "trial"
@@ -574,8 +574,8 @@ function AccountPane({
                 </p>
               </div>
               <div className="text-right">
-                <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-zinc-500">Próxima renovación</p>
-                <p className="mt-1 text-sm font-medium text-zinc-100">{formatRenewalDate(state.renewalAt)}</p>
+                <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#8a7a60]">Próxima renovación</p>
+                <p className="mt-1 text-sm font-medium text-[#2a2418]">{formatRenewalDate(state.renewalAt)}</p>
               </div>
             </div>
 
@@ -599,9 +599,9 @@ function AccountPane({
                 <div className="mt-5 flex items-start gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/[0.07] p-3">
                   <span className="mt-0.5 text-lg">{isFree ? "🎁" : isTrial ? "⏱️" : "🏷️"}</span>
                   <div className="min-w-0 flex-1">
-                    <p className="font-mono text-[10px] uppercase tracking-wider text-emerald-400">Código activo</p>
-                    <p className="mt-0.5 font-mono text-sm font-semibold text-white">{state.appliedPromoCode}</p>
-                    <p className="mt-0.5 text-xs text-emerald-300/80">{benefit}</p>
+                    <p className="font-mono text-[10px] uppercase tracking-wider text-emerald-700">Código activo</p>
+                    <p className="mt-0.5 font-mono text-sm font-semibold text-[#2a2418]">{state.appliedPromoCode}</p>
+                    <p className="mt-0.5 text-xs text-emerald-700/80">{benefit}</p>
                   </div>
                   <button
                     type="button"
@@ -614,12 +614,12 @@ function AccountPane({
               );
             })()}
 
-            <div className="mt-4 rounded-lg border border-cyan-400/25 bg-gradient-to-r from-cyan-500/[0.08] to-[#C8CCF0]/5 p-3">
-              <p className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-cyan-200/90">
+            <div className="mt-4 rounded-lg border border-cyan-400/25 bg-gradient-to-r from-cyan-500/[0.08] to-[#1a56a0]/5 p-3">
+              <p className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-[#1a56a0]">
                 <BadgePercent className="h-3.5 w-3.5" aria-hidden />
                 {state.appliedPromoCode ? "Cambiar código promocional" : "Código promocional"}
               </p>
-              <p className="mt-1 text-[11px] text-zinc-400">
+              <p className="mt-1 text-[11px] text-[#8a7a60]">
                 Introduce tu código para activar el beneficio correspondiente — descuento, prueba gratuita o acceso gratuito indefinido.
               </p>
               <div className="mt-2 flex gap-2">
@@ -631,13 +631,13 @@ function AccountPane({
                   }}
                   onKeyDown={(e) => { if (e.key === "Enter") applyPromoCode(); }}
                   placeholder="TU-CÓDIGO"
-                  className="min-w-0 flex-1 rounded-lg border border-[#38384a] bg-[#3a3a5c] px-3 py-2.5 font-mono text-sm uppercase text-white outline-none ring-0 placeholder:text-zinc-600 focus:border-cyan-400/45 focus:shadow-[0_0_0_3px_rgba(34,211,238,0.12)]"
+                  className="min-w-0 flex-1 rounded-lg border border-[#ddd8c4] bg-[var(--panel)] px-3 py-2.5 font-mono text-sm uppercase text-[#2a2418] outline-none ring-0 placeholder:text-[#8a7a60]/60 focus:border-cyan-400/45 focus:shadow-[0_0_0_3px_rgba(34,211,238,0.12)]"
                 />
                 <button
                   type="button"
                   onClick={applyPromoCode}
                   disabled={!promoDraft.trim()}
-                  className="shrink-0 rounded-lg bg-gradient-to-r from-[#C8CCF0] to-cyan-200 px-4 font-mono text-[11px] font-bold uppercase tracking-wide text-black shadow-[0_0_16px_rgba(200,204,240,0.25)] disabled:opacity-40"
+                  className="shrink-0 rounded-lg bg-gradient-to-r from-[#1a56a0] to-blue-300 px-4 font-mono text-[11px] font-bold uppercase tracking-wide text-black shadow-[0_0_16px_rgba(200,204,240,0.25)] disabled:opacity-40"
                 >
                   Aplicar
                 </button>
@@ -649,12 +649,12 @@ function AccountPane({
               ) : null}
             </div>
 
-            <div className="mt-3 rounded-lg border border-white/[0.06] bg-black/20 p-3">
+            <div className="mt-3 rounded-lg border border-[#ddd8c4] bg-[var(--panel)] p-3">
               <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-zinc-500">Cuenta de facturación</p>
-              <p className="mt-1 text-sm font-medium text-zinc-100">{state.name}</p>
+              <p className="mt-1 text-sm font-medium text-[#2a2418]">{state.name}</p>
               <p className="text-xs text-zinc-500">{state.email}</p>
               <p className="mt-2 font-mono text-[10px] uppercase tracking-wide text-zinc-600">Pasarela</p>
-              <p className="text-sm text-zinc-300">{state.billingPlatform}</p>
+              <p className="text-sm text-[#8a7a60]">{state.billingPlatform}</p>
             </div>
           </div>
         </Panel>
@@ -673,9 +673,9 @@ function AccountHero({
   status: SubscriptionStatus;
 }) {
   return (
-    <header className="avizor-account-emerald-frame relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#3d3d5e] via-[#363658] to-[#2e2e48] px-5 py-5 md:px-7 md:py-6">
+    <header className="avizor-account-emerald-frame relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#3d3d5e] via-[#363658] to-[var(--panel)] px-5 py-5 md:px-7 md:py-6">
       <div
-        className="pointer-events-none absolute -right-8 -top-8 h-40 w-40 rounded-full bg-[#C8CCF0]/10 blur-3xl"
+        className="pointer-events-none absolute -right-8 -top-8 h-40 w-40 rounded-full bg-[#1a56a0]/10 blur-3xl"
         aria-hidden
       />
       <div
@@ -684,9 +684,9 @@ function AccountHero({
       />
       <div className="relative flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="font-mono text-[10px] font-bold uppercase tracking-[0.24em] text-[#C8CCF0]">Centro de cuenta</p>
+          <p className="font-mono text-[10px] font-bold uppercase tracking-[0.24em] text-[#2a2418]">Centro de cuenta</p>
           <h1 className="mt-1 text-xl font-semibold tracking-tight text-white md:text-2xl">Hola, {name.split(" ")[0]}</h1>
-          <p className="mt-1 text-sm text-zinc-400">{email}</p>
+          <p className="mt-1 text-sm text-[#8a7a60]">{email}</p>
         </div>
         <span className="inline-flex w-fit items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-100">
           <Sparkles className="h-3.5 w-3.5 text-emerald-300" aria-hidden />
@@ -799,7 +799,7 @@ function TradingProfilePane() {
         value={form[key]}
         onChange={(e) => setForm((p) => ({ ...p, [key]: e.target.value }))}
         placeholder={placeholder}
-        className="w-full rounded-lg border border-white/[0.12] bg-[#1a1a26] px-3 py-2 text-sm text-zinc-100 placeholder-zinc-600 focus:border-[#00ff87]/50 focus:outline-none focus:ring-1 focus:ring-[#00ff87]/20"
+        className="w-full rounded-lg border border-[#ddd8c4]/60 bg-[var(--background)] px-3 py-2 text-sm text-[#2a2418] placeholder-[#8a7a60] focus:border-[#1a56a0]/50 focus:outline-none focus:ring-1 focus:ring-[#1a56a0]/20"
       />
     </label>
   );
@@ -807,9 +807,9 @@ function TradingProfilePane() {
   if (loading) return <div className="p-8 text-zinc-500 text-sm">Cargando…</div>;
 
   return (
-    <div className="mx-auto max-w-2xl space-y-8 rounded-2xl border border-white/[0.07] bg-[#0d0d14] p-6 shadow-[0_4px_32px_rgba(0,0,0,0.6)] md:p-10">
+    <div className="mx-auto max-w-2xl space-y-8 rounded-2xl border border-[#ddd8c4]/60 bg-[var(--panel)] p-6 shadow-[0_4px_32px_rgba(0,0,0,0.6)] md:p-10">
       <div>
-        <h2 className="text-lg font-bold text-zinc-100">Perfil de Trading</h2>
+        <h2 className="text-lg font-bold text-[#2a2418]">Perfil de Trading</h2>
         <p className="mt-1 text-sm text-zinc-500">
           Estos datos se inyectan automáticamente en la Mesa de Analistas para que Viktor y Arthur
           calculen el riesgo y el R:R con tus parámetros reales.
@@ -827,8 +827,8 @@ function TradingProfilePane() {
               onClick={() => setForm((p) => ({ ...p, account_type: v }))}
               className={`rounded-lg border px-4 py-2 text-sm font-semibold transition ${
                 form.account_type === v
-                  ? "border-[#00ff87]/50 bg-[#00ff87]/10 text-[#c8ffe8]"
-                  : "border-white/[0.12] bg-[#1a1a26] text-zinc-400 hover:border-zinc-500 hover:bg-[#22223a]"
+                  ? "border-[#1a56a0]/50 bg-[#1a56a0]/10 text-[#1a56a0]"
+                  : "border-[#ddd8c4] bg-[var(--background)] text-[#8a7a60] hover:border-[#1a56a0]/40 hover:bg-[var(--panel)]"
               }`}
             >
               {v === "personal" ? "Cuenta propia" : "Cuenta fondeada / Prop firm"}
@@ -845,7 +845,7 @@ function TradingProfilePane() {
               onChange={(e) => setForm((p) => ({ ...p, funded_rules: e.target.value }))}
               rows={3}
               placeholder="Ej: FTMO 10K — máx 5% pérdida diaria, 10% pérdida total, objetivo 10%"
-              className="w-full rounded-lg border border-white/[0.12] bg-[#1a1a26] px-3 py-2 text-sm text-zinc-100 placeholder-zinc-600 focus:border-[#00ff87]/50 focus:outline-none resize-none"
+              className="w-full rounded-lg border border-[#ddd8c4]/60 bg-[var(--background)] px-3 py-2 text-sm text-[#2a2418] placeholder-[#8a7a60] focus:border-[#1a56a0]/50 focus:outline-none resize-none"
             />
           </label>
         )}
@@ -884,8 +884,8 @@ function TradingProfilePane() {
               onClick={() => setForm((p) => ({ ...p, trade_sesgo: v }))}
               className={`rounded-lg border px-4 py-2 text-sm font-semibold transition ${
                 form.trade_sesgo === v
-                  ? "border-[#00ff87]/50 bg-[#00ff87]/10 text-[#c8ffe8]"
-                  : "border-white/[0.12] bg-[#1a1a26] text-zinc-400 hover:border-zinc-500 hover:bg-[#22223a]"
+                  ? "border-[#1a56a0]/50 bg-[#1a56a0]/10 text-[#1a56a0]"
+                  : "border-[#ddd8c4] bg-[var(--background)] text-[#8a7a60] hover:border-[#1a56a0]/40 hover:bg-[var(--panel)]"
               }`}
             >
               {v === "long" ? "Solo largos" : v === "short" ? "Solo cortos" : "Ambos lados"}
@@ -896,7 +896,7 @@ function TradingProfilePane() {
 
       {msg && (
         <p className={`rounded-lg px-4 py-3 text-sm font-medium ${
-          msg.startsWith("✅") ? "bg-[#00ff87]/10 text-[#c8ffe8]" : "bg-red-500/10 text-red-300"
+          msg.startsWith("✅") ? "bg-emerald-100 text-emerald-700" : "bg-red-500/10 text-red-300"
         }`}>
           {msg}
         </p>
@@ -905,7 +905,7 @@ function TradingProfilePane() {
       <button
         type="button"
         onClick={save}
-        className="rounded-xl bg-[#00ff87] px-8 py-3 text-sm font-bold text-black transition hover:bg-[#00e87a] active:scale-95"
+        className="rounded-xl bg-[#1a56a0] px-8 py-3 text-sm font-bold text-white transition hover:bg-[#1a56a0]/90 active:scale-95"
       >
         Guardar perfil de trading
       </button>
@@ -953,10 +953,10 @@ function ConnectionPane({
       {/* ── App Móvil ── */}
       <ConnectionBlock title="App Móvil" subtitle="Companion en el móvil" live={mobileLive} liveLabel="Servidor activo" icon="📲">
         <StatusBadge live={mobileLive} onLabel="Servidor online" offLabel="Servidor offline" />
-        <p className="mt-2 text-xs leading-5 text-zinc-400">
+        <p className="mt-2 text-xs leading-5 text-[#8a7a60]">
           Abre la app en tu móvil desde la misma red. Necesita{" "}
-          <span className="font-mono text-zinc-300">npm run dev</span> en la carpeta{" "}
-          <span className="font-mono text-zinc-300">mobile</span>.
+          <span className="font-mono text-[#8a7a60]">npm run dev</span> en la carpeta{" "}
+          <span className="font-mono text-[#8a7a60]">mobile</span>.
         </p>
         <MobileAppWidget embedded />
       </ConnectionBlock>
@@ -970,7 +970,7 @@ function ConnectionPane({
         icon={<TelegramBrandIcon className="h-8 w-8 text-[#26A5E4]" />}
       >
         <StatusBadge live={telegramLive} onLabel="Canal activo" offLabel="Canal offline" />
-        <p className="mt-2 text-xs leading-5 text-zinc-400">
+        <p className="mt-2 text-xs leading-5 text-[#8a7a60]">
           Recibe señales, alertas de mercado y avisos de ejecución en tiempo real.
         </p>
         {/* Botón unirse al canal */}
@@ -997,7 +997,7 @@ function ConnectionPane({
         liveLabel="EA conectado"
         hideHeader
       >
-        <div className="overflow-hidden rounded-xl border border-[#00E5A0]/25 bg-[#080c12]/90 shadow-[0_0_28px_rgba(0,229,160,0.1)]">
+        <div className="overflow-hidden rounded-xl border border-[#ddd8c4] bg-[var(--panel)] shadow-[0_2px_8px_rgba(0,0,0,0.06)]">
           <Image
             src="/brand/avizorbot-perfil.jpg"
             alt="AvizorBot — halcón mecatrónico con lectura de mercado"
@@ -1008,14 +1008,14 @@ function ConnectionPane({
           />
         </div>
 
-        <p className="text-center text-xs leading-5 text-zinc-400">
+        <p className="text-center text-xs leading-5 text-[#8a7a60]">
           EA autónomo para MT5: compila en MetaEditor, arrastra al gráfico y opera con las reglas del
           panel AvizorBOT.
         </p>
 
         <div
           className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 ${
-            bridgeLive ? "border-emerald-500/40 bg-emerald-950/20" : "border-slate-700/50 bg-[#0A0E17]"
+            bridgeLive ? "border-emerald-500/40 bg-emerald-950/20" : "border-[#ddd8c4]/50 bg-[var(--background)]"
           }`}
         >
           <span
@@ -1035,7 +1035,7 @@ function ConnectionPane({
         <a
           href={AVIZORBOT_DOWNLOAD}
           download="AvizorBot.mq5"
-          className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#7EB2FF]/50 bg-gradient-to-b from-[#1a3358] to-[#0f1f38] py-3 text-sm font-bold text-[#c8e4ff] shadow-[0_0_18px_rgba(126,178,255,0.15)] transition hover:border-[#9ec9ff] hover:shadow-[0_0_24px_rgba(126,178,255,0.22)]"
+          className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#1a56a0]/50 bg-gradient-to-b from-[#1a56a0] to-[#1a56a0]/80 py-3 text-sm font-bold text-white shadow-[0_0_12px_rgba(26,86,160,0.2)] transition hover:from-[#1a56a0]/90 hover:border-[#1a56a0]"
         >
           <Download className="h-4 w-4 text-[#7EB2FF]" strokeWidth={2.25} />
           Descargar AvizorBot.mq5
@@ -1044,19 +1044,19 @@ function ConnectionPane({
 
         <Link
           href="/avizorbot"
-          className="text-center text-[11px] font-medium text-[#00E5A0]/90 underline-offset-2 hover:underline"
+          className="text-center text-[11px] font-medium text-[#1a56a0]/80 underline-offset-2 hover:underline"
         >
           Abrir panel AvizorBOT →
         </Link>
 
-        <details className="group rounded-lg border border-zinc-800/80 bg-zinc-950/30 px-3 py-2">
-          <summary className="cursor-pointer list-none text-[11px] font-medium text-zinc-500 marker:hidden group-open:text-zinc-400">
+        <details className="group rounded-lg border border-[#ddd8c4]/80 bg-[var(--background)]/30 px-3 py-2">
+          <summary className="cursor-pointer list-none text-[11px] font-medium text-zinc-500 marker:hidden group-open:text-[#8a7a60]">
             Puente web opcional (AvizorBridge)
           </summary>
           <a
             href={MQL5_SOURCE_DOWNLOAD}
             download="AvizorBridge.mq5"
-            className="mt-2 flex items-center gap-2 text-[11px] text-zinc-500 hover:text-zinc-300"
+            className="mt-2 flex items-center gap-2 text-[11px] text-zinc-500 hover:text-[#8a7a60]"
           >
             <Download className="h-3.5 w-3.5 shrink-0" />
             Descargar AvizorBridge.mq5
@@ -1069,7 +1069,7 @@ function ConnectionPane({
             onClick={() => {
               getMt5Status().then((s) => setBridgeLive(s.connected)).catch(() => setBridgeLive(false));
             }}
-            className="rounded-md border border-slate-600 py-2 font-mono text-[10px] uppercase tracking-wide text-zinc-400 transition hover:border-violet-500/40 hover:text-violet-300"
+            className="rounded-md border border-slate-600 py-2 font-mono text-[10px] uppercase tracking-wide text-[#8a7a60] transition hover:border-violet-500/40 hover:text-violet-300"
           >
             Actualizar
           </button>
@@ -1097,7 +1097,7 @@ function ConnectionPane({
             Prueba
           </button>
         </div>
-        {testMsg ? <p className="text-center font-mono text-[10px] text-zinc-300">{testMsg}</p> : null}
+        {testMsg ? <p className="text-center font-mono text-[10px] text-[#8a7a60]">{testMsg}</p> : null}
       </ConnectionBlock>
 
       {/* ── Email ── */}
@@ -1109,13 +1109,13 @@ function ConnectionPane({
         icon="✉️"
       >
         <StatusBadge live={emailLive} onLabel="SMTP configurado" offLabel="Sin configurar" />
-        <p className="mt-2 text-xs leading-5 text-zinc-400">
+        <p className="mt-2 text-xs leading-5 text-[#8a7a60]">
           Recibe señales de trading y alertas de mercado directamente en tu bandeja de entrada.
         </p>
 
         {/* Suscripción al canal de señales */}
-        <div className="mt-3 rounded-xl border border-zinc-700/50 bg-zinc-900/40 p-3">
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+        <div className="mt-3 rounded-xl border border-[#ddd8c4]/50 bg-[var(--panel)]/40 p-3">
+          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#8a7a60]">
             Suscribirse a señales
           </p>
           <div className="flex gap-2">
@@ -1124,7 +1124,7 @@ function ConnectionPane({
               placeholder="tu@email.com"
               value={emailInput}
               onChange={e => setEmailInput(e.target.value)}
-              className="min-w-0 flex-1 rounded-lg border border-zinc-700/60 bg-zinc-800/60 px-3 py-2 font-mono text-[11px] text-zinc-200 placeholder-zinc-600 outline-none focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/20"
+              className="min-w-0 flex-1 rounded-lg border border-[#ddd8c4]/60 bg-[#ddd8c4]/60 px-3 py-2 font-mono text-[11px] text-[#2a2418] placeholder-zinc-600 outline-none focus:border-[#1a56a0]/50 focus:ring-1 focus:ring-[#1a56a0]/20"
             />
             <button
               type="button"
@@ -1146,7 +1146,7 @@ function ConnectionPane({
             </button>
           </div>
           {emailSubMsg && (
-            <p className="mt-1.5 font-mono text-[10px] text-zinc-300">{emailSubMsg}</p>
+            <p className="mt-1.5 font-mono text-[10px] text-[#8a7a60]">{emailSubMsg}</p>
           )}
           {emailSubCount > 0 && (
             <p className="mt-1.5 font-mono text-[10px] text-zinc-500">
@@ -1156,13 +1156,13 @@ function ConnectionPane({
         </div>
 
         {/* Config SMTP (colapsable) */}
-        <details className="group mt-2 rounded-lg border border-zinc-800/80 bg-zinc-950/30 px-3 py-2">
-          <summary className="cursor-pointer list-none text-[11px] font-medium text-zinc-500 marker:hidden group-open:text-zinc-400">
+        <details className="group mt-2 rounded-lg border border-[#ddd8c4]/80 bg-[var(--background)]/30 px-3 py-2">
+          <summary className="cursor-pointer list-none text-[11px] font-medium text-zinc-500 marker:hidden group-open:text-[#8a7a60]">
             ⚙️ Configuración SMTP {emailLive ? "(activo)" : "(sin configurar)"}
           </summary>
           <div className="mt-3 space-y-2 text-[11px] text-zinc-500">
             <p className="leading-5">Usa Gmail con App Password, Hostinger, o cualquier SMTP.</p>
-            <div className="rounded-lg bg-zinc-900/60 p-2 font-mono text-[10px] leading-6 text-zinc-400">
+            <div className="rounded-lg bg-[var(--panel)]/60 p-2 font-mono text-[10px] leading-6 text-[#8a7a60]">
               <div><span className="text-zinc-600">Host:</span> smtp.gmail.com</div>
               <div><span className="text-zinc-600">Port:</span> 587 (TLS) · 465 (SSL)</div>
               <div><span className="text-zinc-600">User:</span> tu@gmail.com</div>
@@ -1194,12 +1194,12 @@ function ConnectionPane({
                     }
                     setTimeout(() => setEmailTestMsg(null), 5000);
                   }}
-                  className="w-full rounded-md border border-zinc-600 py-1.5 font-mono text-[10px] uppercase tracking-wide text-zinc-400 transition hover:border-blue-500/40 hover:text-blue-300"
+                  className="w-full rounded-md border border-[#ddd8c4] py-1.5 font-mono text-[10px] uppercase tracking-wide text-[#8a7a60] transition hover:border-blue-500/40 hover:text-blue-300"
                 >
                   Enviar email de prueba
                 </button>
                 {emailTestMsg && (
-                  <p className="mt-1 font-mono text-[10px] text-zinc-300">{emailTestMsg}</p>
+                  <p className="mt-1 font-mono text-[10px] text-[#8a7a60]">{emailTestMsg}</p>
                 )}
               </div>
             )}
@@ -1212,7 +1212,7 @@ function ConnectionPane({
 
 function StatusBadge({ live, onLabel, offLabel }: { live: boolean; onLabel: string; offLabel: string }) {
   return (
-    <div className={`flex items-center gap-2 rounded-lg border px-3 py-2 ${live ? "border-emerald-500/30 bg-emerald-950/20" : "border-slate-700/50 bg-slate-900/30"}`}>
+    <div className={`flex items-center gap-2 rounded-lg border px-3 py-2 ${live ? "border-emerald-500/30 bg-emerald-50/40" : "border-[#ddd8c4]/60 bg-[var(--background)]"}`}>
       <span className="relative flex h-2.5 w-2.5 shrink-0">
         {live && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-50" />}
         <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${live ? "bg-emerald-400 shadow-[0_0_6px_2px_rgba(52,211,153,0.5)]" : "bg-zinc-600"}`} />
@@ -1289,7 +1289,7 @@ function ConnField({
         value={value}
         placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
-        className={`mt-1 w-full rounded-md border border-slate-700/70 bg-[#0A0E17] px-3 py-2 text-sm text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-accent-500/45 focus:ring-1 focus:ring-accent-500/20 ${
+        className={`mt-1 w-full rounded-md border border-slate-700/70 bg-[var(--background)] px-3 py-2 text-sm text-[#2a2418] outline-none placeholder:text-[#8a7a60]/60 focus:border-accent-500/45 focus:ring-1 focus:ring-accent-500/20 ${
           mono ? "font-mono" : ""
         }`}
       />
@@ -1314,7 +1314,7 @@ function ConnSelect({
       <select
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="mt-1 w-full rounded-md border border-slate-700/70 bg-[#0A0E17] px-3 py-2 font-mono text-sm text-zinc-100 outline-none focus:border-sky-500/45"
+        className="mt-1 w-full rounded-md border border-slate-700/70 bg-[var(--background)] px-3 py-2 font-mono text-sm text-[#2a2418] outline-none focus:border-sky-500/45"
       >
         {options.map((item) => (
           <option key={item.value} value={item.value}>
@@ -1400,7 +1400,7 @@ function CancelSubscriptionButton() {
 
   if (msg) {
     return (
-      <p className="mt-4 rounded-lg border border-zinc-700 bg-zinc-800/60 px-3 py-2.5 text-xs text-zinc-300">
+      <p className="mt-4 rounded-lg border border-[#ddd8c4] bg-[#ddd8c4]/60 px-3 py-2.5 text-xs text-[#8a7a60]">
         {msg}
       </p>
     );
@@ -1415,7 +1415,7 @@ function CancelSubscriptionButton() {
         <div className="flex gap-2">
           <button
             onClick={() => setConfirm(false)}
-            className="flex-1 rounded-lg border border-zinc-600 py-2 text-xs text-zinc-400 transition-colors hover:border-zinc-500 hover:text-zinc-200"
+            className="flex-1 rounded-lg border border-[#ddd8c4] py-2 text-xs text-[#8a7a60] transition-colors hover:border-zinc-500 hover:text-[#2a2418]"
           >
             No, mantener
           </button>
@@ -1434,7 +1434,7 @@ function CancelSubscriptionButton() {
   return (
     <button
       onClick={() => setConfirm(true)}
-      className="mt-4 w-full rounded-lg border border-zinc-700/60 py-2 text-xs text-zinc-500 transition-colors hover:border-red-500/40 hover:text-red-400"
+      className="mt-4 w-full rounded-lg border border-[#ddd8c4]/60 py-2 text-xs text-zinc-500 transition-colors hover:border-red-500/40 hover:text-red-400"
     >
       Cancelar suscripción
     </button>
@@ -1456,10 +1456,10 @@ function Panel({
 }) {
   const shell =
     variant === "profile"
-      ? "avizor-account-emerald-frame bg-gradient-to-br from-[#3d3d5e]/95 via-[#3a3a5c] to-[#2e2e48]"
+      ? "avizor-account-emerald-frame bg-gradient-to-br from-[#b8860b]/20 via-[var(--panel)] to-[var(--background)]"
       : variant === "billing"
-        ? "avizor-account-emerald-frame bg-gradient-to-br from-[#353552] via-[#3a3a5c] to-[#2a2a42]"
-        : "border border-[#38384a] bg-[#3a3a5c]";
+        ? "avizor-account-emerald-frame bg-gradient-to-br from-[#b8860b]/20 via-[var(--panel)] to-[var(--background)]"
+        : "border border-[#ddd8c4] bg-[var(--panel)]";
 
   return (
     <section className={`rounded-2xl p-5 md:p-6 ${shell}`}>
@@ -1468,7 +1468,7 @@ function Panel({
           <span className="rounded-lg border border-emerald-400/40 bg-emerald-500/10 p-1.5 text-emerald-200">{icon}</span>
           {title}
         </h2>
-        {subtitle ? <p className="mt-1.5 text-xs text-zinc-400">{subtitle}</p> : null}
+        {subtitle ? <p className="mt-1.5 text-xs text-[#8a7a60]">{subtitle}</p> : null}
       </div>
       <div className="mt-4">{children}</div>
     </section>
@@ -1502,14 +1502,14 @@ function TimezoneField({
   const inList = TIMEZONE_OPTIONS.some((opt) => opt.value === value);
   return (
     <label className="mt-3 block">
-      <span className="flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
+      <span className="flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8a7a60]">
         <Clock className="h-3 w-3" aria-hidden />
         Zona horaria (reloj y mapa global)
       </span>
       <select
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="mt-1.5 w-full rounded-lg border border-white/[0.08] bg-[#252538]/90 px-3 py-2.5 text-sm text-zinc-100 outline-none transition focus:border-[#C8CCF0]/45 focus:shadow-[0_0_0_3px_rgba(200,204,240,0.12)]"
+        className="mt-1.5 w-full rounded-lg border border-white/[0.08] bg-[var(--panel)] px-3 py-2.5 text-sm text-[#2a2418] outline-none transition focus:border-[#1a56a0]/45 focus:shadow-[0_0_0_3px_rgba(26,86,160,0.12)]"
       >
         {!inList && value ? (
           <option value={value}>{value}</option>
@@ -1545,7 +1545,7 @@ function Field({
 }) {
   return (
     <label className="mt-3 block">
-      <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">{label}</span>
+      <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8a7a60]">{label}</span>
       <FieldInputWrap>
         {adornment ? <span className="absolute left-3 top-1/2 z-[1] -translate-y-1/2">{adornment}</span> : null}
         <input
@@ -1553,7 +1553,7 @@ function Field({
           value={value}
           placeholder={placeholder}
           onChange={(event) => onChange(event.target.value)}
-          className={`mt-1.5 w-full rounded-lg border border-white/[0.08] bg-[#252538]/90 py-2.5 text-sm text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-[#C8CCF0]/45 focus:shadow-[0_0_0_3px_rgba(200,204,240,0.12)] ${
+          className={`mt-1.5 w-full rounded-lg border border-white/[0.08] bg-[var(--panel)] py-2.5 text-sm text-[#2a2418] outline-none transition placeholder:text-[#8a7a60]/60 focus:border-[#1a56a0]/45 focus:shadow-[0_0_0_3px_rgba(26,86,160,0.12)] ${
             adornment ? "pl-9 pr-3" : "px-3"
           }`}
         />
@@ -1577,7 +1577,7 @@ function AdminPane() {
       </div>
       <div>
         <h2 className="mb-1 text-lg font-bold text-white">Panel de Administración</h2>
-        <p className="text-sm text-zinc-400">
+        <p className="text-sm text-[#8a7a60]">
           El panel completo incluye Motor IA, Cascada, Clientes, Finanzas, Embajadores, Datos externos, Visitantes, Sistema y más.
         </p>
       </div>
@@ -1588,7 +1588,7 @@ function AdminPane() {
         <LayoutDashboard className="h-4 w-4" />
         Abrir panel completo
       </a>
-      <p className="text-[11px] text-zinc-600">También accesible desde <code className="text-zinc-400">/admin</code></p>
+      <p className="text-[11px] text-zinc-600">También accesible desde <code className="text-[#8a7a60]">/admin</code></p>
     </div>
   );
 }

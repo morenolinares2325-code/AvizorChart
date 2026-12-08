@@ -72,7 +72,8 @@ export type DrawToolId =
   | "volume_profile_anchored"
   | "price_range"
   | "date_range"
-  | "date_price_range";
+  | "date_price_range"
+  | "emoji_sticker";
 
 export type DrawGroupId =
   | "cursor"
@@ -82,6 +83,7 @@ export type DrawGroupId =
   | "shapes"
   | "waves"
   | "text"
+  | "emoji"
   | "forecast"
   | "magnet"
   | "lock";
@@ -114,6 +116,13 @@ export interface UserDrawing {
   complete: boolean;
 }
 
+export const EMOJI_STICKERS: string[] = [
+  "🚀", "🔥", "💎", "📈", "📉", "💰", "🎯", "⚠️",
+  "✅", "❌", "⭐", "🔔", "🐂", "🐻", "🧲", "🛑",
+  "🟢", "🔴", "🟡", "💡", "🧠", "👀", "🙌", "😀",
+  "😱", "😡", "🤑", "📌", "📍", "🔒", "🔓", "⏰",
+];
+
 export const DRAW_PALETTE = [
   { id: "white", color: "#FFFFFF", label: "Blanco" },
   { id: "zinc-200", color: "#E4E4E7", label: "Gris claro" },
@@ -138,6 +147,16 @@ export const STROKE_PRESETS = [
   { id: "mid", width: 2, label: "Medio" },
   { id: "thick", width: 4, label: "Grueso" },
 ] as const;
+
+export const EMOJI_SIZE_PRESETS = [
+  { id: "sm", width: 18, label: "Pequeño" },
+  { id: "md", width: 26, label: "Medio" },
+  { id: "lg", width: 38, label: "Grande" },
+  { id: "xl", width: 52, label: "Muy grande" },
+] as const;
+
+export const EMOJI_MIN_SIZE = 12;
+export const EMOJI_MAX_SIZE = 72;
 
 export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 
@@ -302,6 +321,20 @@ export const DRAW_GROUPS: DrawGroupDef[] = [
     ],
   },
   {
+    id: "emoji",
+    label: "Emoticonos",
+    title: "Emoticonos y stickers",
+    flyout: true,
+    sections: [
+      {
+        title: "Emoticonos",
+        tools: [
+          { id: "emoji_sticker", label: "Colocar emoticono", hint: "Elige uno y haz clic en el gráfico", capture: "clicks", clicks: 1 },
+        ],
+      },
+    ],
+  },
+  {
     id: "forecast",
     label: "Proyección",
     title: "Previsión, volumen y medidores",
@@ -407,6 +440,7 @@ export const TOOL_COLOR: Record<string, string> = {
   shapes: "#c4b5fd",
   waves: "#4ade80",
   text: "#e4e4e7",
+  emoji: "#FFD700",
   forecast: "#C8CCF0",
 };
 

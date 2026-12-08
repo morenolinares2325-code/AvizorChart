@@ -210,7 +210,7 @@ export function TradingBattleBracketSchematic({
   const finalOpen = isBracketRoundOpen("final", state);
 
   return (
-    <section className="avizor-league-lobby-panel overflow-x-auto border-[#6e6ea8]/40 p-3 sm:p-4">
+    <section className="avizor-league-lobby-panel overflow-x-auto border-[#ddd8c4]/40 p-3 sm:p-4">
       <p className="mb-1 text-center text-xs text-zinc-400">
         Solo <span className="text-amber-200/90">{currentRoundLabel}</span> está activa. Al cerrar la
         fase, los clasificados (incluido tú si ganas) rellenan la siguiente columna.

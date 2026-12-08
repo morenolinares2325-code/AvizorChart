@@ -55,16 +55,16 @@ export function CarteraAssetDetailDrawer({ row, onClose }: CarteraAssetDetailDra
 
   return (
     <div
-      className="fixed inset-x-0 bottom-0 top-14 z-[80] flex flex-col bg-[#0A0E17]"
+      className="fixed inset-x-0 bottom-0 top-14 z-[80] flex flex-col bg-[#faf8f2]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="cartera-detail-title"
     >
-      <header className="flex shrink-0 items-center gap-4 border-b border-slate-800 bg-[#0A0E17]/95 px-4 py-3 backdrop-blur-sm sm:px-6">
+      <header className="flex shrink-0 items-center gap-4 border-b border-[#ddd8c4] bg-[#faf8f2]/95 px-4 py-3 backdrop-blur-sm sm:px-6">
         <button
           type="button"
           onClick={onClose}
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-700/80 text-zinc-400 transition hover:border-slate-500 hover:bg-white/[0.04] hover:text-white"
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#ddd8c4]/80 text-[#8a7a60] transition hover:border-[#ddd8c4] hover:bg-white/[0.04] hover:text-white"
           aria-label="Cerrar y volver a la lista"
           title="Cerrar"
         >
@@ -98,7 +98,7 @@ export function CarteraAssetDetailDrawer({ row, onClose }: CarteraAssetDetailDra
           </div>
 
           <dl className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
-            <div className="rounded-lg border border-slate-800 bg-[#0D1322] px-3 py-2.5">
+            <div className="rounded-lg border border-[#ddd8c4] bg-[#f3f0e6] px-3 py-2.5">
               <dt className="font-mono text-[9px] uppercase tracking-[0.14em] text-zinc-600">Score</dt>
               <dd className="mt-1">
                 <ScoreCell score={row.score} />
@@ -113,31 +113,31 @@ export function CarteraAssetDetailDrawer({ row, onClose }: CarteraAssetDetailDra
                 ["ATR", `${row.atrPct.toFixed(1)}%`],
               ] as const
             ).map(([label, value]) => (
-              <div key={label} className="rounded-lg border border-slate-800 bg-[#0D1322] px-3 py-2.5">
+              <div key={label} className="rounded-lg border border-[#ddd8c4] bg-[#f3f0e6] px-3 py-2.5">
                 <dt className="font-mono text-[9px] uppercase tracking-[0.14em] text-zinc-600">{label}</dt>
-                <dd className="mt-1 font-mono text-sm text-zinc-200">{value}</dd>
+                <dd className="mt-1 font-mono text-sm text-[#2a2418]">{value}</dd>
               </div>
             ))}
           </dl>
 
           <div className="grid gap-6 lg:grid-cols-2">
-            <section className="rounded-xl border border-slate-800 bg-[#0D1322] p-5 sm:p-6">
+            <section className="rounded-xl border border-[#ddd8c4] bg-[#f3f0e6] p-5 sm:p-6">
               <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-accent-500/90">
                 Insights · Mesa de Agentes
               </p>
-              <ul className="mt-4 space-y-4 text-base leading-7 text-zinc-300">
+              <ul className="mt-4 space-y-4 text-base leading-7 text-[#2a2418]/80">
                 {bullets.map((line) => (
                   <li key={line} className="border-l-[3px] border-accent-500/35 pl-4">
                     {line}
                   </li>
                 ))}
               </ul>
-              <ul className="mt-6 space-y-4 border-t border-slate-800 pt-5">
+              <ul className="mt-6 space-y-4 border-t border-[#ddd8c4] pt-5">
                 {agents.map((agent) => (
-                  <li key={agent.id} className="rounded-lg border border-slate-800/80 bg-[#0A0E17] px-3 py-3">
-                    <p className="text-sm text-zinc-300">
+                  <li key={agent.id} className="rounded-lg border border-[#ddd8c4]/80 bg-[#faf8f2] px-3 py-3">
+                    <p className="text-sm text-[#2a2418]/80">
                       <span className="font-mono text-[10px] text-accent-500/80">{agent.code}</span>{" "}
-                      <span className="font-medium text-zinc-200">{agent.name}</span>
+                      <span className="font-medium text-[#2a2418]">{agent.name}</span>
                     </p>
                     <p className="mt-1.5 text-sm leading-6 text-zinc-500">{agent.focus.slice(0, 200)}…</p>
                   </li>
@@ -146,38 +146,38 @@ export function CarteraAssetDetailDrawer({ row, onClose }: CarteraAssetDetailDra
             </section>
 
             <div className="flex flex-col gap-6">
-              <section className="rounded-xl border border-slate-800 bg-[#0D1322] p-5 sm:p-6">
+              <section className="rounded-xl border border-[#ddd8c4] bg-[#f3f0e6] p-5 sm:p-6">
                 <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-zinc-500">
                   Patrón y objetivos
                 </p>
-                <p className="mt-3 text-lg font-medium text-zinc-100">{row.desk.pattern}</p>
+                <p className="mt-3 text-lg font-medium text-[#2a2418]">{row.desk.pattern}</p>
                 <p className="mt-2 text-sm leading-6 text-zinc-500">{row.desk.moment}</p>
                 <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                  <div className="rounded-lg border border-slate-800 bg-[#0A0E17] px-4 py-3">
+                  <div className="rounded-lg border border-[#ddd8c4] bg-[#faf8f2] px-4 py-3">
                     <p className="font-mono text-[9px] uppercase tracking-wide text-zinc-600">Target</p>
                     <p className="mt-1 font-mono text-xl text-accent-400">{formatDeskPrice(row.desk.target)}</p>
                   </div>
-                  <div className="rounded-lg border border-slate-800 bg-[#0A0E17] px-4 py-3 sm:col-span-2 lg:col-span-1">
+                  <div className="rounded-lg border border-[#ddd8c4] bg-[#faf8f2] px-4 py-3 sm:col-span-2 lg:col-span-1">
                     <p className="font-mono text-[9px] uppercase tracking-wide text-zinc-600">Vigilancia</p>
-                    <p className="mt-1 text-sm leading-6 text-zinc-400">{row.desk.nextWatch}</p>
+                    <p className="mt-1 text-sm leading-6 text-[#8a7a60]">{row.desk.nextWatch}</p>
                   </div>
                 </div>
                 <div className="mt-4 flex flex-wrap gap-2">
-                  <span className="rounded-md border border-slate-700/80 bg-[#0A0E17] px-2.5 py-1 font-mono text-[10px] uppercase text-zinc-400">
+                  <span className="rounded-md border border-[#ddd8c4]/80 bg-[#faf8f2] px-2.5 py-1 font-mono text-[10px] uppercase text-[#8a7a60]">
                     Señal {row.desk.signal}
                   </span>
                   <span className="rounded-md border border-accent-500/25 bg-accent-500/10 px-2.5 py-1 font-mono text-[10px] uppercase text-accent-300">
                     {row.recommendationLabel}
                   </span>
                   {row.sector ? (
-                    <span className="rounded-md border border-slate-700/80 px-2.5 py-1 text-[10px] text-zinc-500">
+                    <span className="rounded-md border border-[#ddd8c4]/80 px-2.5 py-1 text-[10px] text-zinc-500">
                       {row.sector}
                     </span>
                   ) : null}
                 </div>
               </section>
 
-              <section className="rounded-xl border border-slate-800 bg-[#0D1322] p-5 sm:p-6">
+              <section className="rounded-xl border border-[#ddd8c4] bg-[#f3f0e6] p-5 sm:p-6">
                 <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-zinc-500">Alertas rápidas</p>
                 <p className="mt-1 text-sm text-zinc-500">
                   Precio y cambio de señal Mesa · sincronizado con el motor del gráfico.
@@ -191,11 +191,11 @@ export function CarteraAssetDetailDrawer({ row, onClose }: CarteraAssetDetailDra
         </div>
       </div>
 
-      <footer className="flex shrink-0 flex-col gap-2 border-t border-slate-800 bg-[#0A0E17]/95 px-4 py-4 backdrop-blur-sm sm:flex-row sm:justify-center sm:px-6">
+      <footer className="flex shrink-0 flex-col gap-2 border-t border-[#ddd8c4] bg-[#faf8f2]/95 px-4 py-4 backdrop-blur-sm sm:flex-row sm:justify-center sm:px-6">
         <button
           type="button"
           onClick={openChart}
-          className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-md bg-[#C8CCF0] font-mono text-[11px] font-semibold uppercase tracking-wide text-black sm:max-w-xs"
+          className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-md bg-[#1a56a0] font-mono text-[11px] font-semibold uppercase tracking-wide text-[#2a2418] sm:max-w-xs"
         >
           <LineChart className="h-4 w-4" />
           Abrir en Mega Gráfico

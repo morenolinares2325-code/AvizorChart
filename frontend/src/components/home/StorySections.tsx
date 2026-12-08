@@ -3,6 +3,7 @@ import React from "react";
 import { AvizorBotHomePromo } from "@/components/home/AvizorBotHomePromo";
 import { SectionAgentBoost } from "@/components/home/SectionAgentBoost";
 import { TeamSection } from "@/components/home/TeamSection";
+import { MacroPulse } from "@/components/home/MacroPulse";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import {
@@ -36,7 +37,7 @@ import { LIVE_CHANNELS } from "@/components/news/newsTheme";
 import { CARD_GOLD_METAL, CARD_HOME_COOKIE, TEXT_GOLD_METAL } from "@/lib/uiClasses";
 
 /* ─── Paleta base del proyecto ─────────────────────────────────────────────── */
-// bg:#2e2e48  panel:#3a3a5c  border:#6e6ea8  accent:#d0d4f8
+// Paleta Marfil Dorado — bg:var(--background) panel:var(--panel) border:var(--border) accent:var(--accent)
 // Todos los fondos son variantes gris-púrpura, sin azul.
 
 /* ─── Card glassmorphism + marco oro metalizado ───────────────────────────── */
@@ -57,7 +58,7 @@ function SecNumber({ n }: { n: string }) {
   return (
     <span
       aria-hidden
-      className="pointer-events-none absolute right-6 top-1/2 -translate-y-1/2 select-none font-black leading-none text-[#d0d4f8]"
+      className="pointer-events-none absolute right-6 top-1/2 -translate-y-1/2 select-none font-black leading-none text-[#1a56a0]"
       style={{ fontSize: "clamp(100px, 14vw, 180px)", opacity: 0.03 }}
     >
       {n}
@@ -71,7 +72,7 @@ function DividerLine() {
     <div
       aria-hidden
       className="mb-5 h-[3px] w-12 rounded-full"
-      style={{ background: "linear-gradient(90deg,#d0d4f8,rgba(208,212,248,0.15))" }}
+      style={{ background: "linear-gradient(90deg,var(--gold),rgba(184,134,11,0.15))" }}
     />
   );
 }
@@ -89,7 +90,7 @@ function SectionKicker({ children }: { children: string }) {
 
 function SectionTitle({ children }: { children: string }) {
   return (
-    <h2 className="mt-3 max-w-3xl cursor-default text-3xl font-semibold tracking-tight text-zinc-50 md:text-4xl">
+    <h2 className="mt-3 max-w-3xl cursor-default text-3xl font-semibold tracking-tight text-[#2a2418] md:text-4xl">
       {children}
     </h2>
   );
@@ -97,7 +98,7 @@ function SectionTitle({ children }: { children: string }) {
 
 function SectionLead({ children }: { children: string }) {
   return (
-    <p className="mt-4 max-w-3xl text-sm leading-relaxed text-zinc-400 md:text-[15px]">
+    <p className="mt-4 max-w-3xl text-sm leading-relaxed text-[#8a7a60] md:text-[15px]">
       {children}
     </p>
   );
@@ -109,12 +110,12 @@ function SectionHead({ children }: { children: ReactNode }) {
 
 /* ─── Botones ─────────────────────────────────────────────────────────────── */
 const btnSolid =
-  "inline-flex items-center gap-2 rounded-full bg-[#d0d4f8] px-5 py-2.5 text-sm font-bold text-[#1a1a2e] " +
-  "shadow-[0_0_24px_rgba(208,212,248,0.3)] transition hover:-translate-y-0.5 hover:shadow-[0_0_36px_rgba(208,212,248,0.45)]";
+  "inline-flex items-center gap-2 rounded-full bg-[#1a56a0] px-5 py-2.5 text-sm font-bold text-white " +
+  "shadow-[0_0_24px_rgba(26,86,160,0.25)] transition hover:-translate-y-0.5 hover:shadow-[0_0_36px_rgba(26,86,160,0.40)]";
 
 const btnGhost =
-  "inline-flex items-center gap-2 rounded-full border border-[#6e6ea8]/60 px-5 py-2.5 text-sm font-medium " +
-  "text-zinc-300 transition hover:border-[#d0d4f8]/40 hover:text-zinc-50";
+  "inline-flex items-center gap-2 rounded-full border border-[#ddd8c4] px-5 py-2.5 text-sm font-medium " +
+  "text-[#8a7a60] transition hover:border-[#1a56a0]/50 hover:text-[#1a56a0]";
 
 /* ─── Datos ───────────────────────────────────────────────────────────────── */
 const SCREEN_CARDS: { title: string; body: string; icon: LucideIcon; tag: string; num: string }[] = [
@@ -137,11 +138,11 @@ const SCREEN_CARDS: { title: string; body: string; icon: LucideIcon; tag: string
 ];
 
 /* ─── Fondos de sección (variantes de la paleta gris-púrpura) ─────────────── */
-const BG_DARK = "linear-gradient(160deg,#22223a 0%,#2a2a46 55%,#1e1e36 100%)";
-const BG_MID  = "linear-gradient(160deg,#282848 0%,#32325a 60%,#242240 100%)";
+const BG_DARK = "linear-gradient(160deg,#f3f0e6 0%,#faf8f2 55%,#ede9db 100%)";
+const BG_MID  = "linear-gradient(160deg,#f8f6ef 0%,#fdf9f3 60%,#f2eee0 100%)";
 
-const SECTION_INNER = "mx-auto max-w-[1600px] px-4 py-16 md:py-20 lg:py-24";
-const SECTION_INNER_LEAGUE = "mx-auto max-w-[1600px] px-4 py-10 md:py-12 lg:py-14";
+const SECTION_INNER = "mx-auto max-w-[1600px] px-4 py-10 md:py-12 lg:py-14";
+const SECTION_INNER_LEAGUE = "mx-auto max-w-[1600px] px-4 py-8 md:py-10 lg:py-12";
 
 const LEAGUE_CHIP_TONES = [
   "border-emerald-500/30 bg-emerald-500/10 text-emerald-100/90",
@@ -171,7 +172,7 @@ function leagueVarietyChips(t: ActiveTournament): string[] {
   if (map[t.id]) return map[t.id];
   return [t.difficulty, "Ranking en vivo", "Paper trading"];
 }
-const SECTION_BORDER = "border-b border-[#6e6ea8]/40";
+const SECTION_BORDER = "border-b border-[#ddd8c4]/40";
 
 function TournamentCarousel({ tournaments, cardClass, leagueVarietyChips }: {
   tournaments: typeof ACTIVE_TOURNAMENTS;
@@ -204,17 +205,17 @@ function TournamentCarousel({ tournaments, cardClass, leagueVarietyChips }: {
               >
                 <Shimmer />
                 <div
-                  className="relative h-[5.25rem] w-full shrink-0 bg-zinc-900 bg-cover bg-center sm:h-[5.75rem]"
+                  className="relative h-[5.25rem] w-full shrink-0 bg-[#ddd8c4] bg-cover bg-center sm:h-[5.75rem]"
                   style={{ backgroundImage: `url(${t.coverImage})` }}
                 >
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#0b0b14]/92 via-[#0b0b14]/35 to-transparent" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[var(--background)]/90 via-[var(--background)]/35 to-transparent" />
                   <span className="absolute left-2.5 top-2 rounded-full border border-bull/35 bg-[#0b0b14]/70 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-bull backdrop-blur-sm">
                     {t.status === "live" ? "En vivo" : "Inscripción"}
                   </span>
                 </div>
                 <div className="flex flex-1 flex-col p-3 sm:p-3.5">
-                  <h3 className="line-clamp-2 text-sm font-bold leading-snug text-zinc-100">{t.title}</h3>
-                  <p className="mt-1 line-clamp-1 text-[11px] leading-snug text-zinc-500">{t.subtitle}</p>
+                  <h3 className="line-clamp-2 text-sm font-bold leading-snug text-[#2a2418]">{t.title}</h3>
+                  <p className="mt-1 line-clamp-1 text-[11px] leading-snug text-[#9a8a70]">{t.subtitle}</p>
                   <div className="mt-2 flex flex-wrap gap-1">
                     {chips.map((chip, i) => (
                       <span key={chip} className={`rounded-full border px-1.5 py-0.5 text-[9px] font-medium leading-tight ${LEAGUE_CHIP_TONES[i % LEAGUE_CHIP_TONES.length]}`}>{chip}</span>
@@ -227,11 +228,11 @@ function TournamentCarousel({ tournaments, cardClass, leagueVarietyChips }: {
         </div>
       </div>
       <div className="mt-3 flex items-center justify-end gap-2">
-        <button onClick={prev} disabled={!canPrev} className={`flex h-7 w-7 items-center justify-center rounded-full border transition ${canPrev ? "border-white/15 bg-white/5 text-zinc-300 hover:border-white/25" : "border-white/5 text-zinc-600 cursor-not-allowed"}`}>
+        <button onClick={prev} disabled={!canPrev} className={`flex h-7 w-7 items-center justify-center rounded-full border transition ${canPrev ? "border-[#ddd8c4] bg-[var(--panel)] text-[#8a7a60] hover:border-[#b8860b]" : "border-[#ddd8c4]/40 text-[#c0b090]/50 cursor-not-allowed"}`}>
           <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M15 18l-6-6 6-6"/></svg>
         </button>
-        <span className="font-mono text-[10px] text-zinc-600">{idx + 1}–{Math.min(idx + visible, total)} / {total}</span>
-        <button onClick={next} disabled={!canNext} className={`flex h-7 w-7 items-center justify-center rounded-full border transition ${canNext ? "border-white/15 bg-white/5 text-zinc-300 hover:border-white/25" : "border-white/5 text-zinc-600 cursor-not-allowed"}`}>
+        <span className="font-mono text-[10px] text-[#b0a090]">{idx + 1}–{Math.min(idx + visible, total)} / {total}</span>
+        <button onClick={next} disabled={!canNext} className={`flex h-7 w-7 items-center justify-center rounded-full border transition ${canNext ? "border-[#ddd8c4] bg-[var(--panel)] text-[#8a7a60] hover:border-[#b8860b]" : "border-[#ddd8c4]/40 text-[#c0b090]/50 cursor-not-allowed"}`}>
           <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M9 18l6-6-6-6"/></svg>
         </button>
       </div>
@@ -244,6 +245,9 @@ function TournamentCarousel({ tournaments, cardClass, leagueVarietyChips }: {
 export function StorySections() {
   return (
     <>
+      {/* ── SECCIÓN 00 · MacroPulse · Radar Macro & Forex ───────────────────── */}
+      <MacroPulse />
+
       {/* ── SECCIÓN 01 · Equipo (presentación) ──────────────────────────────── */}
       <section
         id="equipo"
@@ -260,7 +264,7 @@ export function StorySections() {
         className={`relative scroll-mt-14 ${SECTION_BORDER}`}
         style={{
           background:
-            "linear-gradient(165deg,#14182a 0%,#0e1420 42%,#1a2238 100%)",
+            BG_MID,
         }}
       >
         <SecNumber n="02" />
@@ -315,14 +319,14 @@ export function StorySections() {
               <article key={item.title} className={cardClass}>
                 <Shimmer />
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold tracking-[.15em] text-[#d0d4f8]/40">
+                  <span className="text-[11px] font-bold tracking-[.15em] text-[#1a56a0]/40">
                     {item.num} / {item.tag}
                   </span>
-                  <item.icon className="h-5 w-5 text-[#d0d4f8]/60" aria-hidden />
+                  <item.icon className="h-5 w-5 text-[#1a56a0]/60" aria-hidden />
                 </div>
-                <h3 className="mt-5 text-base font-bold text-zinc-100">{item.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-zinc-400">{item.body}</p>
-                <p className="mt-5 inline-flex items-center gap-1 text-xs font-bold text-[#d0d4f8]/60 transition-all group-hover:gap-2 group-hover:text-[#d0d4f8]">
+                <h3 className="mt-5 text-base font-bold text-[#2a2418]">{item.title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-[#8a7a60]">{item.body}</p>
+                <p className="mt-5 inline-flex items-center gap-1 text-xs font-bold text-[#1a56a0]/60 transition-all group-hover:gap-2 group-hover:text-[#1a56a0]">
                   Explorar <ArrowRight className="h-3.5 w-3.5" />
                 </p>
               </article>
@@ -448,24 +452,24 @@ export function StorySections() {
           <SafeNoticiasHomePreview />
 
           <div className="mt-14">
-            <h3 className="text-sm font-semibold uppercase tracking-widest text-[#6e6ea8]">
+            <h3 className="text-sm font-semibold uppercase tracking-widest text-[#8a7a60]">
               TV financiera internacional
             </h3>
-            <p className="mt-2 max-w-2xl text-sm text-zinc-400">
+            <p className="mt-2 max-w-2xl text-sm text-[#8a7a60]">
               Acceso directo a canales desde el mismo escritorio — sin cambiar de sección en el terminal.
             </p>
             <div className="relative mt-6 overflow-hidden rounded-xl">
               {/* fade edges */}
-              <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-16 bg-gradient-to-r from-[#0b0b14] to-transparent" />
-              <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-16 bg-gradient-to-l from-[#0b0b14] to-transparent" />
+              <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-16 bg-gradient-to-r from-[var(--background)] to-transparent" />
+              <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-16 bg-gradient-to-l from-[var(--background)] to-transparent" />
               <div className="tv-ticker flex gap-4" style={{ width: "max-content", animation: "tvScroll 32s linear infinite" }}>
                 {[...LIVE_CHANNELS, ...LIVE_CHANNELS].map((channel, i) => (
                   <Link
                     key={`${channel.id}-${i}`}
                     href={`/noticias?tv=${channel.id}`}
-                    className="group relative flex w-52 shrink-0 flex-col overflow-hidden rounded-xl border border-white/[0.07] bg-[#13131f] transition hover:border-white/15 hover:bg-[#1a1a2e]"
+                    className="group relative flex w-52 shrink-0 flex-col overflow-hidden rounded-xl border border-[#ddd8c4]/50 bg-[var(--panel)] transition hover:border-[#b8860b]/30 hover:bg-[var(--background)]"
                   >
-                    <div className="relative aspect-video w-full overflow-hidden bg-[#2a2a46]">
+                    <div className="relative aspect-video w-full overflow-hidden bg-[#ddd8c4]">
                       {"videoId" in channel && channel.videoId ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
@@ -483,8 +487,8 @@ export function StorySections() {
                       </span>
                     </div>
                     <div className="p-3">
-                      <p className="text-[9px] font-semibold uppercase tracking-wider text-[#6e6ea8]">{channel.region}</p>
-                      <h3 className="mt-0.5 text-xs font-bold leading-snug text-zinc-50">{channel.label}</h3>
+                      <p className="text-[9px] font-semibold uppercase tracking-wider text-[#8a7a60]">{channel.region}</p>
+                      <h3 className="mt-0.5 text-xs font-bold leading-snug text-[#2a2418]">{channel.label}</h3>
                     </div>
                   </Link>
                 ))}
@@ -543,11 +547,11 @@ export function StorySections() {
                 <Trophy className="h-5 w-5 text-bull" aria-hidden />
               </div>
               <div className="min-w-0 flex-1">
-                <h3 className="text-base font-bold text-zinc-50 sm:text-lg">Lobby de competición</h3>
-                <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-zinc-400 sm:text-sm">
+                <h3 className="text-base font-bold text-[#2a2418] sm:text-lg">Lobby de competición</h3>
+                <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-[#8a7a60] sm:text-sm">
                   Brackets, torres MK, ligas por bolsa y copas temáticas — cada tarjeta resume formato y mercado.
                 </p>
-                <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-[11px] text-zinc-500">
+                <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-[11px] text-[#9a8a70]">
                   <li className="flex items-center gap-1.5">
                     <Users className="h-3 w-3 text-sky-400" aria-hidden />
                     Rivales simulados
@@ -567,7 +571,7 @@ export function StorySections() {
             </Link>
           </div>
 
-          <p className="mt-5 font-mono text-[10px] uppercase tracking-[0.18em] text-zinc-500">
+          <p className="mt-5 font-mono text-[10px] uppercase tracking-[0.18em] text-[#9a8a70]">
             {ACTIVE_TOURNAMENTS.length} formatos activos · elige estilo de combate
           </p>
 
@@ -582,7 +586,7 @@ export function StorySections() {
         style={{ background: BG_DARK }}
       >
         <SecNumber n="08" />
-        <div className="relative mx-auto max-w-[1600px] px-4 py-12 md:py-14 lg:py-16">
+        <div className="relative mx-auto max-w-[1600px] px-4 py-10 md:py-12 lg:py-14">
           <SectionHead>
             <DividerLine />
             <SectionKicker>Formación · Ecosistema</SectionKicker>
@@ -651,29 +655,29 @@ export function StorySections() {
                 <Link
                   key={f.href}
                   href={f.href}
-                  className={`group relative flex h-full min-h-[14.5rem] flex-col overflow-hidden rounded-2xl bg-gradient-to-b from-[#18122a]/95 to-[#0c0a12]/98 p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] backdrop-blur-sm transition hover:-translate-y-0.5 hover:from-[#1e1832]/95 hover:to-[#100e18]/98 sm:min-h-[18rem] sm:p-6 ${CARD_GOLD_METAL}`}
+                  className={`group relative flex h-full min-h-[14.5rem] flex-col overflow-hidden rounded-2xl bg-gradient-to-b from-[var(--panel)] to-[var(--background)] p-5 transition hover:-translate-y-0.5 hover:from-[var(--background)] hover:to-[var(--panel)] sm:min-h-[18rem] sm:p-6 ${CARD_GOLD_METAL}`}
                 >
                   <Shimmer />
                   <div className="relative z-[1] flex items-center gap-3">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#6e6ea8]/40 bg-black/35 shadow-inner">
-                      <f.icon className="h-5 w-5 text-[#d0d4f8]" strokeWidth={2.25} aria-hidden />
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#ddd8c4]/40 bg-[#1a56a0]/15 shadow-inner">
+                      <f.icon className="h-5 w-5 text-[#1a56a0]" strokeWidth={2.25} aria-hidden />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-500">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8a7a60]">
                         {f.tag}
                       </p>
-                      <p className="text-base font-bold text-zinc-50 sm:text-[17px]">{f.label}</p>
+                      <p className="text-base font-bold text-[#2a2418] sm:text-[17px]">{f.label}</p>
                     </div>
                   </div>
                   <div className="relative z-[1] mt-4 flex flex-1 flex-col gap-3">
-                    <p className="text-sm leading-relaxed text-zinc-300">{f.body}</p>
-                    <ul className="space-y-2 border-l border-[#6e6ea8]/35 pl-3 text-xs leading-relaxed text-zinc-500">
+                    <p className="text-sm leading-relaxed text-[#5a4a35]">{f.body}</p>
+                    <ul className="space-y-2 border-l border-[#ddd8c4]/60 pl-3 text-xs leading-relaxed text-[#8a7a60]">
                       {f.highlights.map((line) => (
                         <li key={line}>{line}</li>
                       ))}
                     </ul>
                   </div>
-                  <p className="relative z-[1] mt-auto inline-flex items-center gap-2 border-t border-white/[0.06] pt-4 text-sm font-bold text-[#d0d4f8] transition group-hover:gap-2.5">
+                  <p className="relative z-[1] mt-auto inline-flex items-center gap-2 border-t border-[#ddd8c4]/50 pt-4 text-sm font-bold text-[#1a56a0] transition group-hover:gap-2.5">
                     {f.cta}
                     <ArrowRight className="h-4 w-4" aria-hidden />
                   </p>
@@ -682,7 +686,7 @@ export function StorySections() {
             </div>
           </div>
 
-          <p className="mt-6 text-center text-[11px] leading-relaxed text-zinc-500">
+          <p className="mt-6 text-center text-[11px] leading-relaxed text-[#8a7a60]">
             El pie de página recoge avisos legales y el descargo de riesgo bursátil de AvizorChart.
           </p>
 

@@ -49,19 +49,19 @@ export function CarteraViewConfigMenu({ prefs, onChange }: CarteraViewConfigMenu
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
-        className="inline-flex h-9 items-center gap-2 rounded-md border border-slate-800 bg-[#0A0E17] px-3 font-mono text-[10px] uppercase tracking-wide text-zinc-300 hover:border-slate-600"
+        className="inline-flex h-9 items-center gap-2 rounded-md border border-[#ddd8c4] bg-[#faf8f2] px-3 font-mono text-[10px] uppercase tracking-wide text-[#2a2418]/80 hover:border-[#b8860b]/30"
       >
         <SlidersHorizontal className="h-3.5 w-3.5" />
         Configurar vista
       </button>
       {open ? (
-        <div className="absolute right-0 top-full z-30 mt-1 w-64 rounded-lg border border-slate-800 bg-[#0D1322] p-3 shadow-xl">
+        <div className="absolute right-0 top-full z-30 mt-1 w-64 rounded-lg border border-[#ddd8c4] bg-[#f3f0e6] p-3 shadow-xl">
           <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">Bloques en tarjetas</p>
           <ul className="space-y-1.5">
             {TOGGLES.map((item) => (
               <li key={item.key}>
                 <label className="flex cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1.5 hover:bg-white/[0.03]">
-                  <span className="text-xs text-zinc-300">{item.label}</span>
+                  <span className="text-xs text-[#2a2418]/80">{item.label}</span>
                   <input
                     type="checkbox"
                     checked={prefs[item.key]}
@@ -78,7 +78,7 @@ export function CarteraViewConfigMenu({ prefs, onChange }: CarteraViewConfigMenu
               onChange(DEFAULT_CARTERA_VIEW);
               saveCarteraViewPrefs(DEFAULT_CARTERA_VIEW);
             }}
-            className="mt-2 w-full rounded-md border border-slate-700 py-1.5 font-mono text-[10px] uppercase tracking-wide text-zinc-500 hover:text-zinc-300"
+            className="mt-2 w-full rounded-md border border-[#ddd8c4] py-1.5 font-mono text-[10px] uppercase tracking-wide text-zinc-500 hover:text-[#8a7a60]"
           >
             Restaurar todo
           </button>

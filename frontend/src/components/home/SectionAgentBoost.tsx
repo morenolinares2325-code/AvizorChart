@@ -47,10 +47,10 @@ export function SectionAgentBoost({
     return (
       <Link
         href={href}
-        className={`group relative flex aspect-square w-full max-w-none flex-col items-stretch rounded-2xl bg-gradient-to-b from-[#18122a]/95 to-[#0c0a12]/98 p-5 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition hover:from-[#1e1832]/95 hover:to-[#100e18]/98 sm:p-6 lg:aspect-auto lg:min-h-full lg:h-full ${CARD_GOLD_METAL} ${className}`}
+        className={`group relative flex aspect-square w-full max-w-none flex-col items-stretch rounded-2xl bg-gradient-to-b from-[var(--panel)] to-[var(--background)] p-5 text-center transition hover:from-[var(--background)] hover:to-[var(--panel)] sm:p-6 lg:aspect-auto lg:min-h-full lg:h-full ${CARD_GOLD_METAL} ${className}`}
       >
         <Icon
-          className="absolute right-3.5 top-3.5 z-[1] h-5 w-5 text-[#d0d4f8]/50 transition group-hover:text-[#d0d4f8]"
+          className="absolute right-3.5 top-3.5 z-[1] h-5 w-5 text-[#1a56a0]/50 transition group-hover:text-[#1a56a0]"
           aria-hidden
         />
         <div className="relative z-[1] flex min-h-0 flex-[1.15] items-center justify-center pb-3">
@@ -64,11 +64,11 @@ export function SectionAgentBoost({
             />
           </div>
         </div>
-        <div className="relative z-[1] flex flex-1 flex-col justify-center gap-1.5 border-t border-white/[0.06] px-2 pt-4">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-400">{kicker}</p>
-          <p className="text-base font-bold leading-snug text-zinc-50 sm:text-lg">{name}</p>
+        <div className="relative z-[1] flex flex-1 flex-col justify-center gap-1.5 border-t border-[#ddd8c4]/50 px-2 pt-4">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8a7a60]">{kicker}</p>
+          <p className="text-base font-bold leading-snug text-[#2a2418] sm:text-lg">{name}</p>
           <p className={`text-sm font-semibold ${TEXT_GOLD_METAL}`}>{agentLabel}</p>
-          <p className="mt-1 text-xs leading-relaxed text-zinc-400 sm:text-[13px]">{tagline}</p>
+          <p className="mt-1 text-xs leading-relaxed text-[#8a7a60] sm:text-[13px]">{tagline}</p>
         </div>
       </Link>
     );
@@ -77,7 +77,7 @@ export function SectionAgentBoost({
   return (
     <Link
       href={href}
-      className={`group relative inline-flex w-full max-w-lg items-center gap-4 rounded-2xl bg-white/[.04] p-3.5 pr-5 transition hover:bg-white/[.07] sm:max-w-xl ${CARD_GOLD_METAL} ${className}`}
+      className={`group relative inline-flex w-full max-w-lg items-center gap-4 rounded-2xl bg-[var(--panel)]/80 p-3.5 pr-5 transition hover:bg-[var(--background)] sm:max-w-xl ${CARD_GOLD_METAL} ${className}`}
     >
       <div
         className={`relative z-[1] shrink-0 overflow-hidden rounded-xl border border-amber-200/25 ${PHOTO_BOX[photoSize]}`}
@@ -91,15 +91,15 @@ export function SectionAgentBoost({
         />
       </div>
       <div className="relative z-[1] min-w-0 flex-1 text-left">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">{kicker}</p>
-        <p className="text-base font-bold leading-snug text-zinc-100">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-[#9a8a70]">{kicker}</p>
+        <p className="text-base font-bold leading-snug text-[#2a2418]">
           {name}{" "}
           <span className={`text-sm font-semibold ${TEXT_GOLD_METAL}`}>· {agentLabel}</span>
         </p>
-        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-zinc-500">{tagline}</p>
+        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[#9a8a70]">{tagline}</p>
       </div>
       <Icon
-        className="relative z-[1] h-5 w-5 shrink-0 text-[#d0d4f8]/50 transition group-hover:text-[#d0d4f8]"
+        className="relative z-[1] h-5 w-5 shrink-0 text-[#1a56a0]/50 transition group-hover:text-[#1a56a0]"
         aria-hidden
       />
     </Link>

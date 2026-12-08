@@ -65,8 +65,44 @@ def _json_safe(value: Any) -> Any:
     return value
 
 
+
+# ─── Detección de tipo de activo ─────────────────────────────────────────────
+
+_CRYPTO_SUFFIXES = ("-USD", "-USDT", "-BTC", "-ETH", "-EUR", "-GBP")
+_CRYPTO_BASES    = {"BTC", "ETH", "SOL", "BNB", "XRP", "ADA", "DOT", "AVAX",
+                     "MATIC", "LINK", "LTC", "DOGE", "SHIB", "UNI", "ATOM"}
+_COMMODITY_MAP   = {
+    "XAUUSD": "gold", "XAGUSD": "silver", "WTIUSD": "oil_wti",
+    "BRENTUSD": "oil_brent", "NATGASUSD": "natgas", "COPPERUSD": "copper",
+    "XAUEUR": "gold",
+}
+_FOREX_CURRENCIES = {"EUR", "GBP", "JPY", "CHF", "AUD", "NZD", "CAD",
+                      "SGD", "HKD", "MXN", "BRL", "ZAR", "TRY", "USD"}
+
+def _detectar_tipo_activo(ticker: str) -> str:
+    """Devuelve: 'stock' | 'etf' | 'crypto' | 'forex' | 'commodity'"""
+    t = ticker.upper().strip()
+    if t in _COMMODITY_MAP:
+        return "commodity"
+    # Crypto: termina en -USD o la base está en la lista
+    if any(t.endswith(s) for s in _CRYPTO_SUFFIXES):
+        base = t.split("-")[0]
+        if base in _CRYPTO_BASES or len(base) <= 5:
+            return "crypto"
+    # Forex: 6 chars, ambas mitades son monedas conocidas
+    if len(t) == 6 and t[:3] in _FOREX_CURRENCIES and t[3:] in _FOREX_CURRENCIES:
+        return "forex"
+    if len(t) == 7 and t[-3:] in _FOREX_CURRENCIES and t[:4].replace("=","") in _FOREX_CURRENCIES:
+        return "forex"
+    return "stock"
+
 def _datos_ia_desde_tecnico(tecnico: dict, fund: dict) -> dict[str, Any]:
-    return {
+    ticker = tecnico.get("ticker", "")
+    asset_type = _detectar_tipo_activo(ticker)
+
+    # Campos base (técnicos + fundamentales empresa)
+    base = {
+        "asset_type": asset_type,
         "precio": tecnico["precio"],
         "tipo_setup": tecnico["tipo_setup"],
         "estado_visual": tecnico["estado_visual"],
@@ -120,7 +156,16 @@ def _datos_ia_desde_tecnico(tecnico: dict, fund: dict) -> dict[str, Any]:
         "nivel_entrada": tecnico["nivel_clave"],
         "distancia_entrada_pct": tecnico["distancia_pct"],
         "score": tecnico["score"],
+        # ── Crypto / Forex / Commodity extras ────────────────────────────────
+        "market_cap": _num_o_nd(fund.get("market_cap"), decimals=0) if fund.get("market_cap") else "N/D",
+        "circulating_supply": _num_o_nd(fund.get("circulatingSupply") or fund.get("circulating_supply"), decimals=0) if (fund.get("circulatingSupply") or fund.get("circulating_supply")) else "N/D",
+        "vol_24h": _num_o_nd(fund.get("volume24Hr") or fund.get("regularMarketVolume"), decimals=0) if (fund.get("volume24Hr") or fund.get("regularMarketVolume")) else "N/D",
+        "52w_high": _num_o_nd(fund.get("fiftyTwoWeekHigh")),
+        "52w_low": _num_o_nd(fund.get("fiftyTwoWeekLow")),
+        "quote_type": fund.get("quoteType", "N/D"),
+        "long_name": fund.get("longName") or fund.get("shortName") or ticker,
     }
+    return base
 
 
 class ResumenEquipoBody(BaseModel):
@@ -457,15 +502,19 @@ def screener_ejecutar(body: ScreenerEjecutarBody | None = None):
     tf    = _normalizar_timeframe_mvp(filtros.timeframe)
     sesgo = normalize_sesgo_screener(filtros.sesgo)
 
+    # ── Pre-filtros de calidad: NASDAQ/NYSE líquidas (precio ≥ $5, volumen ≥ 500K) ──
+    _precio_min = max(filtros.precio_min or 0.0, 5.0)
+    _vol_min    = max(filtros.volumen_min or 0.0, 500_000.0)
+
     resultados = query_resultados(
         tf,
         top_n          = filtros.top_n,
         score_minimo   = filtros.score_minimo,
         sesgo          = sesgo,
-        # Precio / volumen
-        precio_min     = filtros.precio_min,
+        # Precio / volumen (con pre-filtros de calidad mínimos)
+        precio_min     = _precio_min,
         precio_max     = filtros.precio_max,
-        volumen_min    = filtros.volumen_min,
+        volumen_min    = _vol_min,
         sobre_sma200   = filtros.sobre_sma200,
         # RSI
         rsi_min        = filtros.rsi_min,

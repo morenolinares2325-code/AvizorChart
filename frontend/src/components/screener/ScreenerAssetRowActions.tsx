@@ -20,7 +20,7 @@ const BTN_SEGUIMIENTO =
   "inline-flex items-center justify-center rounded-lg bg-[#a855f7] px-2 py-1 text-[10px] font-bold text-white shadow-[0_0_10px_rgba(168,85,247,0.45)] ring-1 ring-[#c084fc]/50 transition hover:brightness-110";
 
 const BTN_CHART =
-  "inline-flex items-center justify-center rounded-lg bg-[#00ff87] px-2 py-1 text-[10px] font-bold text-black shadow-[0_0_10px_rgba(0,255,135,0.35)] ring-1 ring-[#00ff87]/50 transition hover:brightness-110";
+  "inline-flex items-center justify-center rounded-lg bg-emerald-600 px-2 py-1 text-[10px] font-bold text-white shadow-sm ring-1 ring-emerald-500/50 transition hover:brightness-110";
 
 const BTN_MESA =
   `inline-flex items-center justify-center rounded-lg px-2 py-1 text-[10px] font-bold shadow-[0_0_10px_rgba(234,179,8,0.25)] ring-1 ring-amber-400/40 transition hover:brightness-110 ${BTN_GOLD_METAL}`;

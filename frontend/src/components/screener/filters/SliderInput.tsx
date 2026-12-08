@@ -38,11 +38,11 @@ export function SliderInput({
               aria-label={`Activar ${label}`}
               onClick={() => onEnabledChange(!active)}
               className={`relative h-4 w-7 shrink-0 rounded-full transition-colors ${
-                active ? "bg-[#00ff87]/40" : "bg-zinc-700"
+                active ? "bg-emerald-600/40" : "bg-[var(--border)]"
               }`}
             >
               <span
-                className={`absolute top-0.5 h-3 w-3 rounded-full bg-zinc-100 shadow transition-transform ${
+                className={`absolute top-0.5 h-3 w-3 rounded-full bg-[#faf8f2] shadow transition-transform ${
                   active ? "left-3.5" : "left-0.5"
                 }`}
               />
@@ -51,7 +51,7 @@ export function SliderInput({
           <p className="truncate text-[10px] uppercase text-zinc-500">{label}</p>
         </div>
         <span
-          className={`font-mono text-[10px] tabular-nums ${active ? "text-[#00ff87]" : "text-zinc-600"}`}
+          className={`font-mono text-[10px] tabular-nums ${active ? "text-emerald-700" : "text-zinc-600"}`}
         >
           {value}
           {valueSuffix}
@@ -65,7 +65,7 @@ export function SliderInput({
         value={value}
         disabled={!active}
         onChange={(event) => onChange(Number(event.target.value))}
-        className="h-1 w-full cursor-pointer appearance-none rounded-full bg-zinc-800 accent-[#00ff87] disabled:cursor-not-allowed disabled:opacity-40"
+        className="h-1 w-full cursor-pointer appearance-none rounded-full bg-[#ddd8c4] accent-[#1a56a0] disabled:cursor-not-allowed disabled:opacity-40"
       />
     </div>
   );

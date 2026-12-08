@@ -22,6 +22,7 @@ const backendOrigin = process.env.AVIZOR_API_URL ?? "http://127.0.0.1:8000";
 const nextConfig = {
   compress: true,
 
+
   async headers() {
     return [
       // Assets estáticos: caché agresiva (contenido hasheado por Next.js)
@@ -96,6 +97,11 @@ const nextConfig = {
   },
 
   webpack: (config) => {
+    // Polling del filesystem — necesario para detectar cambios desde la VM Linux en Windows
+    config.watchOptions = {
+      poll: 500,
+      aggregateTimeout: 300,
+    };
     config.resolve.alias = {
       ...config.resolve.alias,
       ...oakscriptResolve.alias,

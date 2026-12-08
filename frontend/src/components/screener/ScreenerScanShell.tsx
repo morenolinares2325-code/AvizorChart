@@ -36,7 +36,7 @@ export function ScreenerScanShell({
   );
 
   return (
-    <div className="flex h-full min-h-0 w-full overflow-hidden rounded-lg border border-white/5 bg-[#0a0a0c] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
+    <div className="flex h-full min-h-0 w-full overflow-hidden rounded-lg border border-[#ddd8c4]/50 bg-[var(--background)] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
       <FilterAccordion
         variant={variant}
         filters={filters}

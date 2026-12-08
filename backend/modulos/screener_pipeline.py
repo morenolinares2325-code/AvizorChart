@@ -324,12 +324,109 @@ def analizar_dataframe(
     bb_width = round(float(((bb_upper - bb_lower) / bb_mid.replace(0, np.nan)).iloc[-1]) * 100, 2)
     bb_pct_b = round(float(((frame["Close"] - bb_lower) / (bb_upper - bb_lower).replace(0, np.nan)).iloc[-1]) * 100, 1)
 
-    # --- SL / TP estimados ---------------------------------------------------
-    sl  = p_act - (atr_v * 1.5) if accion == "BUY" else p_act + (atr_v * 1.5)
-    tp1 = p_act + (atr_v * 2.0) if accion == "BUY" else p_act - (atr_v * 2.0)
-    tp2 = p_act + (atr_v * 3.5) if accion == "BUY" else p_act - (atr_v * 3.5)
-    riesgo_u = abs(p_act - sl)
-    ratio_rb = round(abs(tp1 - p_act) / riesgo_u, 2) if riesgo_u > 0 else 1.0
+    # --- Zona de entrada inteligente -----------------------------------------
+    # La entrada NO es siempre el precio actual.
+    # Se calcula según el tipo de setup y la posición del precio respecto a
+    # soportes, resistencias, MA20, MA50 y ATR.
+
+    # Medias móviles actuales
+    _ma20 = float(frame["Close"].rolling(20).mean().iloc[-1]) if len(frame) >= 20 else p_act
+    _ma50 = float(frame["Close"].rolling(50).mean().iloc[-1]) if len(frame) >= 50 else p_act
+
+    # REGLA FUNDAMENTAL: BUY → entrada SIEMPRE por debajo del precio actual
+    #                    SELL → entrada SIEMPRE por encima del precio actual
+    # Excepción única: breakout inminente confirmado (tipo_setup=inminente con STOP)
+
+    if accion == "BUY":
+        if tipo_setup == "ruptura_fresca":
+            # Ya rompió → esperar throwback al nivel roto (antiguo techo = nuevo suelo)
+            # Entrada = nivel_clave si está bajo precio, si no, 1.5×ATR de pullback
+            if nivel_clave < p_act:
+                entrada = round(nivel_clave * 1.002, 2)   # ligeramente sobre el nivel roto
+            else:
+                entrada = round(p_act - atr_v * 1.5, 2)
+
+        elif tipo_setup == "inminente":
+            # Aún no rompió → entrada en la ruptura del nivel (orden STOP)
+            entrada = round(nivel_clave + atr_v * 0.2, 2)
+            # Esta es la ÚNICA vez que entrada puede estar sobre precio actual
+
+        else:
+            # Prioridad 1: soporte técnico por debajo del precio actual
+            candidatos = []
+            if sop > 0 and sop < p_act:
+                candidatos.append(sop)
+            # MA50 si está por debajo
+            if _ma50 > 0 and _ma50 < p_act:
+                candidatos.append(_ma50)
+            # MA20 si está por debajo
+            if _ma20 > 0 and _ma20 < p_act:
+                candidatos.append(_ma20)
+
+            if candidatos:
+                # Usar el nivel más cercano por debajo (máximo de los candidatos)
+                mejor = max(candidatos)
+                dist_pct = (p_act - mejor) / p_act * 100
+                if dist_pct <= 12:   # solo si no está demasiado lejos
+                    entrada = round(mejor, 2)
+                else:
+                    entrada = round(p_act - atr_v * 1.5, 2)
+            else:
+                # Ningún nivel técnico claro → pullback de 1.5×ATR
+                entrada = round(p_act - atr_v * 1.5, 2)
+
+        # Garantía final: entrada debe estar al menos 0.8% por debajo del precio actual
+        MIN_DIST = p_act * 0.008
+        if tipo_setup != "inminente" and p_act - entrada < MIN_DIST:
+            entrada = round(p_act - atr_v * 1.0, 2)
+
+    else:  # SELL
+        if tipo_setup == "ruptura_fresca":
+            # Rompió soporte → throwback al nivel roto (antiguo suelo = nueva resistencia)
+            if nivel_clave > p_act:
+                entrada = round(nivel_clave * 0.998, 2)
+            else:
+                entrada = round(p_act + atr_v * 1.5, 2)
+
+        elif tipo_setup == "inminente":
+            # Ruptura bajista inminente (orden STOP)
+            entrada = round(nivel_clave - atr_v * 0.2, 2)
+
+        else:
+            candidatos = []
+            if res > 0 and res > p_act:
+                candidatos.append(res)
+            if _ma50 > 0 and _ma50 > p_act:
+                candidatos.append(_ma50)
+            if _ma20 > 0 and _ma20 > p_act:
+                candidatos.append(_ma20)
+
+            if candidatos:
+                mejor = min(candidatos)
+                dist_pct = (mejor - p_act) / p_act * 100
+                if dist_pct <= 12:
+                    entrada = round(mejor, 2)
+                else:
+                    entrada = round(p_act + atr_v * 1.5, 2)
+            else:
+                entrada = round(p_act + atr_v * 1.5, 2)
+
+        # Garantía final: entrada debe estar al menos 0.8% por encima del precio actual
+        MIN_DIST = p_act * 0.008
+        if tipo_setup != "inminente" and entrada - p_act < MIN_DIST:
+            entrada = round(p_act + atr_v * 1.0, 2)
+
+    # --- SL / TP estimados desde la zona de entrada (no desde p_act) --------
+    sl  = entrada - (atr_v * 1.5) if accion == "BUY" else entrada + (atr_v * 1.5)
+    tp1 = entrada + (atr_v * 2.0) if accion == "BUY" else entrada - (atr_v * 2.0)
+    tp2 = entrada + (atr_v * 3.5) if accion == "BUY" else entrada - (atr_v * 3.5)
+    # Ajustar TP1 al nivel clave si es más conservador
+    if accion == "BUY" and res > entrada and res < tp1:
+        tp1 = round(res * 0.995, 2)  # justo bajo la resistencia
+    elif accion == "SELL" and sop < entrada and sop > tp1:
+        tp1 = round(sop * 1.005, 2)  # justo sobre el soporte
+    riesgo_u = abs(entrada - sl)
+    ratio_rb = round(abs(tp1 - entrada) / riesgo_u, 2) if riesgo_u > 0 else 1.0
 
     # --- VWAP aproximado (precio vs precio medio ponderado por volumen, 20 velas) --
     try:
@@ -480,7 +577,7 @@ def analizar_dataframe(
         "short_float": None,
         # Ejecución
         "ejecucion": {
-            "entrada":  round(p_act, 2),
+            "entrada":  entrada,
             "sl":       round(sl, 2),
             "tp1":      round(tp1, 2),
             "tp2":      round(tp2, 2),

@@ -34,7 +34,7 @@ export function LeagueWorkspace() {
   const [phase, setPhase] = useState<LeaguePhase>("lobby");
   const [tournamentId, setTournamentId] = useState<string | null>(null);
   const [match, setMatch] = useState<ArenaMatchRoll | null>(null);
-  const [attemptNonce, setAttemptNonce] = useState(() => String(Date.now()));
+  const [attemptNonce, setAttemptNonce] = useState("init");
   const [lobbyMkTab, setLobbyMkTab] = useState(false);
   const [lobbyBattleTab, setLobbyBattleTab] = useState(false);
 
@@ -79,7 +79,7 @@ export function LeagueWorkspace() {
           "fixed inset-0 z-[60] flex h-full w-full flex-col overflow-hidden",
           tournament.id === MORTAL_KOMBAT_TOURNAMENT_ID
             ? "avizor-mk-arena-shell bg-black"
-            : "bg-[#2e2e48]",
+            : "bg-[var(--panel)]",
         ].join(" ")}
       >
         <TradingArenaLayout tournament={tournament} match={match} onExit={exitArena} />
@@ -90,7 +90,7 @@ export function LeagueWorkspace() {
   return (
     <div className="relative min-h-[calc(100vh-3.5rem)]">
       <div
-        className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-gradient-to-b from-[#2e2e48] via-[#2e2e48]/40 to-transparent"
+        className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-gradient-to-b from-[var(--panel)] via-[var(--panel)]/40 to-transparent"
         aria-hidden
       />
       <div className="relative mx-auto max-w-[1600px] px-4 pb-20 pt-6 md:px-6 md:pt-10">
@@ -110,14 +110,14 @@ export function LeagueWorkspace() {
               <div className="flex flex-col gap-6 lg:gap-8">
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                   <div className="min-w-0 max-w-3xl">
-                    <p className="avizor-league-hero-kicker">
-                      <Trophy className="h-3 w-3 text-amber-300" aria-hidden />
+                    <p className="avizor-league-hero-kicker" suppressHydrationWarning>
+                      <Trophy className="h-3 w-3 text-amber-600" aria-hidden />
                       Trading League
                     </p>
-                    <h1 className="mt-4 text-3xl font-semibold tracking-tight text-zinc-50 md:text-[2.35rem] md:leading-tight">
+                    <h1 className="mt-4 text-3xl font-semibold tracking-tight text-[#2a2418] md:text-[2.35rem] md:leading-tight">
                       Arena de combate cuantitativa
                     </h1>
-                    <p className="mt-3 max-w-2xl text-sm leading-relaxed text-zinc-300/90 md:text-[15px]">
+                    <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[#8a7a60] md:text-[15px]">
                       Torneos con capital simulado, escenarios aleatorios y rivales internacionales. Opera con topes de riesgo mientras
                       el leaderboard y la narración marcan el ritmo del combate.
                     </p>
@@ -129,8 +129,8 @@ export function LeagueWorkspace() {
                       { label: "Jugadores", value: "12+", icon: Users },
                     ].map((stat) => (
                       <div key={stat.label} className="avizor-league-stat px-2.5 py-3 text-center sm:px-3">
-                        <stat.icon className="mx-auto h-4 w-4 text-[#00ff87]" aria-hidden />
-                        <p className="mt-2 font-mono text-lg font-semibold tabular-nums text-zinc-50">{stat.value}</p>
+                        <stat.icon className="mx-auto h-4 w-4 text-emerald-600" aria-hidden />
+                        <p className="mt-2 font-mono text-lg font-semibold tabular-nums text-[#2a2418]">{stat.value}</p>
                         <p className="mt-0.5 text-[8px] font-medium uppercase tracking-wider text-zinc-500 sm:text-[9px]">
                           {stat.label}
                         </p>
@@ -152,15 +152,16 @@ export function LeagueWorkspace() {
               />
             </div>
 
-            <p className="mt-6 text-center text-xs text-zinc-500 md:mt-8">
+            <p className="mt-6 text-center text-xs text-[#8a7a60] md:mt-8" suppressHydrationWarning>
               ¿Primera vez?{" "}
-              <Link href="/academia" className={`font-medium text-[#9dffd0] ${TEXT_GOLD_HOVER}`}>
+              <Link href="/academia" className={`font-medium text-[var(--accent)] ${TEXT_GOLD_HOVER}`} suppressHydrationWarning>
                 Practica en Academia
               </Link>{" "}
               antes de la arena.
               <Link
                 href="/grafico"
-                className={`ml-2 inline-flex items-center gap-1 font-medium text-zinc-400 ${TEXT_GOLD_HOVER}`}
+                className={`ml-2 inline-flex items-center gap-1 font-medium text-[#8a7a60] ${TEXT_GOLD_HOVER}`}
+                suppressHydrationWarning
               >
                 Mega Gráfico
                 <ArrowRight className="h-3 w-3" aria-hidden />

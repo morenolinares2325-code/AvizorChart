@@ -351,7 +351,7 @@ function EmbajadorView({ stats, copiedCode, copyCode }: {
           <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-400">
             Mis códigos ({stats.codes.length})
           </h2>
-          <div className="space-y-3">
+          <div className="max-h-[400px] overflow-y-auto space-y-3 pr-1">
             {stats.codes.map((c) => (
               <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/8 bg-white/3 px-5 py-4">
                 <div className="flex items-center gap-3">
@@ -470,7 +470,7 @@ function AdminView({ stats, fetchStats, copiedCode, copyCode }: {
           Códigos del sistema ({stats?.codes.length ?? 0})
         </h2>
         {stats && stats.codes.length > 0 ? (
-          <div className="space-y-3">
+          <div className="max-h-[480px] overflow-y-auto space-y-3 pr-1">
             {stats.codes.map((c) => (
               <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/8 bg-white/3 px-5 py-4">
                 <div className="flex items-center gap-3">
@@ -595,7 +595,7 @@ export default function EmbajadorPage() {
 
   if (authLoading || (!stats && fetchLoading)) {
     return (
-      <div className="flex h-screen items-center justify-center bg-[#060b14]">
+      <div className="flex h-screen items-center justify-center bg-[var(--background)]">
         <div className="flex flex-col items-center gap-3">
           <Star className="h-8 w-8 animate-pulse text-violet-400" />
           <span className="text-sm text-slate-400">
@@ -608,7 +608,7 @@ export default function EmbajadorPage() {
 
   return (
     /* overflow-y-auto → scroll en ventanas pequeñas */
-    <div className="min-h-screen overflow-y-auto bg-[#060b14] text-slate-100">
+    <div className="h-full overflow-y-auto bg-[var(--background)] text-[#2a2418]">
       {/* Header sticky */}
       <div
         className="sticky top-0 z-10 border-b border-violet-500/20 px-6 py-4 backdrop-blur-sm"

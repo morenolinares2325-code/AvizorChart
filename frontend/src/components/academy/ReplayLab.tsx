@@ -673,9 +673,9 @@ export function ReplayLab() {
           )}
         </div>
 
-        <aside className="flex w-[300px] shrink-0 flex-col gap-2 overflow-y-auto border-l border-[#6e6ea8]/40 bg-gradient-to-b from-[#2a2a42] to-[#222238] p-2">
+        <aside className="flex w-[300px] shrink-0 flex-col gap-2 overflow-y-auto border-l border-[#ddd8c4]/40 bg-gradient-to-b from-[#2a2a42] to-[#222238] p-2">
           <div className={`relative shrink-0 overflow-hidden rounded-2xl p-3.5 ${CARD_GREY_METAL}`}>
-            <p className="relative z-[2] font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-[#d0d4f8]">
+            <p className="relative z-[2] font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-[#2a2418]">
               Balance
             </p>
             <p
@@ -717,7 +717,7 @@ export function ReplayLab() {
                   step={1}
                   value={qty}
                   onChange={(event) => setQty(Number(event.target.value) || 1)}
-                  className="mt-1 h-8 w-full rounded-lg border border-[#6e6ea8]/45 bg-[#161622]/90 px-2 font-mono text-[12px] font-medium text-zinc-50 outline-none focus:border-amber-400/45"
+                  className="mt-1 h-8 w-full rounded-lg border border-[#ddd8c4]/45 bg-[#161622]/90 px-2 font-mono text-[12px] font-medium text-zinc-50 outline-none focus:border-amber-400/45"
                 />
               </label>
               <label className="block font-mono text-[10px] font-semibold uppercase tracking-wide text-zinc-300">
@@ -725,7 +725,7 @@ export function ReplayLab() {
                 <select
                   value={unit}
                   onChange={(event) => setUnit(event.target.value as SizeUnit)}
-                  className="mt-1 h-8 w-full rounded-lg border border-[#6e6ea8]/45 bg-[#161622]/90 px-1 text-[11px] font-medium text-zinc-50 outline-none focus:border-amber-400/45"
+                  className="mt-1 h-8 w-full rounded-lg border border-[#ddd8c4]/45 bg-[#161622]/90 px-1 text-[11px] font-medium text-zinc-50 outline-none focus:border-amber-400/45"
                 >
                   <option value="shares">Acciones</option>
                   <option value="lots">Lotes (×100)</option>
@@ -762,7 +762,7 @@ export function ReplayLab() {
               <button
                 type="button"
                 onClick={presetSlTp}
-                className="relative z-[2] w-full rounded-lg border border-[#6e6ea8]/45 bg-black/20 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-zinc-200 hover:border-amber-400/40 hover:text-amber-100"
+                className="relative z-[2] w-full rounded-lg border border-[#ddd8c4]/45 bg-black/20 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-zinc-200 hover:border-amber-400/40 hover:text-amber-100"
               >
                 Restaurar SL/TP sugeridos (−2% / +4%)
               </button>
@@ -771,7 +771,7 @@ export function ReplayLab() {
               <button
                 type="button"
                 onClick={applyBoxPlanToInputs}
-                className="relative z-[2] w-full rounded-lg border border-[#6e6ea8]/45 bg-black/20 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-zinc-200 hover:border-amber-400/40 hover:text-amber-100"
+                className="relative z-[2] w-full rounded-lg border border-[#ddd8c4]/45 bg-black/20 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-zinc-200 hover:border-amber-400/40 hover:text-amber-100"
               >
                 Copiar SL/TP desde caja del gráfico
               </button>

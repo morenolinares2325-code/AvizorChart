@@ -35,7 +35,7 @@ export function ElegidosAssetActions({ ticker, recommendationLabel }: ElegidosAs
       <button
         type="button"
         onClick={openChart}
-        className="inline-flex min-h-[1.75rem] shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-[#00ff87] px-2.5 py-1.5 text-[11px] font-bold text-black shadow-[0_0_10px_rgba(0,255,135,0.3)] ring-1 ring-[#00ff87]/50 transition hover:brightness-110"
+        className="inline-flex min-h-[1.75rem] shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white shadow-sm ring-1 ring-emerald-500/50 transition hover:brightness-110"
       >
         Gráfico
       </button>

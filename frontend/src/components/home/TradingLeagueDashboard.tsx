@@ -91,7 +91,7 @@ function TournamentCard({
 
   return (
     <article
-      className={`flex flex-col overflow-hidden rounded-2xl bg-zinc-950/80 shadow-terminal transition hover:bg-zinc-950/95 ${CARD_GOLD_METAL}`}
+      className={`flex flex-col overflow-hidden rounded-2xl bg-[var(--panel)] shadow-[0_4px_20px_rgba(42,36,24,0.08)] transition hover:bg-[var(--panel)] ${CARD_GOLD_METAL}`}
     >
       <div className="relative aspect-video w-full">
         <Image
@@ -129,14 +129,14 @@ function TournamentCard({
           <button
             type="button"
             onClick={onOpen}
-            className={`text-left text-lg font-semibold text-zinc-50 ${TEXT_GOLD_HOVER}`}
+            className={`text-left text-lg font-semibold text-[#2a2418] ${TEXT_GOLD_HOVER}`}
           >
             {tournament.title}
           </button>
-          <p className="mt-1 text-sm text-zinc-400">{tournament.subtitle}</p>
+          <p className="mt-1 text-sm text-[#8a7a60]">{tournament.subtitle}</p>
       </div>
 
-      <ul className="mt-4 space-y-1.5 text-xs text-zinc-400">
+      <ul className="mt-4 space-y-1.5 text-xs text-[#8a7a60]">
         {tournament.rules.slice(0, isBattle ? 3 : 2).map((rule) => (
           <li key={rule} className="flex gap-2">
             <span className="text-bull">·</span>
@@ -146,28 +146,28 @@ function TournamentCard({
       </ul>
 
       <div className="mt-4 grid grid-cols-2 gap-2 text-xs">
-        <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 px-3 py-2">
-          <p className="flex items-center gap-1 text-zinc-500">
+        <div className="rounded-lg border border-[#ddd8c4]/60 bg-[var(--background)] px-3 py-2">
+          <p className="flex items-center gap-1 text-[#2a2418]0">
             <Wallet className="h-3 w-3" aria-hidden />
             {isBattle ? "Capital por duelo" : "Capital inicial"}
           </p>
-          <p className="mt-1 font-mono text-sm font-semibold text-zinc-100" suppressHydrationWarning>
+          <p className="mt-1 font-mono text-sm font-semibold text-[#2a2418]" suppressHydrationWarning>
             {fmtMoney(tournament.capital, mounted)}
           </p>
         </div>
-        <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 px-3 py-2">
-          <p className="flex items-center gap-1 text-zinc-500">
+        <div className="rounded-lg border border-[#ddd8c4]/60 bg-[var(--background)] px-3 py-2">
+          <p className="flex items-center gap-1 text-[#2a2418]0">
             {isBattle ? <Swords className="h-3 w-3" aria-hidden /> : <Clock className="h-3 w-3" aria-hidden />}
             {isBattle ? "Formato" : "Duración"}
           </p>
-          <p className="mt-1 font-mono text-sm font-semibold text-zinc-100">
+          <p className="mt-1 font-mono text-sm font-semibold text-[#2a2418]">
             {isBattle ? "2 / arena" : `${tournament.durationDays} días`}
           </p>
         </div>
       </div>
 
       <div className="mt-4">
-        <div className="mb-1 flex justify-between text-[10px] text-zinc-500">
+        <div className="mb-1 flex justify-between text-[10px] text-[#2a2418]0">
           <span className="flex items-center gap-1">
             <Users className="h-3 w-3" aria-hidden />
             {isBattle
@@ -190,7 +190,7 @@ function TournamentCard({
           <Swords className="h-4 w-4" aria-hidden />
           Start
         </button>
-        <p className="mt-2 text-center text-[10px] text-zinc-500">
+        <p className="mt-2 text-center text-[10px] text-[#2a2418]0">
           {onStart ? "Briefing y arena" : "Pulsa el título para reglas y ranking"}
         </p>
       </div>
@@ -225,13 +225,13 @@ function TournamentDetail({
       <button
         type="button"
         onClick={onBack}
-        className="inline-flex items-center gap-2 text-sm font-medium text-zinc-400 transition hover:text-bull"
+        className="inline-flex items-center gap-2 text-sm font-medium text-[#8a7a60] transition hover:text-[#1a7a40]"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden />
         Volver al lobby
       </button>
 
-      <header className="overflow-hidden rounded-xl border border-zinc-800 bg-gradient-to-br from-zinc-950 via-zinc-950 to-accent-950/20">
+      <header className="overflow-hidden rounded-xl border border-[#ddd8c4]/60 bg-gradient-to-br from-zinc-950 via-zinc-950 to-accent-950/20">
         <div className="relative aspect-[21/9] w-full">
           <Image
             src={tournament.coverImage}
@@ -249,8 +249,8 @@ function TournamentDetail({
             >
               {tournament.difficulty}
             </span>
-            <h3 className="mt-2 text-2xl font-semibold tracking-tight text-zinc-50">{tournament.title}</h3>
-            <p className="mt-1 text-sm text-zinc-400">{tournament.universe}</p>
+            <h3 className="mt-2 text-2xl font-semibold tracking-tight text-[#2a2418]">{tournament.title}</h3>
+            <p className="mt-1 text-sm text-[#8a7a60]">{tournament.universe}</p>
           </div>
           <div className="rounded-lg border border-bull/30 bg-bull/10 px-4 py-2 text-right">
             <p className="text-[10px] uppercase tracking-wider text-bull/80">Capital simulado</p>
@@ -262,15 +262,15 @@ function TournamentDetail({
       </header>
 
       <div className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
-        <section className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-5">
-          <h4 className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
+        <section className="rounded-xl border border-[#ddd8c4]/60 bg-[var(--panel)] p-5">
+          <h4 className="flex items-center gap-2 text-sm font-semibold text-[#2a2418]">
             <Crown className="h-4 w-4 text-amber-400" aria-hidden />
             Leaderboard en vivo
           </h4>
           <div className="mt-4 overflow-x-auto">
             <table className="w-full min-w-[420px] text-left text-sm">
               <thead>
-                <tr className="border-b border-zinc-800 text-[10px] uppercase tracking-wider text-zinc-500">
+                <tr className="border-b border-[#ddd8c4]/60 text-[10px] uppercase tracking-wider text-[#2a2418]0">
                   <th className="pb-2 pr-3">#</th>
                   <th className="pb-2 pr-3">Operador</th>
                   <th className="pb-2 pr-3 text-right">PnL %</th>
@@ -282,9 +282,9 @@ function TournamentDetail({
                 {tournament.leaderboard.map((row) => (
                   <tr
                     key={`${row.rank}-${row.trader}`}
-                    className={`border-b border-zinc-800/70 ${row.isYou ? "bg-bull/5" : ""}`}
+                    className={`border-b border-[#ddd8c4]/60/70 ${row.isYou ? "bg-bull/5" : ""}`}
                   >
-                    <td className="py-2.5 pr-3 font-mono text-zinc-400">{row.rank}</td>
+                    <td className="py-2.5 pr-3 font-mono text-[#8a7a60]">{row.rank}</td>
                     <td className="py-2.5 pr-3">
                       <LeagueTraderCell
                         name={row.trader}
@@ -299,8 +299,8 @@ function TournamentDetail({
                       {row.pnlPct >= 0 ? "+" : ""}
                       {row.pnlPct.toFixed(1)}%
                     </td>
-                    <td className="py-2.5 pr-3 text-right font-mono text-zinc-300">{row.winRate}%</td>
-                    <td className="py-2.5 text-right font-mono text-zinc-400">{row.trades}</td>
+                    <td className="py-2.5 pr-3 text-right font-mono text-[#5a4a35]">{row.winRate}%</td>
+                    <td className="py-2.5 text-right font-mono text-[#8a7a60]">{row.trades}</td>
                   </tr>
                 ))}
               </tbody>
@@ -309,12 +309,12 @@ function TournamentDetail({
         </section>
 
         <div className="space-y-4">
-          <section className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-5">
-            <h4 className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
+          <section className="rounded-xl border border-[#ddd8c4]/60 bg-[var(--panel)] p-5">
+            <h4 className="flex items-center gap-2 text-sm font-semibold text-[#2a2418]">
               <Shield className="h-4 w-4 text-accent-400" aria-hidden />
               Reglas del torneo
             </h4>
-            <ul className="mt-3 space-y-2 text-xs leading-relaxed text-zinc-400">
+            <ul className="mt-3 space-y-2 text-xs leading-relaxed text-[#8a7a60]">
               {tournament.rules.map((rule) => (
                 <li key={rule} className="flex gap-2">
                   <span className="text-bull">▸</span>
@@ -323,12 +323,12 @@ function TournamentDetail({
               ))}
             </ul>
           </section>
-          <section className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-5">
-            <h4 className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
+          <section className="rounded-xl border border-[#ddd8c4]/60 bg-[var(--panel)] p-5">
+            <h4 className="flex items-center gap-2 text-sm font-semibold text-[#2a2418]">
               <Swords className="h-4 w-4 text-amber-400" aria-hidden />
               Directrices de combate
             </h4>
-            <ul className="mt-3 space-y-2 text-xs leading-relaxed text-zinc-400">
+            <ul className="mt-3 space-y-2 text-xs leading-relaxed text-[#8a7a60]">
               {tournament.combatGuidelines.map((line) => (
                 <li key={line} className="flex gap-2">
                   <span className="text-amber-400/90">⚡</span>

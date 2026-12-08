@@ -2,13 +2,19 @@ import dynamic from "next/dynamic";
 import { HeroSection } from "@/components/home/HeroSection";
 import { HomeScrollSpine } from "@/components/home/HomeScrollSpine";
 
-// StorySections es enorme (699 líneas + sub-componentes): se carga después del hero
+// StorySections es enorme: se carga después del hero con ssr:false
+// Fondo idéntico al de MacroPulse para evitar el espacio en blanco entre el globo y los paneles
 const StorySections = dynamic(
   () => import("@/components/home/StorySections").then((m) => m.StorySections),
   {
     ssr: false,
     loading: () => (
-      <div className="h-32 w-full animate-pulse bg-[#2e2e48]/40" />
+      <div
+        style={{
+          background: "linear-gradient(160deg,#040812 0%,#070e1e 60%,#040810 100%)",
+          minHeight: "4px",
+        }}
+      />
     ),
   },
 );

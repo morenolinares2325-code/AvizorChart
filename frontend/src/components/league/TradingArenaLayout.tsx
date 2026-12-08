@@ -108,8 +108,15 @@ import { useLeaderboardResize } from "@/components/league/useLeaderboardResize";
 import { ImmersiveMark } from "@/components/layout/ImmersiveMark";
 import { PL_IMMERSIVE } from "@/lib/immersiveChrome";
 import { ArrowLeft } from "lucide-react";
+import { ArenaSummaryOverlay } from "@/components/league/ArenaSummaryOverlay";
 
 const EMPTY_DRAWINGS = new Set<DrawingId>();
+
+/** Duración aleatoria de partida basada en la seed del match: 400-1000 velas */
+function arenaLengthFromSeed(seed: string): number {
+  const n = parseInt(seed, 36) >>> 0;
+  return 400 + (n % 601); // 400 a 1000 velas
+}
 const LAB_INDICATORS: IndicatorId[] = [];
 
 function toggleSet<T>(current: Set<T>, id: T): Set<T> {
@@ -311,7 +318,13 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
   const [goKey, setGoKey] = useState(0);
   const [duelMsLeft, setDuelMsLeft] = useState<number | null>(null);
   const duelEndsAtRef = useRef<number | null>(null);
+  // Arena candle countdown
+  const [gameEndCursor, setGameEndCursor] = useState<number | null>(null);
+  const [arenaFinished, setArenaFinished] = useState(false);
+  const [showArenaSummary, setShowArenaSummary] = useState(false);
+  const arenaLen = useMemo(() => arenaLengthFromSeed(match.seed), [match.seed]);
   const duelLocked = mkFightLocked || battleFightLocked;
+  const candlesLeft = gameEndCursor !== null ? Math.max(0, gameEndCursor - cursor) : null;
   const [mkYouVitality, setMkYouVitality] = useState<MkVitalityAdjustments>({ heal: 0, burstFromOpponent: 0 });
   const [mkRivalVitality, setMkRivalVitality] = useState<MkVitalityAdjustments>({ heal: 0, burstFromOpponent: 0 });
 
@@ -474,7 +487,10 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
       .then((payload) => {
         if (controller.signal.aborted) return;
         setFull(payload);
-        setCursor(Math.max(36, Math.floor(payload.values.length * 0.42)));
+        const startC = Math.max(36, Math.floor(payload.values.length * 0.42));
+        setCursor(startC);
+        setArenaFinished(false);
+        setGameEndCursor(Math.min(payload.values.length, startC + arenaLengthFromSeed(match.seed)));
       })
       .catch((err: unknown) => {
         if (err instanceof DOMException && err.name === "AbortError") return;
@@ -497,6 +513,41 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
     }, ms);
     return () => window.clearInterval(id);
   }, [playing, speed, full]);
+
+  // Arena candle countdown — trigger finish when cursor reaches gameEndCursor
+  useEffect(() => {
+    if (!full || !gameEndCursor || arenaFinished || isBattleTournament || isMkTournament) return;
+    if (cursor < gameEndCursor) return;
+    // Cierre forzado de posición al llegar al final
+    setPlaying(false);
+    setArenaFinished(true);
+    setPosition((pos) => {
+      if (!pos) return null;
+      const pnl = signedPnl(pos.side, pos.entry, last, pos.qty, "shares");
+      setBalance((b) => b + pnl);
+      setMarkers((m) => [
+        ...m,
+        {
+          date: lastDate,
+          price: last,
+          kind: "exit" as const,
+          side: pos.side,
+          win: pnl >= 0,
+          label: `FIN ${pnl >= 0 ? "+" : ""}${pnl.toFixed(0)}`,
+        },
+      ]);
+      setSlInput("");
+      setTpInput("");
+      return null;
+    });
+  }, [cursor, gameEndCursor, arenaFinished, full, isBattleTournament, isMkTournament, last, lastDate]);
+
+  // Mostrar resumen 2.5s después de que arenaFinished sea true (tras el splash FINISH!)
+  useEffect(() => {
+    if (!arenaFinished) return;
+    const id = window.setTimeout(() => setShowArenaSummary(true), 2500);
+    return () => window.clearTimeout(id);
+  }, [arenaFinished]);
 
   useEffect(() => {
     if (duelLocked || !position || !lastBar) return;
@@ -799,7 +850,7 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
         className={`avizor-arena-topbar flex h-10 shrink-0 items-center gap-3 border-b px-3 ${PL_IMMERSIVE} ${
           isMkTournament
             ? "border-orange-950/80 bg-gradient-to-r from-[#1a0608] via-[#2d0c0c] to-[#1a0508]"
-            : "border-[#38384a] bg-[#3a3a5c]"
+            : "border-[#38384a] bg-[var(--panel)]"
         }`}
       >
         <button
@@ -905,6 +956,7 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
               key={goKey}
               msLeft={duelMsLeft}
               isBattleDuel={isBattleTournament}
+              arenaFinished={arenaFinished}
             />
           )}
           {isBattleTournament && duelMsLeft !== null && !battleFinale && mkRival ? (
@@ -946,6 +998,19 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
               onReturnToTournament={() =>
                 exitToClassification({ mkVictory: mkFinale === "you-win" })
               }
+            />
+          ) : null}
+          {/* Arena candle-countdown summary overlay */}
+          {showArenaSummary ? (
+            <ArenaSummaryOverlay
+              tournament={tournament}
+              ticker={match.ticker}
+              interval={match.interval}
+              startBalance={startBalance}
+              finalEquity={equity}
+              markers={markers}
+              ranked={ranked}
+              onExit={() => exitToClassification()}
             />
           ) : null}
           <div className="absolute inset-0 z-[2] min-h-[200px]">
@@ -1026,7 +1091,7 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
         onSpeed={setSpeed}
         cursor={visible?.count ?? 0}
         total={full?.values.length ?? 0}
-        canTrade={Boolean(visible) && !duelLocked && (isBattleTournament ? (duelMsLeft ?? 1) > 0 : true)}
+        canTrade={Boolean(visible) && !duelLocked && !arenaFinished && (isBattleTournament ? (duelMsLeft ?? 1) > 0 : true)}
         hasPosition={Boolean(position)}
         onBuy={() => {
           pendingSideRef.current = "buy";
@@ -1053,6 +1118,9 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
         onToggleTp={toggleTpEnabled}
         riskCaps={riskCaps}
         riskBlocked={riskBlocked}
+        candlesLeft={candlesLeft}
+        arenaLen={arenaLen}
+        arenaFinished={arenaFinished}
       />
       </div>
     </>

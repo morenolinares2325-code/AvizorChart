@@ -38,7 +38,7 @@ function agentNameById(id: number): string {
 
 function StatusBadge({ status }: { status: MesaStatus }) {
   const cfg = {
-    idle:    { cls: "border-zinc-700 bg-[#3a3a5c] text-zinc-500",                label: "IDLE"      },
+    idle:    { cls: "border-[#ddd8c4] bg-[var(--panel)] text-zinc-500",                label: "IDLE"      },
     loading: { cls: "border-amber-500/40 bg-amber-500/10 text-amber-300",       label: "ANALIZANDO"},
     done:    { cls: "border-accent-500/40 bg-accent-500/10 text-accent-300", label: "COMPLETADO"},
     error:   { cls: "border-red-500/40 bg-red-500/10 text-red-400",             label: "ERROR"     },
@@ -118,7 +118,7 @@ export function AgentDispatcher({ dispatched }: AgentDispatcherProps) {
           <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
             Mesa de control · 8 especialistas IA
           </p>
-          <p className="mt-1 font-mono text-xs tabular-nums text-zinc-300">
+          <p className="mt-1 font-mono text-xs tabular-nums text-[#8a7a60]">
             Cupo activo:{" "}
             {live ? (
               <span className="text-accent-400">{dispatched.join(", ")}</span>
@@ -163,10 +163,10 @@ export function AgentDispatcher({ dispatched }: AgentDispatcherProps) {
           return (
             <li
               key={agent.id}
-              className={`rounded-lg border border-[#6e6ea8]/60 bg-[#2e2e48]/70 px-3 py-2.5 backdrop-blur-md transition-all hover:border-zinc-700/80 ${agent.accent} border-t-2`}
+              className={`rounded-lg border border-[#ddd8c4]/60 bg-[var(--panel)]/70 px-3 py-2.5 backdrop-blur-md transition-all hover:border-[#ddd8c4]/80 ${agent.accent} border-t-2`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-[11px] tabular-nums text-zinc-400">{agent.code}</span>
+                <span className="font-mono text-[11px] tabular-nums text-[#8a7a60]">{agent.code}</span>
                 <span
                   className={`rounded px-1.5 py-0.5 font-mono text-[9px] tracking-widest ${
                     hasDictamen
@@ -175,15 +175,15 @@ export function AgentDispatcher({ dispatched }: AgentDispatcherProps) {
                       ? "bg-amber-500/15 text-amber-300"
                       : live
                       ? "bg-accent-500/15 text-accent-300"
-                      : "bg-zinc-800 text-zinc-500"
+                      : "bg-[var(--border)] text-zinc-500"
                   }`}
                 >
                   {hasDictamen ? "LISTO" : isAnalyzing ? "ANALIZANDO" : live ? "STANDBY" : "IDLE"}
                 </span>
               </div>
-              <p className="mt-1.5 text-xs font-semibold text-zinc-50">{agent.name}</p>
+              <p className="mt-1.5 text-xs font-semibold text-[#2a2418]">{agent.name}</p>
               {hasDictamen ? (
-                <p className="mt-1.5 line-clamp-3 text-[10px] leading-relaxed text-zinc-300">
+                <p className="mt-1.5 line-clamp-3 text-[10px] leading-relaxed text-[#8a7a60]">
                   {allVeredicts[0]}
                 </p>
               ) : (
@@ -212,9 +212,9 @@ export function AgentDispatcher({ dispatched }: AgentDispatcherProps) {
                 ) : (
                   <CheckCircle2 className="h-4 w-4 text-accent-400" />
                 )}
-                <span className="font-mono text-sm font-bold text-zinc-100">{r.ticker}</span>
+                <span className="font-mono text-sm font-bold text-[#2a2418]">{r.ticker}</span>
                 {r.director?.provider && (
-                  <span className="ml-auto rounded bg-zinc-800 px-2 py-0.5 text-[10px] text-zinc-400">
+                  <span className="ml-auto rounded bg-[var(--border)] px-2 py-0.5 text-[10px] text-[#8a7a60]">
                     via {r.director.provider}
                   </span>
                 )}
@@ -232,16 +232,16 @@ export function AgentDispatcher({ dispatched }: AgentDispatcherProps) {
                   {/* Dictámenes individuales colapsables */}
                   {r.analistas.length > 0 && (
                     <details className="mt-3 cursor-pointer">
-                      <summary className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 hover:text-zinc-300">
+                      <summary className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 hover:text-[#8a7a60]">
                         Ver dictámenes individuales ({r.analistas.length})
                       </summary>
                       <ul className="mt-2 space-y-2">
                         {r.analistas.map((a, i) => (
-                          <li key={i} className="rounded-lg bg-[#3a3a5c]/70 px-3 py-2">
-                            <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                          <li key={i} className="rounded-lg bg-[var(--panel)]/70 px-3 py-2">
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-[#8a7a60]">
                               {a.agente}
                             </p>
-                            <p className="mt-1 text-[11px] leading-relaxed text-zinc-300">{a.veredicto ?? a.dictamen}</p>
+                            <p className="mt-1 text-[11px] leading-relaxed text-[#8a7a60]">{a.veredicto ?? a.dictamen}</p>
                           </li>
                         ))}
                       </ul>

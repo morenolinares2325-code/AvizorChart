@@ -74,7 +74,7 @@ function SuccessContent() {
 
 export default function SuccessPage() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#0f0f1e] px-4">
+    <div className="min-h-screen flex items-center justify-center bg-[var(--background)] px-4">
       <Suspense fallback={<div className="text-zinc-400">Cargando…</div>}>
         <SuccessContent />
       </Suspense>

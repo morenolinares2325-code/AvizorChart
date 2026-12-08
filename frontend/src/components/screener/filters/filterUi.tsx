@@ -10,26 +10,26 @@ export function isScreenerFilterEngaged(value: string | undefined): boolean {
 
 /** Cuadro inactivo del grid de filtros. */
 export const FILTER_CELL_IDLE =
-  "border-[#6e6ea8]/70 bg-[#13131a] text-zinc-300 hover:border-[#9b9bd4]/75 hover:bg-[#1a1a26] hover:shadow-[0_0_22px_rgba(110,110,168,0.28)]";
+  "border-[#ddd8c4]/70 bg-[var(--background)] text-[#8a7a60] hover:border-[#9b9bd4]/75 hover:bg-[var(--panel)] ";
 
 /** Cuadro activo — verde zafiro (filtro aplicado). */
 export const FILTER_CELL_ACTIVE =
-  "border-[#00ff87]/60 bg-[#00ff87]/14 text-[#9dffd0] shadow-[inset_0_0_0_1px_rgba(0,255,135,0.28)] ring-1 ring-[#00ff87]/30 hover:border-[#00ff87]/85 hover:bg-[#00ff87]/22 hover:shadow-[0_0_26px_rgba(0,255,135,0.28)] hover:ring-2 hover:ring-[#00ff87]/45";
+  "border-emerald-500/60 bg-emerald-600/15 text-emerald-700  ring-1 ring-emerald-500/30 hover:border-emerald-500/85 hover:bg-[var(--border)]/22  hover:ring-2 hover:ring-emerald-500/45";
 
 export function filterCellButtonClass(engaged: boolean): string {
   return engaged ? FILTER_CELL_ACTIVE : FILTER_CELL_IDLE;
 }
 
 export function filterCellTitleClass(engaged: boolean): string {
-  return engaged ? "text-[#c8ffe8] font-semibold" : "text-zinc-200 font-semibold";
+  return engaged ? "text-[#c8ffe8] font-semibold" : "text-[#2a2418] font-semibold";
 }
 
 export function filterCellHintClass(engaged: boolean): string {
-  return engaged ? "text-[#00ff87]/95" : "text-zinc-600";
+  return engaged ? "text-emerald-700" : "text-zinc-600";
 }
 
 export const inputClass =
-  "w-full rounded-md border border-[#6e6ea8]/60 bg-[#2e2e48]/80 px-2 py-1.5 font-mono text-xs tabular-nums text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]";
+  "w-full rounded-md border border-[#ddd8c4]/60 bg-[var(--panel)]/80 px-2 py-1.5 font-mono text-xs tabular-nums text-[#2a2418] shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]";
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -50,14 +50,14 @@ export function ModuleCard({
   children: ReactNode;
 }) {
   return (
-    <div className="rounded-lg bg-gradient-to-br from-zinc-500/40 via-zinc-800 to-zinc-950 p-[1px] transition-all hover:from-zinc-400/40">
-      <div className="filter-card rounded-[7px] border border-[#6e6ea8]/60 bg-[#2e2e48]/90 p-2.5">
+    <div className="rounded-lg border border-[#ddd8c4] transition-all hover:border-[#1a56a0]/30">
+      <div className="filter-card rounded-[7px] border border-[#ddd8c4]/60 bg-[var(--panel)]/90 p-2.5">
         <div className="mb-2 flex items-center justify-between gap-2">
-          <p className="text-[11px] font-semibold text-zinc-200">{title}</p>
+          <p className="text-[11px] font-semibold text-[#2a2418]">{title}</p>
           <button
             type="button"
             onClick={onRemove}
-            className="rounded px-1.5 text-xs text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+            className="rounded px-1.5 text-xs text-zinc-500 hover:bg-[var(--border)] hover:text-[#2a2418]"
             aria-label={`Quitar ${title}`}
           >
             ×

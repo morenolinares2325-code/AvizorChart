@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MacroPulse — Quantum Pulse</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#010510}
+body{color:#7ab8d4;font-family:'Courier New',monospace;font-size:14px;display:flex;flex-direction:column;padding:8px 14px 0}
+.hdr{display:flex;align-items:center;gap:10px;padding:6px 0 7px;border-bottom:1px solid #0d2040;flex-wrap:wrap;flex-shrink:0}
+.badge{background:linear-gradient(90deg,#0ea5e918,#7c3aed18);border:1px solid #0ea5e966;border-radius:4px;padding:3px 10px;font-size:10px;letter-spacing:.3em;color:#38bdf8}
+.kpis{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}
+.kpi{padding:4px 10px;border-radius:4px;background:rgba(255,255,255,.04);border:1px solid #0d2040;font-size:13px}
+.up{color:#22c55e}.dn{color:#f43f5e}.nu{color:#38bdf8}
+.gw{display:flex;align-items:center;gap:6px}
+.gw svg{width:52px;height:30px}
+/* TABS - más visibles */
+.tabs{display:flex;gap:4px;padding:6px 0 0;flex-shrink:0}
+.tab{
+  padding:7px 18px;font-size:12px;letter-spacing:.15em;text-transform:uppercase;
+  cursor:pointer;color:#4a7a9b;border-radius:6px 6px 0 0;
+  border:1px solid #0d2040;border-bottom:none;
+  background:#02080f;transition:all .2s;font-weight:700;
+}
+.tab:hover{color:#7ab8d4;background:#041020}
+.tab.on{color:#38bdf8;background:linear-gradient(180deg,#031828,#020d18);border-color:#1a4060;border-bottom:2px solid #38bdf8}
+.tabbar{height:1px;background:#0d2040;flex-shrink:0;margin-bottom:7px}
+.body{display:flex;gap:10px;flex:1;min-height:0}
+.cw{flex:1;position:relative;border-radius:8px;overflow:hidden;border:1px solid #0d2040}
+canvas{display:block;width:100%;height:100%;position:absolute;inset:0}
+#cvBg{z-index:0}#cvMain{z-index:1}#cvFg{z-index:2}
+/* SIDE PANEL más ancho */
+.side{width:295px;display:flex;flex-direction:column;gap:7px;overflow-y:auto}
+.card{background:#04090f;border:1px solid #0d2040;border-radius:6px;padding:9px 12px;flex-shrink:0}
+.ct{font-size:13px;letter-spacing:.3em;text-transform:uppercase;margin-bottom:7px;color:#2a4060}
+.ri{display:flex;align-items:center;gap:6px;padding:3px 0}
+.ri .rn{flex:0 0 100px;font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ri .bar{flex:1;height:4px;background:#071428;border-radius:2px;overflow:hidden}
+.ri .bf{height:100%;border-radius:2px}
+.ri .rv{font-size:14px;font-weight:700;min-width:42px;text-align:right}
+.sig{background:linear-gradient(135deg,rgba(34,197,94,.06),rgba(56,189,248,.03));border:1px solid rgba(34,197,94,.22);border-radius:6px;padding:10px 12px;flex-shrink:0}
+.sb{display:inline-flex;align-items:center;gap:4px;font-size:12px;letter-spacing:.2em;padding:3px 8px;border-radius:3px;margin-bottom:6px;background:rgba(34,197,94,.12);color:#22c55e;border:1px solid rgba(34,197,94,.22)}
+.sn{font-size:20px;font-weight:700;color:#e2e8f0;margin-bottom:1px}
+.sp{font-size:18px;font-weight:700;color:#22c55e}
+.sm{font-size:11px;color:#2a4060;line-height:1.6;margin-top:3px}
+.sg{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin-top:7px;font-size:13px;color:#2a4060}
+.sg span{color:#7ab8d4;font-weight:700}
+.vb{height:4px;background:#071428;border-radius:2px;overflow:hidden;margin-top:6px}
+.vf{height:100%;border-radius:2px;background:linear-gradient(90deg,#38bdf8,#22c55e)}
+</style>
+</head>
+<body>
+<div class="hdr">
+  <div class="badge">⚡ MACRO PULSE · QUANTUM</div>
+  <div class="gw">
+    <svg viewBox="0 0 50 28">
+      <defs><linearGradient id="gQ" x1="0" x2="1"><stop offset="0" stop-color="#f43f5e"/><stop offset=".5" stop-color="#f59e0b"/><stop offset="1" stop-color="#22c55e"/></linearGradient></defs>
+      <path d="M4,24A20,20,0,0,1,46,24" fill="none" stroke="#0d2040" stroke-width="4" stroke-linecap="round"/>
+      <path id="garc" d="M4,24A20,20,0,0,1,46,24" fill="none" stroke="url(#gQ)" stroke-width="4" stroke-linecap="round" stroke-dasharray="63" stroke-dashoffset="17"/>
+      <text x="25" y="20" text-anchor="middle" fill="#38bdf8" font-size="7" font-weight="700" font-family="Courier New" id="gval">72</text>
+    </svg>
+    <div style="font-size:11px;color:#2a4060;line-height:1.5">Salud<br><span style="color:#22c55e;font-size:14px;font-weight:700" id="gLabel">COMPRA</span></div>
+  </div>
+  <div class="kpis">
+    <div class="kpi">S&amp;P <span class="up" id="kSP">+0.82%</span></div>
+    <div class="kpi">NQ <span class="up" id="kNQ">+1.14%</span></div>
+    <div class="kpi">VIX <span class="dn" id="kVIX">14.3</span></div>
+    <div class="kpi">DXY <span class="nu" id="kDXY">104.2</span></div>
+  </div>
+</div>
+
+<!-- TABS visibles -->
+<div class="tabs">
+  <div class="tab on" data-t="stocks">◈ Sectores USA</div>
+  <div class="tab" data-t="forex">⬡ Forex</div>
+</div>
+<div class="tabbar"></div>
+
+<div class="body">
+  <div class="cw">
+    <canvas id="cvBg"></canvas>
+    <canvas id="cvMain"></canvas>
+    <canvas id="cvFg"></canvas>
+  </div>
+  <div class="side">
+    <div class="card"><div class="ct" style="color:#22c55e66">▲ Entrada capital</div><div id="inL"></div></div>
+    <div class="card"><div class="ct" style="color:#f43f5e66">▼ Salida capital</div><div id="outL"></div></div>
+    <div class="sig">
+      <div class="sb">▲ COMPRA</div>
+      <div class="sn" id="sigName">Tecnología</div>
+      <div class="sp" id="sigPct">+2.34%</div>
+      <div class="sm">FLUJO INSTITUCIONAL · MOMENTUM ALTO</div>
+      <div class="sg">
+        <div>ENTRADA <span id="sigE">191.40</span></div>
+        <div>SL <span id="sigSL">187.20</span></div>
+        <div>T1 <span id="sigT1">198.60</span></div>
+        <div>T2 <span id="sigT2">206.80</span></div>
+      </div>
+      <div style="font-size:11px;color:#2a4060;margin-top:5px">Presión inst <span style="color:#7ab8d4" id="sigInst">78%</span></div>
+      <div class="vb"><div class="vf" id="sigBar" style="width:78%"></div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const D={
+  stocks:[
+    {id:'XLK', n:'Tecnología',    f:14.2, p:2.34, c:'#00ff88', e:191.40,sl:187.20,t1:198.60,t2:206.80,inst:78},
+    {id:'XLF', n:'Financiero',    f:9.1,  p:1.12, c:'#00e599', e:38.20, sl:37.10, t1:39.80, t2:41.20, inst:65},
+    {id:'XLV', n:'Salud',         f:6.8,  p:0.78, c:'#00cc88', e:142.60,sl:139.80,t1:147.20,t2:152.40,inst:58},
+    {id:'XLI', n:'Industrial',    f:5.2,  p:0.65, c:'#00aa77', e:122.40,sl:119.60,t1:126.80,t2:131.20,inst:52},
+    {id:'XLY', n:'Consumo Disc',  f:3.4,  p:0.42, c:'#009966', e:188.20,sl:184.40,t1:194.60,t2:201.80,inst:44},
+    {id:'XLP', n:'Consumo Básico',f:-2.1, p:-0.28,c:'#ff6688', e:0,sl:0,t1:0,t2:0,inst:0},
+    {id:'XLE', n:'Energía',       f:-4.8, p:-0.61,c:'#ff4466', e:0,sl:0,t1:0,t2:0,inst:0},
+    {id:'XLU', n:'Utilities',     f:-6.3, p:-0.82,c:'#ff2255', e:0,sl:0,t1:0,t2:0,inst:0},
+    {id:'XLRE',n:'Inmobiliario',  f:-8.9, p:-1.14,c:'#ff0033', e:0,sl:0,t1:0,t2:0,inst:0},
+    {id:'XLB', n:'Materiales',    f:-3.2, p:-0.44,c:'#ee3355', e:0,sl:0,t1:0,t2:0,inst:0}
+  ],
+  forex:[
+    {id:'EUR/USD',n:'Euro / Dólar',    f:8.4, p:0.34, c:'#00ff88',e:1.0842,sl:1.0790,t1:1.0920,t2:1.1010,inst:72},
+    {id:'GBP/USD',n:'Libra / Dólar',   f:6.2, p:0.28, c:'#00e599',e:1.2680,sl:1.2620,t1:1.2780,t2:1.2900,inst:63},
+    {id:'AUD/USD',n:'Aussie / Dólar',  f:4.1, p:0.19, c:'#00cc88',e:0.6542,sl:0.6500,t1:0.6620,t2:0.6710,inst:55},
+    {id:'NZD/USD',n:'Kiwi / Dólar',    f:2.8, p:0.14, c:'#00aa77',e:0.6080,sl:0.6040,t1:0.6150,t2:0.6230,inst:48},
+    {id:'EUR/JPY',n:'Euro / Yen',      f:3.7, p:0.21, c:'#00bb88',e:164.80,sl:163.40,t1:166.80,t2:169.20,inst:51},
+    {id:'USD/JPY',n:'Dólar / Yen',     f:-5.9,p:-0.42,c:'#ff4466',e:0,sl:0,t1:0,t2:0,inst:0},
+    {id:'USD/CHF',n:'Dólar / Franco',  f:-4.3,p:-0.31,c:'#ff3366',e:0,sl:0,t1:0,t2:0,inst:0},
+    {id:'USD/CAD',n:'Dólar / CAD',     f:-2.6,p:-0.18,c:'#ff2255',e:0,sl:0,t1:0,t2:0,inst:0},
+    {id:'EUR/GBP',n:'Euro / Libra',    f:-1.4,p:-0.08,c:'#ff5577',e:0,sl:0,t1:0,t2:0,inst:0},
+    {id:'GBP/JPY',n:'Libra / Yen',     f:5.1, p:0.33, c:'#00dd99',e:208.40,sl:206.80,t1:211.20,t2:214.60,inst:60}
+  ]
+};
+
+let cur='stocks';
+const cvBg=document.getElementById('cvBg'),cvM=document.getElementById('cvMain'),cvFg=document.getElementById('cvFg');
+const ctxBg=cvBg.getContext('2d'),ctxM=cvM.getContext('2d'),ctxFg=cvFg.getContext('2d');
+
+const stars=Array.from({length:220},()=>({x:Math.random(),y:Math.random(),r:Math.random()*1.3+0.2,twinkle:Math.random()*Math.PI*2,speed:0.3+Math.random()*0.8}));
+let radarAngle=0;
+const waveHist=Array.from({length:80},()=>0);
+const tickers=[];
+const orbits=Array.from({length:14},(_,i)=>({a:i/14*Math.PI*2,speed:0.007+i*0.0008,r:0.055+Math.sin(i*0.8)*0.02}));
+let flowP=[];
+
+function initFlow(items){
+  flowP=[];
+  items.forEach((item,i)=>{
+    const count=Math.round(5+Math.abs(item.f)/2);
+    for(let j=0;j<count;j++)flowP.push({item,idx:i,t:Math.random(),speed:(0.003+Math.abs(item.f)*0.0003)*(item.f>0?1:-1),trail:[]});
+  });
+}
+
+function bx(t,x0,x1,x2,x3){return (1-t)**3*x0+3*(1-t)**2*t*x1+3*(1-t)*t**2*x2+t**3*x3}
+function by(t,y0,y1,y2,y3){return (1-t)**3*y0+3*(1-t)**2*t*y1+3*(1-t)*t**2*y2+t**3*y3}
+
+function resizeAll(){
+  const dpr=window.devicePixelRatio||1;
+  [cvBg,cvM,cvFg].forEach(c=>{c.width=c.offsetWidth*dpr;c.height=c.offsetHeight*dpr;});
+  ctxBg.scale(dpr,dpr);ctxM.scale(dpr,dpr);ctxFg.scale(dpr,dpr);
+}
+
+function buildList(id,items,isIn){
+  const el=document.getElementById(id);el.innerHTML='';
+  const f=items.filter(i=>isIn?i.f>0:i.f<0).sort((a,b)=>isIn?b.f-a.f:a.f-b.f).slice(0,5);
+  const mx=f.length?Math.max(...f.map(i=>Math.abs(i.f))):1;
+  f.forEach(i=>{
+    const pct=Math.abs(i.f)/mx*100,s=i.f>0?'+':'';
+    el.innerHTML+=`<div class="ri"><span class="rn" style="color:${i.c}" title="${i.id}">${i.n}</span><div class="bar"><div class="bf" style="width:${pct}%;background:${i.c}"></div></div><span class="rv" style="color:${i.c}">${s}${i.p.toFixed(2)}%</span></div>`;
+  });
+}
+
+function updateSignal(items){
+  const topIn=items.filter(i=>i.f>0).sort((a,b)=>b.f-a.f)[0];
+  if(!topIn)return;
+  document.getElementById('sigName').textContent=`${topIn.n}`;
+  document.getElementById('sigPct').textContent=`+${topIn.p.toFixed(2)}%`;
+  document.getElementById('sigPct').style.color=topIn.c;
+  if(topIn.e){
+    document.getElementById('sigE').textContent=topIn.e.toFixed(2);
+    document.getElementById('sigSL').textContent=topIn.sl.toFixed(2);
+    document.getElementById('sigT1').textContent=topIn.t1.toFixed(2);
+    document.getElementById('sigT2').textContent=topIn.t2.toFixed(2);
+    document.getElementById('sigInst').textContent=topIn.inst+'%';
+    document.getElementById('sigBar').style.width=topIn.inst+'%';
+  }
+}
+
+function updateGauge(items){
+  const net=items.reduce((s,i)=>s+i.f,0);
+  const v=Math.max(0,Math.min(100,50+net*2));
+  const arc=63,off=arc*(1-v/100);
+  document.getElementById('garc').setAttribute('stroke-dashoffset',off);
+  document.getElementById('gval').textContent=Math.round(v);
+  const lbl=v>65?'COMPRA':v<35?'VENTA':'NEUTRO';
+  const lc=v>65?'#22c55e':v<35?'#f43f5e':'#f59e0b';
+  const gl=document.getElementById('gLabel');gl.textContent=lbl;gl.style.color=lc;
+}
+
+let lastW=0,lastH=0;
+function loop(){
+  const items=D[cur];
+  const W=cvBg.offsetWidth,H=cvBg.offsetHeight;
+  if(W!==lastW||H!==lastH){resizeAll();lastW=W;lastH=H;initFlow(items);}
+  const now=Date.now()*0.001;
+  const CX=W*0.42,CY=H*0.5;
+  const n=items.length;
+  const mx=Math.max(...items.map(i=>Math.abs(i.f)));
+
+  // BG: stars + radar
+  ctxBg.fillStyle='rgba(1,5,16,0.22)';ctxBg.fillRect(0,0,W,H);
+  stars.forEach(s=>{
+    s.twinkle+=0.02*s.speed;
+    const a=0.15+0.65*Math.abs(Math.sin(s.twinkle));
+    ctxBg.beginPath();ctxBg.arc(s.x*W,s.y*H,s.r,0,Math.PI*2);
+    ctxBg.fillStyle=`rgba(100,160,240,${a})`;ctxBg.fill();
+  });
+  radarAngle=(radarAngle+0.014)%(Math.PI*2);
+  const rSize=Math.min(W,H)*0.44;
+  for(let i=0;i<40;i++){
+    const a=radarAngle-i*0.04;
+    ctxBg.beginPath();ctxBg.moveTo(CX,CY);ctxBg.arc(CX,CY,rSize,a-0.04,a);ctxBg.closePath();
+    ctxBg.fillStyle=`rgba(0,229,255,${(40-i)/40*0.07})`;ctxBg.fill();
+  }
+  for(let r=rSize*0.25;r<=rSize;r+=rSize*0.25){
+    ctxBg.beginPath();ctxBg.arc(CX,CY,r,0,Math.PI*2);
+    ctxBg.strokeStyle='rgba(0,229,255,0.04)';ctxBg.lineWidth=1;ctxBg.stroke();
+  }
+  items.forEach((item,i)=>{
+    const ly=(i+1)/(n+1)*H;
+    const ang=Math.atan2(ly-CY,0-CX);
+    const diff=((ang-radarAngle)%(Math.PI*2)+Math.PI*2)%(Math.PI*2);
+    if(diff<0.3){
+      const a=(0.3-diff)/0.3;
+      ctxBg.beginPath();ctxBg.arc(10,ly,3+a*5,0,Math.PI*2);
+      ctxBg.fillStyle=item.c;ctxBg.globalAlpha=a;ctxBg.fill();ctxBg.globalAlpha=1;
+    }
+  });
+
+  // MAIN: bezier strings + particles + orbits
+  ctxM.clearRect(0,0,W,H);
+  items.forEach((item,i)=>{
+    const ly=(i+1)/(n+1)*H;
+    const mag=Math.abs(item.f)/mx;
+    const lw=0.7+mag*3.5;
+    const ry=CY+(item.f>0?-1:1)*mag*H*0.35;
+    const cp1x=CX*0.5,cp2x=CX*0.8,rcp1x=CX+(W-CX)*0.2,rcp2x=CX+(W-CX)*0.6;
+    const g1=ctxM.createLinearGradient(0,ly,CX,CY);
+    g1.addColorStop(0,item.c+'00');g1.addColorStop(0.3,item.c+'cc');g1.addColorStop(1,item.c+'44');
+    ctxM.beginPath();ctxM.moveTo(0,ly);ctxM.bezierCurveTo(cp1x,ly,cp2x,CY,CX,CY);
+    ctxM.strokeStyle=g1;ctxM.lineWidth=lw;ctxM.globalAlpha=0.7+mag*0.3;ctxM.lineCap='round';ctxM.stroke();
+    ctxM.lineWidth=lw*7;ctxM.globalAlpha=0.055;ctxM.strokeStyle=item.c;ctxM.stroke();ctxM.globalAlpha=1;
+    const g2=ctxM.createLinearGradient(CX,CY,W,ry);
+    g2.addColorStop(0,item.c+'44');g2.addColorStop(0.7,item.c+'cc');g2.addColorStop(1,item.c+'00');
+    ctxM.beginPath();ctxM.moveTo(CX,CY);ctxM.bezierCurveTo(rcp1x,CY,rcp2x,ry,W,ry);
+    ctxM.strokeStyle=g2;ctxM.lineWidth=lw;ctxM.globalAlpha=0.7+mag*0.3;ctxM.stroke();
+    ctxM.lineWidth=lw*7;ctxM.globalAlpha=0.055;ctxM.strokeStyle=item.c;ctxM.stroke();ctxM.globalAlpha=1;
+  });
+
+  if(flowP.length===0)initFlow(items);
+  flowP.forEach(p=>{
+    p.t=(p.t+p.speed+1)%1;
+    const item=p.item,i=p.idx;
+    const ly=(i+1)/(n+1)*H;
+    const mag=Math.abs(item.f)/mx;
+    const ry=CY+(item.f>0?-1:1)*mag*H*0.35;
+    const cp1x=CX*0.5,cp2x=CX*0.8,rcp1x=CX+(W-CX)*0.2,rcp2x=CX+(W-CX)*0.6;
+    const side=p.t<0.5?'left':'right';const u=side==='left'?p.t*2:(p.t-0.5)*2;
+    let px,py;
+    if(item.f<0){const uu=1-u;px=side==='left'?bx(uu,CX,cp2x,cp1x,0):bx(1-u,W,rcp2x,rcp1x,CX);py=side==='left'?by(uu,CY,CY,ly,ly):by(1-u,ry,ry,CY,CY);}
+    else{px=side==='left'?bx(u,0,cp1x,cp2x,CX):bx(u,CX,rcp1x,rcp2x,W);py=side==='left'?by(u,ly,ly,CY,CY):by(u,CY,CY,ry,ry);}
+    p.trail.push({x:px,y:py});if(p.trail.length>8)p.trail.shift();
+    p.trail.forEach((pt,ti)=>{
+      ctxM.beginPath();ctxM.arc(pt.x,pt.y,1,0,Math.PI*2);
+      ctxM.fillStyle=item.c;ctxM.globalAlpha=ti/p.trail.length*0.5;ctxM.fill();
+    });
+    ctxM.globalAlpha=1;
+    ctxM.beginPath();ctxM.arc(px,py,2,0,Math.PI*2);
+    ctxM.fillStyle=item.c;ctxM.shadowColor=item.c;ctxM.shadowBlur=8;ctxM.fill();ctxM.shadowBlur=0;
+  });
+
+  orbits.forEach(o=>{
+    o.a+=o.speed;
+    const ox=CX+Math.min(W,H)*o.r*Math.cos(o.a);
+    const oy=CY+Math.min(W,H)*o.r*Math.sin(o.a);
+    ctxM.beginPath();ctxM.arc(ox,oy,2,0,Math.PI*2);
+    ctxM.fillStyle=`rgba(0,229,255,${0.4+0.5*Math.sin(o.a*3)})`;ctxM.shadowColor='#00e5ff';ctxM.shadowBlur=6;ctxM.fill();ctxM.shadowBlur=0;
+  });
+
+  const pulse=0.5+Math.sin(now*3)*0.5;
+  for(let r=24;r>4;r-=5){
+    ctxM.beginPath();ctxM.arc(CX,CY,r+pulse*5*(r/24),0,Math.PI*2);
+    ctxM.strokeStyle=`rgba(0,229,255,${0.04+0.07*(r/24)})`;ctxM.lineWidth=2;ctxM.stroke();
+  }
+  const rg=ctxM.createRadialGradient(CX,CY,0,CX,CY,14);
+  rg.addColorStop(0,'rgba(0,229,255,1)');rg.addColorStop(0.5,'rgba(0,100,220,0.7)');rg.addColorStop(1,'rgba(0,50,180,0)');
+  ctxM.beginPath();ctxM.arc(CX,CY,14,0,Math.PI*2);
+  ctxM.fillStyle=rg;ctxM.shadowColor='#00e5ff';ctxM.shadowBlur=35;ctxM.fill();ctxM.shadowBlur=0;
+
+  // FG: scanline + waveform + tickers + labels con nombre completo
+  ctxFg.clearRect(0,0,W,H);
+  const scanY=((now*0.14)%1)*H;
+  const scanG=ctxFg.createLinearGradient(0,scanY-15,0,scanY+5);
+  scanG.addColorStop(0,'rgba(0,229,255,0)');scanG.addColorStop(0.7,'rgba(0,229,255,0.03)');scanG.addColorStop(1,'rgba(0,229,255,0.09)');
+  ctxFg.fillStyle=scanG;ctxFg.fillRect(0,scanY-15,W,20);
+
+  const wH=28,wY=H-wH-4;
+  waveHist.shift();waveHist.push((items.reduce((s,i)=>s+i.f,0)/items.length)*0.5+Math.sin(now*4)*1.5);
+  ctxFg.beginPath();
+  waveHist.forEach((v,i)=>{const wx=i/waveHist.length*W;const wy=wY+wH*0.5-v;i===0?ctxFg.moveTo(wx,wy):ctxFg.lineTo(wx,wy);});
+  const wg=ctxFg.createLinearGradient(0,0,W,0);
+  wg.addColorStop(0,'rgba(0,229,255,0.1)');wg.addColorStop(0.5,'rgba(0,229,255,0.5)');wg.addColorStop(1,'rgba(0,229,255,0.1)');
+  ctxFg.strokeStyle=wg;ctxFg.lineWidth=1.5;ctxFg.stroke();
+  ctxFg.lineTo(W,H);ctxFg.lineTo(0,H);ctxFg.closePath();
+  const wfg=ctxFg.createLinearGradient(0,wY,0,H);
+  wfg.addColorStop(0,'rgba(0,229,255,0.07)');wfg.addColorStop(1,'rgba(0,229,255,0)');
+  ctxFg.fillStyle=wfg;ctxFg.fill();
+
+  if(Math.random()<0.04){
+    const item=items[Math.floor(Math.random()*items.length)];
+    tickers.push({x:Math.random()*W*0.5+W*0.1,y:H*0.85,text:`${item.n.split(' ')[0]} ${item.f>0?'+':''}${item.p.toFixed(2)}%`,c:item.c,vy:-0.4-Math.random()*0.4,life:1});
+  }
+  tickers.forEach(t=>{t.y+=t.vy;t.life-=0.008;});
+  tickers.forEach(t=>{
+    if(t.life<=0)return;
+    ctxFg.font='bold 11px Courier New';ctxFg.textAlign='left';
+    ctxFg.fillStyle=t.c;ctxFg.globalAlpha=t.life;ctxFg.fillText(t.text,t.x,t.y);ctxFg.globalAlpha=1;
+  });
+  for(let i=tickers.length-1;i>=0;i--)if(tickers[i].life<=0)tickers.splice(i,1);
+
+  // Labels izq: nombre completo
+  ctxFg.font='bold 13px Courier New';
+  items.forEach((item,i)=>{
+    const ly=(i+1)/(n+1)*H;
+    ctxFg.fillStyle=item.c;ctxFg.textAlign='left';
+    ctxFg.fillText(item.n,8,ly+4);
+  });
+  // Labels der: porcentaje
+  ctxFg.textAlign='right';
+  [...items].sort((a,b)=>b.f-a.f).forEach(item=>{
+    const ry=CY+(item.f>0?-1:1)*(Math.abs(item.f)/mx)*H*0.35;
+    ctxFg.fillStyle=item.c;
+    ctxFg.fillText(`${item.f>0?'+':''}${item.p.toFixed(2)}%`,W-5,ry+4);
+  });
+
+  requestAnimationFrame(loop);
+}
+
+document.querySelectorAll('.tab').forEach(el=>{
+  el.addEventListener('click',()=>{
+    cur=el.dataset.t;
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('on'));
+    el.classList.add('on');flowP=[];
+    buildList('inL',D[cur],true);buildList('outL',D[cur],false);
+    updateSignal(D[cur]);updateGauge(D[cur]);
+  });
+});
+
+buildList('inL',D.stocks,true);buildList('outL',D.stocks,false);
+updateSignal(D.stocks);updateGauge(D.stocks);
+loop();
+
+setInterval(()=>{
+  ['stocks','forex'].forEach(tab=>{
+    D[tab].forEach(s=>{s.p+=(Math.random()-.5)*.05;s.f+=(Math.random()-.5)*.3;});
+  });
+  buildList('inL',D[cur],true);buildList('outL',D[cur],false);
+  updateSignal(D[cur]);updateGauge(D[cur]);
+  document.getElementById('kSP').textContent=`+${(0.82+(Math.random()-.5)*0.1).toFixed(2)}%`;
+  document.getElementById('kNQ').textContent=`+${(1.14+(Math.random()-.5)*0.1).toFixed(2)}%`;
+  document.getElementById('kVIX').textContent=(14.3+(Math.random()-.5)*0.3).toFixed(1);
+  document.getElementById('kDXY').textContent=(104.2+(Math.random()-.5)*0.2).toFixed(1);
+},2000);
+</script>
+</body>
+</html>

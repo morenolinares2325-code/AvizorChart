@@ -45,7 +45,7 @@ export function DualInput({
             value={min ?? ""}
             placeholder="MIN"
             onChange={(event) => onMinChange(parseNum(event.target.value))}
-            className={`h-7 w-full rounded border border-[#6e6ea8]/60 bg-[#1a1a1a] font-mono text-xs text-zinc-200 outline-none focus:border-zinc-600 ${prefix ? "pl-5 pr-2" : "px-2"}`}
+            className={`h-7 w-full rounded border border-[#ddd8c4]/60 bg-[#faf8f2] font-mono text-xs text-[#2a2418] outline-none focus:border-[#ddd8c4] ${prefix ? "pl-5 pr-2" : "px-2"}`}
           />
         </div>
         <span className="text-zinc-600">—</span>
@@ -61,7 +61,7 @@ export function DualInput({
             value={max ?? ""}
             placeholder="MAX"
             onChange={(event) => onMaxChange(parseNum(event.target.value))}
-            className={`h-7 w-full rounded border border-[#6e6ea8]/60 bg-[#1a1a1a] font-mono text-xs text-zinc-200 outline-none focus:border-zinc-600 ${prefix ? "pl-5 pr-2" : "px-2"}`}
+            className={`h-7 w-full rounded border border-[#ddd8c4]/60 bg-[#faf8f2] font-mono text-xs text-[#2a2418] outline-none focus:border-[#ddd8c4] ${prefix ? "pl-5 pr-2" : "px-2"}`}
           />
         </div>
         {suffix ? <span className="font-mono text-[10px] text-zinc-600">{suffix}</span> : null}

@@ -240,19 +240,19 @@ export function DirectSearchTab({
     <div className={`${ASSET_PULSE_FRAME} p-3`}>
       <div className="flex flex-wrap items-stretch gap-2">
         <div className="relative min-w-[220px] flex-1">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#00ff87]/70" />
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-emerald-700/70" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && !busy && runAnalysis()}
             placeholder="Cualquier activo: AAPL, EURUSD, BTC-USD, XAUUSD…"
-            className="h-11 w-full rounded-lg border border-[#00ff87]/25 bg-[#0a1210]/90 py-2 pl-10 pr-4 text-sm text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-[#00ff87]/55 focus:shadow-[0_0_0_1px_rgba(0,255,135,0.35)]"
+            className="h-11 w-full rounded-lg border border-emerald-500/30 bg-[var(--panel)]/90 py-2 pl-10 pr-4 text-sm text-[#2a2418] outline-none placeholder:text-[#8a7a60]/60 focus:border-emerald-500/55 focus:shadow-[0_0_0_1px_rgba(26,86,160,0.25)]"
           />
         </div>
         <select
           value={timeframe}
           onChange={(e) => setTimeframe(e.target.value as TF)}
-          className="h-11 rounded-lg border border-[#6e6ea8]/60 bg-[#13131a] px-3 text-sm text-zinc-200 outline-none focus:border-[#00ff87]/40"
+          className="h-11 rounded-lg border border-[#ddd8c4]/60 bg-[var(--panel)] px-3 text-sm text-[#2a2418] outline-none focus:border-emerald-500/40"
         >
           {TIMEFRAMES.map((tf) => (
             <option key={tf} value={tf}>
@@ -278,24 +278,24 @@ export function DirectSearchTab({
       {phase === "idle" ? (
         <div className="flex min-h-[min(720px,calc(100vh-10rem))] flex-col items-center justify-center px-4 py-10">
           <div
-            className={`${CARD_GOLD_METAL} w-full max-w-6xl overflow-hidden rounded-2xl bg-gradient-to-b from-[#0c0c12] to-[#070709]`}
+            className={`${CARD_GOLD_METAL} w-full max-w-6xl overflow-hidden rounded-2xl bg-[var(--panel)]`}
           >
             <div className="border-b border-amber-500/15 bg-gradient-to-r from-amber-500/[0.06] via-transparent to-amber-500/[0.06] px-6 py-5 text-center">
-              <p className="font-mono text-[10px] uppercase tracking-[0.28em] text-amber-200/75">
+              <p className="font-mono text-[10px] uppercase tracking-[0.28em] text-[#b8860b]">
                 Búsqueda directa
               </p>
-              <h1 className="mt-2 text-xl font-semibold tracking-tight text-zinc-50 sm:text-2xl">
+              <h1 className="mt-2 text-xl font-semibold tracking-tight text-[#2a2418] sm:text-2xl">
                 Un ticker → Mesa de Analistas
               </h1>
-              <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-zinc-500">
+              <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-[#8a7a60]">
                 Introduce acciones, forex, índices o cripto. Los 8 especialistas deliberan sobre el activo al instante.
               </p>
             </div>
 
             <div className="space-y-4 px-6 py-5">{searchBar}</div>
 
-            <div className="border-t border-white/[0.04] bg-black/20 px-6 py-4">
-              <p className="mb-2 text-[10px] font-medium uppercase tracking-wider text-zinc-600">
+            <div className="border-t border-[#ddd8c4]/50 bg-[var(--border)]/30 px-6 py-4">
+              <p className="mb-2 text-[10px] font-medium uppercase tracking-wider text-[#8a7a60]">
                 Ejemplos
               </p>
               <div className="flex flex-wrap gap-2">
@@ -304,7 +304,7 @@ export function DirectSearchTab({
                     key={sym}
                     type="button"
                     onClick={() => setQuery(sym)}
-                    className="rounded-full border border-[#6e6ea8]/60 bg-[#2e2e48]/80 px-3 py-1 font-mono text-[11px] text-zinc-400 transition hover:border-accent-500/35 hover:text-accent-300"
+                    className="rounded-full border border-[#ddd8c4]/60 bg-[var(--panel)]/80 px-3 py-1 font-mono text-[11px] text-[#8a7a60] transition hover:border-accent-500/35 hover:text-accent-300"
                   >
                     {sym}
                   </button>
@@ -316,12 +316,12 @@ export function DirectSearchTab({
         </div>
       ) : (
         <div className="space-y-4 px-1 py-3">
-          <div className="sticky top-0 z-10 rounded-xl border border-amber-500/20 bg-[#2e2e48]/95 px-4 py-3 shadow-[0_0_20px_rgba(251,191,36,0.08)] backdrop-blur-md">
+          <div className="sticky top-0 z-10 rounded-xl border border-amber-500/20 bg-[var(--panel)]/95 px-4 py-3 shadow-[0_0_20px_rgba(251,191,36,0.08)] backdrop-blur-md">
             {searchBar}
           </div>
 
           {phase === "error" && errorMsg && (
-            <div className="rounded-lg border border-rose-500/30 bg-rose-950/20 px-4 py-3 text-sm text-rose-300">
+            <div className="rounded-lg border border-rose-500/30 bg-rose-100/80 px-4 py-3 text-sm text-rose-700">
               {errorMsg.includes("404") || errorMsg.toLowerCase().includes("no se pud")
                 ? `No se encontraron datos para "${query.toUpperCase()}". Comprueba el ticker.`
                 : `Backend offline o ticker no válido: ${errorMsg}`}
@@ -337,7 +337,7 @@ export function DirectSearchTab({
                 Analyst Team
               </h2>
               {busy ? (
-                <p className="mt-3 inline-flex items-center justify-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.22em] text-zinc-500">
+                <p className="mt-3 inline-flex items-center justify-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.22em] text-[#8a7a60]">
                   <Loader2 className="h-3 w-3 animate-spin text-amber-400/80" />
                   Deliberating…
                 </p>
@@ -345,7 +345,7 @@ export function DirectSearchTab({
             </div>
 
             {mesaError && (
-              <div className="mb-3 rounded-lg border border-amber-500/30 bg-amber-950/20 px-4 py-2 text-xs text-amber-200">
+              <div className="mb-3 rounded-lg border border-amber-500/30 bg-amber-50 px-4 py-2 text-xs text-[#b8860b]">
                 {mesaError}
               </div>
             )}
@@ -383,19 +383,19 @@ export function DirectSearchTab({
           </div>
 
           {t && !despachoAgentId ? (
-            <div className="rounded-xl border border-white/[0.06] bg-[#0a0a0c]">
+            <div className="rounded-xl border border-[#ddd8c4]/50 bg-[var(--background)]">
               <button
                 type="button"
                 onClick={() => setTecnicoOpen((o) => !o)}
-                className="flex w-full items-center justify-between px-4 py-3 text-left text-sm text-zinc-300 transition hover:bg-white/[0.02]"
+                className="flex w-full items-center justify-between px-4 py-3 text-left text-sm text-[#8a7a60] transition hover:bg-[var(--border)]/30"
               >
                 <span className="font-medium">Resumen técnico · {t.ticker}</span>
                 <ChevronDown
-                  className={`h-4 w-4 text-zinc-500 transition ${tecnicoOpen ? "rotate-180" : ""}`}
+                  className={`h-4 w-4 text-[#8a7a60] transition ${tecnicoOpen ? "rotate-180" : ""}`}
                 />
               </button>
               {tecnicoOpen ? (
-                <div className="border-t border-white/[0.04] p-3 sm:p-4">
+                <div className="border-t border-[#ddd8c4]/50 p-3 sm:p-4">
                   <MesaTecnicoResumen data={t} timeframe={timeframe} showChartLink />
                 </div>
               ) : null}

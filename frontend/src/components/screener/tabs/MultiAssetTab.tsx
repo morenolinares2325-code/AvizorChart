@@ -23,7 +23,7 @@ export function MultiAssetTab() {
   const resultsFocus = scan.hasScanned && !scan.scanning;
 
   return (
-    <div className="flex h-full w-full min-h-0 flex-col overflow-hidden bg-[#2e2e48]">
+    <div className="flex h-full w-full min-h-0 flex-col overflow-hidden bg-[var(--panel)]">
       <div
         ref={scrollRef}
         className="scrollbar-thin min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-smooth"
@@ -39,7 +39,7 @@ export function MultiAssetTab() {
           scanSummary={scan.scanSummary}
           postScanFocus={resultsFocus}
           headerExtra={
-            <span className="rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-1 text-[10px] text-zinc-500">
+            <span className="rounded-md border border-[#ddd8c4]/50 bg-white/[0.03] px-2 py-1 text-[10px] text-zinc-500">
               {MULTI_CATALOG_STATS.forex} FX · {MULTI_CATALOG_STATS.crypto} cripto · índices · metales
             </span>
           }

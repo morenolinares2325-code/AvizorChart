@@ -27,7 +27,7 @@ export class HomeClientErrorBoundary extends Component<Props, State> {
     if (this.state.hasError) {
       return (
         this.props.fallback ?? (
-          <p className="rounded-lg border border-dashed border-[#6e6ea8]/50 px-4 py-3 text-center text-sm text-zinc-500">
+          <p className="rounded-lg border border-dashed border-[#ddd8c4]/50 px-4 py-3 text-center text-sm text-zinc-500">
             Vista previa no disponible — recarga o revisa que el backend esté activo.
           </p>
         )

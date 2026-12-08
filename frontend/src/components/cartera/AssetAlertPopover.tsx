@@ -68,7 +68,7 @@ export function AssetAlertPopover({ ticker, price, mesaSignal }: AssetAlertPopov
         className={`inline-flex h-9 w-9 items-center justify-center rounded-md border transition ${
           active
             ? "border-amber-500/40 bg-amber-500/10 text-amber-300"
-            : "border-slate-700/80 bg-[#0A0E17] text-zinc-400 hover:border-slate-500 hover:text-zinc-200"
+            : "border-[#ddd8c4] bg-[#faf8f2] text-[#8a7a60] hover:border-[#ddd8c4] hover:text-[#2a2418]"
         }`}
         title="Alertas rápidas"
         aria-expanded={open}
@@ -78,7 +78,7 @@ export function AssetAlertPopover({ ticker, price, mesaSignal }: AssetAlertPopov
 
       {open ? (
         <div
-          className="absolute right-0 top-full z-30 mt-1 w-[min(18rem,calc(100vw-2rem))] rounded-lg border border-slate-800 bg-[#0D1322] p-3 shadow-2xl"
+          className="absolute right-0 top-full z-30 mt-1 w-[min(18rem,calc(100vw-2rem))] rounded-lg border border-[#ddd8c4] bg-[#f3f0e6] p-3 shadow-2xl"
           onClick={(event) => event.stopPropagation()}
         >
           <div className="mb-3 flex items-center justify-between gap-2">
@@ -86,14 +86,14 @@ export function AssetAlertPopover({ ticker, price, mesaSignal }: AssetAlertPopov
             <button
               type="button"
               onClick={() => setOpen(false)}
-              className="text-zinc-500 hover:text-zinc-300"
+              className="text-zinc-500 hover:text-[#8a7a60]"
               aria-label="Cerrar"
             >
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
 
-          <label className="flex cursor-pointer items-start gap-2 rounded-md border border-slate-800/80 bg-[#0A0E17] px-2.5 py-2">
+          <label className="flex cursor-pointer items-start gap-2 rounded-md border border-[#ddd8c4]/80 bg-[#faf8f2] px-2.5 py-2">
             <input
               type="checkbox"
               checked={prefs.priceEnabled}
@@ -103,7 +103,7 @@ export function AssetAlertPopover({ ticker, price, mesaSignal }: AssetAlertPopov
               className="mt-0.5 accent-accent-500"
             />
             <span className="min-w-0 flex-1">
-              <span className="block text-xs font-medium text-zinc-200">Alerta de precio</span>
+              <span className="block text-xs font-medium text-[#2a2418]">Alerta de precio</span>
               <span className="mt-1 flex flex-wrap items-center gap-1.5">
                 <select
                   value={prefs.priceDirection}
@@ -114,7 +114,7 @@ export function AssetAlertPopover({ ticker, price, mesaSignal }: AssetAlertPopov
                       priceEnabled: true,
                     })
                   }
-                  className="rounded border border-slate-700 bg-[#2e2e48] px-1.5 py-1 font-mono text-[10px] text-zinc-200"
+                  className="rounded border border-slate-700 bg-[var(--panel)] px-1.5 py-1 font-mono text-[10px] text-[#2a2418]"
                 >
                   <option value="above">≥</option>
                   <option value="below">≤</option>
@@ -130,7 +130,7 @@ export function AssetAlertPopover({ ticker, price, mesaSignal }: AssetAlertPopov
                       priceEnabled: true,
                     })
                   }
-                  className="w-24 rounded border border-slate-700 bg-[#2e2e48] px-2 py-1 font-mono text-xs text-white"
+                  className="w-24 rounded border border-slate-700 bg-[var(--panel)] px-2 py-1 font-mono text-xs text-white"
                 />
               </span>
               <span className="mt-1 block font-mono text-[10px] text-zinc-600">
@@ -139,7 +139,7 @@ export function AssetAlertPopover({ ticker, price, mesaSignal }: AssetAlertPopov
             </span>
           </label>
 
-          <label className="mt-2 flex cursor-pointer items-start gap-2 rounded-md border border-slate-800/80 bg-[#0A0E17] px-2.5 py-2">
+          <label className="mt-2 flex cursor-pointer items-start gap-2 rounded-md border border-[#ddd8c4]/80 bg-[#faf8f2] px-2.5 py-2">
             <input
               type="checkbox"
               checked={prefs.mesaSignalEnabled}
@@ -153,9 +153,9 @@ export function AssetAlertPopover({ ticker, price, mesaSignal }: AssetAlertPopov
               className="mt-0.5 accent-accent-500"
             />
             <span>
-              <span className="block text-xs font-medium text-zinc-200">Cambio de señal Mesa</span>
+              <span className="block text-xs font-medium text-[#2a2418]">Cambio de señal Mesa</span>
               <span className="mt-0.5 block text-[11px] leading-4 text-zinc-500">
-                Vigila pasar de <span className="font-mono text-zinc-400">{mesaSignal}</span> a BUY/SELL. Aviso en
+                Vigila pasar de <span className="font-mono text-[#8a7a60]">{mesaSignal}</span> a BUY/SELL. Aviso en
                 pantalla al evaluar en el terminal.
               </span>
             </span>

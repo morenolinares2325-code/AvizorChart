@@ -20,8 +20,8 @@ import {
 import { sendPineToBuilder } from "@/lib/builderInbox";
 import { tsFromCatalog, NEW_CUSTOM_INDICATOR_TS } from "@/lib/tsFromCatalog";
 
-const PANEL = "#0D1322";
-const BG = "#0A0E17";
+const CATPANEL = "#faf8f2"; // background
+const CATBG = "#f3f0e6"; // panel ivory
 
 interface BuilderCatalogPanelProps {
   onOpenInEditor: (payload: { name: string; source: string }) => void;
@@ -132,21 +132,21 @@ export function BuilderCatalogPanel({ onOpenInEditor }: BuilderCatalogPanelProps
   };
 
   return (
-    <div className="flex h-full min-h-0 w-full" style={{ background: BG }}>
+    <div className="flex h-full min-h-0 w-full" style={{ background: CATBG }}>
       <aside
         className="avizor-builder-gold-panel flex w-[min(100%,18rem)] shrink-0 flex-col border-r border-[rgba(196,148,48,0.22)] sm:w-80"
-        style={{ background: PANEL }}
+        style={{ background: CATPANEL }}
       >
         <div className="avizor-builder-gold-rim border-b-0 px-3 py-2">
           <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#848e9c]">Catálogo</p>
           <p className="mt-0.5 font-mono text-[10px] text-[#2962ff]">{INDICATOR_CATALOG_SIZE} indicadores</p>
-          <label className="avizor-builder-gold-outline mt-2 flex h-8 items-center gap-2 rounded-md bg-black/30 px-2">
+          <label className="avizor-builder-gold-outline mt-2 flex h-8 items-center gap-2 rounded-md bg-[var(--background)] border border-[#ddd8c4] px-2">
             <Search className="h-3.5 w-3.5 shrink-0 text-[#848e9c]" />
             <input
               value={needle}
               onChange={(e) => setNeedle(e.target.value)}
               placeholder="Buscar…"
-              className="min-w-0 flex-1 bg-transparent font-mono text-[12px] text-white outline-none placeholder:text-[#848e9c]"
+              className="min-w-0 flex-1 bg-transparent font-mono text-[12px] text-[#2a2418] outline-none placeholder:text-[#8a7a60]"
             />
           </label>
         </div>
@@ -158,14 +158,14 @@ export function BuilderCatalogPanel({ onOpenInEditor }: BuilderCatalogPanelProps
                 <button
                   type="button"
                   onClick={() => setExpanded((c) => (c === group.id ? "" : group.id))}
-                  className="flex w-full items-center gap-1 rounded px-1.5 py-1.5 font-mono text-[11px] uppercase tracking-wide text-[#848e9c] hover:bg-white/[0.04] hover:text-white"
+                  className="flex w-full items-center gap-1 rounded px-1.5 py-1.5 font-mono text-[11px] uppercase tracking-wide text-[#8a7a60] hover:bg-[var(--border)]/30 hover:text-[#2a2418]"
                 >
                   {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
                   {group.label}
                   <span className="ml-auto text-[10px] text-zinc-600">{group.items.length}</span>
                 </button>
                 {open ? (
-                  <ul className="mb-2 ml-1 space-y-0.5 border-l border-[#1e222d] pl-2">
+                  <ul className="mb-2 ml-1 space-y-0.5 border-l border-[#ddd8c4] pl-2">
                     {group.items.map((item) => {
                       const active = selectedId === item.id;
                       return (
@@ -175,8 +175,8 @@ export function BuilderCatalogPanel({ onOpenInEditor }: BuilderCatalogPanelProps
                             onClick={() => setSelectedId(item.id)}
                             className={`w-full rounded px-2 py-1.5 text-left font-mono text-[11px] ${
                               active
-                                ? "bg-[#2962ff]/20 text-[#C8CCF0]"
-                                : "text-zinc-300 hover:bg-white/[0.05]"
+                                ? "bg-[#2962ff]/20 text-[#2a2418]"
+                                : "text-[#8a7a60] hover:bg-white/[0.05]"
                             }`}
                           >
                             {item.label}
@@ -197,7 +197,7 @@ export function BuilderCatalogPanel({ onOpenInEditor }: BuilderCatalogPanelProps
               setSelectedId(null);
               onOpenInEditor({ name: "Indicador nuevo", source: NEW_CUSTOM_INDICATOR_TS });
             }}
-            className="w-full border-t border-[#1e222d] px-3 py-2.5 text-left font-mono text-[11px] text-[#2962ff] hover:bg-[#2962ff]/10"
+            className="w-full border-t border-[#ddd8c4] px-3 py-2.5 text-left font-mono text-[11px] text-[#2962ff] hover:bg-[#2962ff]/10"
           >
             + Nuevo indicador (TypeScript)
           </button>
@@ -207,13 +207,13 @@ export function BuilderCatalogPanel({ onOpenInEditor }: BuilderCatalogPanelProps
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header
           className="avizor-builder-gold-rim flex flex-wrap items-center gap-2 px-4 py-3"
-          style={{ background: "#2e2e48" }}
+          style={{ background: CATPANEL }}
         >
           {selected ? (
             <>
               <LineChart className="h-4 w-4 text-[#2962ff]" />
               <div>
-                <h2 className="font-mono text-[14px] font-semibold text-white">{selected.label}</h2>
+                <h2 className="font-mono text-[14px] font-semibold text-[#2a2418]">{selected.label}</h2>
                 <p className="font-mono text-[10px] text-[#848e9c]">
                   {badgeFor(selected.id)} · {selected.pane === "overlay" ? "Overlay" : "Panel"} · {selected.id}
                 </p>
@@ -245,7 +245,7 @@ export function BuilderCatalogPanel({ onOpenInEditor }: BuilderCatalogPanelProps
               type="button"
               disabled={!selectedId}
               onClick={onEditScript}
-              className="avizor-builder-gold-btn inline-flex h-10 items-center gap-1.5 rounded-lg border-[rgba(41,98,255,0.45)] bg-[#2962ff]/20 px-3.5 font-mono text-[11px] font-medium uppercase tracking-wide text-[#C8CCF0] hover:border-[rgba(41,98,255,0.65)]"
+              className="avizor-builder-gold-btn inline-flex h-10 items-center gap-1.5 rounded-lg border-[rgba(41,98,255,0.45)] bg-[#2962ff]/20 px-3.5 font-mono text-[11px] font-medium uppercase tracking-wide text-[#2a2418] hover:border-[rgba(41,98,255,0.65)]"
             >
               Editor TS
             </button>
@@ -253,7 +253,7 @@ export function BuilderCatalogPanel({ onOpenInEditor }: BuilderCatalogPanelProps
               type="button"
               disabled={!selectedId}
               onClick={onApplyChart}
-              className="avizor-builder-gold-btn inline-flex h-10 items-center gap-1.5 rounded-lg border-[rgba(14,203,129,0.45)] bg-[#0ecb81]/15 px-3.5 font-mono text-[11px] font-medium uppercase tracking-wide text-[#9dffd0] hover:border-[rgba(14,203,129,0.65)]"
+              className="avizor-builder-gold-btn inline-flex h-10 items-center gap-1.5 rounded-lg border-[rgba(14,203,129,0.45)] bg-[#0ecb81]/15 px-3.5 font-mono text-[11px] font-medium uppercase tracking-wide text-emerald-700 hover:border-[rgba(14,203,129,0.65)]"
             >
               <Send className="h-3.5 w-3.5" />
               Aplicar al gráfico
@@ -264,7 +264,7 @@ export function BuilderCatalogPanel({ onOpenInEditor }: BuilderCatalogPanelProps
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
           {selectedId && selected ? (
             <div className="mx-auto max-w-lg space-y-4">
-              <div className="avizor-builder-gold-outline rounded-lg bg-[#0d1322] p-4">
+              <div className="avizor-builder-gold-outline rounded-lg bg-[var(--panel)] p-4">
                 <p className="mb-3 font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">
                   Parámetros y paleta
                 </p>
@@ -276,7 +276,7 @@ export function BuilderCatalogPanel({ onOpenInEditor }: BuilderCatalogPanelProps
                 />
               </div>
               <p className="font-mono text-[11px] leading-relaxed text-[#848e9c]">
-                Los indicadores <span className="text-zinc-400">LCI</span> usan el motor Deepentropy en
+                Los indicadores <span className="text-[#8a7a60]">LCI</span> usan el motor Deepentropy en
                 el gráfico: aquí puedes fijar colores y periodos sin tocar código. Para lógica nueva, pulsa{" "}
                 <span className="text-[#2962ff]">Editor TS</span> o crea un indicador desde cero.
               </p>
@@ -284,7 +284,7 @@ export function BuilderCatalogPanel({ onOpenInEditor }: BuilderCatalogPanelProps
                 <button
                   type="button"
                   onClick={onForkPine}
-                  className="font-mono text-[10px] text-[#848e9c] underline decoration-dotted hover:text-white"
+                  className="font-mono text-[10px] text-[#8a7a60] underline decoration-dotted hover:text-[#1a56a0]"
                 >
                   Cargar plantilla en el editor (incluye referencia Pine si existe)
                 </button>
@@ -292,7 +292,7 @@ export function BuilderCatalogPanel({ onOpenInEditor }: BuilderCatalogPanelProps
             </div>
           ) : (
             <div className="flex h-full min-h-[12rem] flex-col items-center justify-center gap-2 text-center">
-              <p className="font-mono text-[13px] text-zinc-300">IDE Builder · Catálogo</p>
+              <p className="font-mono text-[13px] text-[#8a7a60]">IDE Builder · Catálogo</p>
               <p className="max-w-md font-mono text-[11px] leading-relaxed text-[#848e9c]">
                 Modifica RSI, MACD, 24H Vol y el resto del catálogo; guarda perfiles locales y envíalos al Mega Gráfico con un clic.
               </p>
@@ -300,7 +300,7 @@ export function BuilderCatalogPanel({ onOpenInEditor }: BuilderCatalogPanelProps
           )}
         </div>
 
-        <footer className="avizor-builder-gold-rim border-b-0 border-t border-[rgba(196,148,48,0.28)] px-4 py-2" style={{ background: PANEL }}>
+        <footer className="avizor-builder-gold-rim border-b-0 border-t border-[rgba(196,148,48,0.28)] px-4 py-2" style={{ background: CATPANEL }}>
           <p
             className={`font-mono text-[11px] ${
               status.kind === "ok" ? "text-[#0ecb81]" : status.kind === "error" ? "text-[#f6465d]" : "text-[#848e9c]"

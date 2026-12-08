@@ -77,7 +77,7 @@ export function CarteraTableColumnsPanel({ prefs, onChange }: CarteraTableColumn
         </span>
       </button>
       {open ? (
-        <div className="absolute right-0 top-full z-40 mt-1 w-[min(100vw-1.5rem,22rem)] rounded-lg border border-slate-800 bg-[#0D1322] p-3 shadow-2xl">
+        <div className="absolute right-0 top-full z-40 mt-1 w-[min(100vw-1.5rem,22rem)] rounded-lg border border-[#ddd8c4] bg-[#f3f0e6] p-3 shadow-2xl">
           <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">
             Perfil de visualización · guardado en este dispositivo
           </p>
@@ -88,7 +88,7 @@ export function CarteraTableColumnsPanel({ prefs, onChange }: CarteraTableColumn
               className={`rounded-md px-2 py-1 font-mono text-[9px] uppercase tracking-wide ${
                 tab === "all"
                   ? "border border-emerald-500/45 bg-emerald-500/15 text-emerald-200"
-                  : "border border-slate-800 text-zinc-500 hover:text-zinc-300"
+                  : "border border-[#ddd8c4] text-zinc-500 hover:text-[#8a7a60]"
               }`}
             >
               Todas
@@ -101,7 +101,7 @@ export function CarteraTableColumnsPanel({ prefs, onChange }: CarteraTableColumn
                 className={`rounded-md px-2 py-1 font-mono text-[9px] uppercase tracking-wide ${
                   tab === group
                     ? "border border-emerald-500/45 bg-emerald-500/15 text-emerald-200"
-                    : "border border-slate-800 text-zinc-500 hover:text-zinc-300"
+                    : "border border-[#ddd8c4] text-zinc-500 hover:text-[#8a7a60]"
                 }`}
               >
                 {carteraColumnGroupLabel(group).replace(" y ", " · ").split(" ")[0]}
@@ -112,7 +112,7 @@ export function CarteraTableColumnsPanel({ prefs, onChange }: CarteraTableColumn
             {items.map((item) => (
               <li key={item.id}>
                 <label className="flex cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1.5 hover:bg-white/[0.03]">
-                  <span className="text-xs text-zinc-300">{item.label}</span>
+                  <span className="text-xs text-[#2a2418]/80">{item.label}</span>
                   <input
                     type="checkbox"
                     checked={prefs[item.id]}
@@ -130,7 +130,7 @@ export function CarteraTableColumnsPanel({ prefs, onChange }: CarteraTableColumn
                 onChange(DEFAULT_CARTERA_TABLE_COLUMNS);
                 saveCarteraTableColumns(DEFAULT_CARTERA_TABLE_COLUMNS);
               }}
-              className="flex-1 rounded-md border border-slate-700 py-1.5 font-mono text-[10px] uppercase tracking-wide text-zinc-500 hover:text-zinc-300"
+              className="flex-1 rounded-md border border-[#ddd8c4] py-1.5 font-mono text-[10px] uppercase tracking-wide text-zinc-500 hover:text-[#8a7a60]"
             >
               Restaurar
             </button>

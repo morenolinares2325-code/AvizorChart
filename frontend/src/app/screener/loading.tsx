@@ -1,6 +1,6 @@
 export default function ScreenerLoading() {
   return (
-    <div className="flex h-[calc(100vh-4.5rem)] w-full overflow-hidden bg-[#1a1a2e]">
+    <div className="flex h-[calc(100vh-4.5rem)] w-full overflow-hidden bg-[var(--background)]">
       {/* Sidebar skeleton */}
       <div className="hidden w-72 shrink-0 flex-col gap-3 border-r border-white/5 p-4 md:flex">
         <div className="h-8 w-full animate-pulse rounded-lg bg-white/10" />

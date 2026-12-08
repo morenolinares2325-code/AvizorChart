@@ -35,7 +35,7 @@ function AgentNarrativeCard({
           <p className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: accent }}>
             {kicker}
           </p>
-          <p className="text-sm font-semibold text-zinc-100">{profile.name}</p>
+          <p className="text-sm font-semibold text-[#2a2418]">{profile.name}</p>
           <p className="text-[11px] text-zinc-500">{profile.role}</p>
         </div>
       </header>

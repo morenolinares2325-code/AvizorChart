@@ -350,3 +350,46 @@ def search_tickers(
             if sym.startswith(q_up)
         ][:limit]
         return {"query": query, "results": fallback, "fallback": True}
+
+
+# ---------------------------------------------------------------------------
+# ENDPOINT: Cotizaciones en tiempo real con Supertrend para /cartera
+# ---------------------------------------------------------------------------
+from pydantic import BaseModel as _BaseModel
+from typing import List as _List
+from modulos.datos import descargar_ohlcv as _dl_ohlcv
+from modulos.analisis import calcular_supertrend as _st
+
+class QuotesRequest(_BaseModel):
+    tickers: _List[str]
+
+@router.post("/quotes")
+def get_quotes(body: QuotesRequest):
+    """
+    Recibe una lista de tickers y devuelve precio, cambio % y señal Supertrend (1D).
+    Se usa en /cartera para mostrar precios reales en la watchlist.
+    """
+    import numpy as np
+    results = []
+    for ticker in body.tickers[:50]:  # máximo 50
+        try:
+            df = _dl_ohlcv(ticker, timeframe="1D")
+            if df is None or len(df) < 20:
+                results.append({"ticker": ticker, "error": "sin datos"})
+                continue
+            last = float(df["Close"].iloc[-1])
+            prev = float(df["Close"].iloc[-2]) if len(df) > 1 else last
+            change_pct = round(((last - prev) / prev) * 100, 4) if prev else 0.0
+            dir_st, _, _ = _st(df, 14, 3.0)
+            st_last = int(dir_st.iloc[-1]) if not np.isnan(dir_st.iloc[-1]) else 1
+            # 1 = alcista (bullish), -1 = bajista (bearish)
+            st_signal = "bullish" if st_last == 1 else "bearish"
+            results.append({
+                "ticker": ticker,
+                "last": round(last, 6),
+                "changePct": change_pct,
+                "supertrend": st_signal,
+            })
+        except Exception as exc:
+            results.append({"ticker": ticker, "error": str(exc)})
+    return {"quotes": results}

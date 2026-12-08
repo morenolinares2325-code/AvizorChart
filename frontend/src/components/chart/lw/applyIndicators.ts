@@ -949,7 +949,7 @@ export function applyPriceLevels(
       series.createPriceLine({
         price: level.price,
         color: level.color,
-        lineWidth: level.lineWidth ?? 1,
+        lineWidth: (level.lineWidth ?? 1) as LineWidth,
         lineStyle: level.lineStyle ?? 2,
         axisLabelVisible: true,
         title: level.title,

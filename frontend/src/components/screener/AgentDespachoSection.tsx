@@ -15,7 +15,6 @@ import type { MesaFieldContext } from "@/lib/mesaDespachoFields";
 import type { DespachoIAResponse } from "@/lib/mesaDespachoApi";
 import { mesaSanitizeUserCopy, splitMesaDeliberationConsejo } from "@/lib/mesaDictamenSummary";
 import { MesaTecnicoResumen, type TecnicoResult } from "@/components/screener/MesaTecnicoResumen";
-import { CARD_GOLD_METAL } from "@/lib/uiClasses";
 
 export interface TelegramSignalDraft {
   action: "BUY" | "SELL";
@@ -309,6 +308,7 @@ function TelegramSignalModal({
   );
 }
 
+
 /** Sección individual del trabajador: posicionamiento operativo en el activo. */
 export function AgentDespachoSection({
   profile,
@@ -349,6 +349,10 @@ export function AgentDespachoSection({
   void _fieldContext;
   void slot;
   void dictamen;
+  void botRisk;
+  void setBotRisk;
+  void botLoading;
+  void setBotLoading;
   const rawAnalisis = iaLive?.dictamen ? mesaSanitizeUserCopy(iaLive.dictamen) : "";
   const { cuerpo: analisis, consejo } = splitMesaDeliberationConsejo(rawAnalisis);
   const telegramDraft = useMemo(
@@ -365,184 +369,294 @@ export function AgentDespachoSection({
         onClose={() => setShowTelegramModal(false)}
       />
     ) : null}
+
     <section
       id={`despacho-${slot}`}
-      className="relative min-h-[min(88vh,54rem)] overflow-hidden rounded-2xl border border-[#6e6ea8]/40"
+      className="relative overflow-hidden rounded-2xl"
+      style={{ border: "1px solid var(--border)", background: "var(--background)" }}
       aria-labelledby="despacho-heading"
     >
+      {/* ── BARRA SUPERIOR: miniaturas circulares del equipo ── */}
       <div
-        className="absolute inset-0"
-        style={{
-          backgroundColor: "#121018",
-          backgroundImage: `
-            radial-gradient(ellipse 65% 55% at 15% 15%, ${profile.color}28, transparent 52%),
-            radial-gradient(ellipse 50% 40% at 90% 85%, ${profile.color}12, transparent),
-            linear-gradient(168deg, #1a1510 0%, #0d0c12 42%, #08080c 100%)
-          `,
-        }}
-      />
-
-      <div className="relative border-b border-white/[0.06] bg-black/35 px-4 py-3">
-        <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-400">
-          Cambiar despacho
-        </p>
-        <div className="flex gap-2.5 overflow-x-auto pb-1.5 pt-0.5 scrollbar-thin">
-          {teamStrip.map((member) => {
-            const active = member.id === slot;
-            return (
-              <button
-                key={member.id}
-                type="button"
-                onClick={() => onSelectSlot(member.id)}
-                className={`flex shrink-0 flex-col items-center gap-1.5 rounded-xl border px-2.5 py-2.5 transition ${
-                  active
-                    ? "border-amber-400/60 bg-amber-950/40 shadow-[0_0_0_1px_rgba(251,191,36,0.35)]"
-                    : "border-white/12 bg-white/[0.04] hover:border-amber-500/30 hover:bg-white/[0.07]"
-                }`}
-                style={{ minWidth: "5.75rem" }}
+        className="flex items-center gap-1 overflow-x-auto px-4 py-3 scrollbar-thin"
+        style={{ borderBottom: "1px solid var(--border)", background: "var(--panel)" }}
+      >
+        <span className="mr-2 shrink-0 font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--muted)]">
+          Equipo
+        </span>
+        {teamStrip.map((member) => {
+          const active = member.id === slot;
+          return (
+            <button
+              key={member.id}
+              type="button"
+              title={member.name}
+              onClick={() => onSelectSlot(member.id)}
+              className="group flex shrink-0 flex-col items-center gap-1 px-1 transition"
+            >
+              <span
+                className="relative block h-10 w-10 overflow-hidden rounded-full transition-all"
+                style={{
+                  border: active
+                    ? "2.5px solid var(--gold)"
+                    : `2px solid ${member.color}55`,
+                  boxShadow: active ? "0 0 0 3px rgba(184,134,11,0.18)" : "none",
+                }}
               >
-                <span
-                  className="relative block h-14 w-14 overflow-hidden rounded-lg border-2 shadow-md"
-                  style={{ borderColor: active ? "#fbbf24aa" : `${member.color}88` }}
-                >
-                  <Image
-                    src={member.despachoPhoto ?? member.photo}
-                    alt=""
-                    fill
-                    className="object-cover object-center"
-                    sizes="56px"
-                  />
-                </span>
-                <span className="max-w-[5.5rem] truncate text-center text-[11px] font-semibold leading-tight text-zinc-100">
-                  {member.name.split(" ")[0]}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+                <Image
+                  src={member.photo}
+                  alt={member.name}
+                  fill
+                  className="object-cover object-center"
+                  sizes="40px"
+                />
+              </span>
+              <span
+                className="max-w-[3.5rem] truncate text-center text-[9px] font-semibold leading-tight"
+                style={{ color: active ? "var(--gold)" : "var(--muted)" }}
+              >
+                {member.name.split(" ")[0]}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
-      <div className="relative flex min-h-[min(72vh,40rem)] flex-col lg:min-h-[calc(88vh-5rem)] lg:flex-row lg:items-stretch">
+      {/* ── CUERPO PRINCIPAL: foto | análisis | operativa ── */}
+      <div className="flex min-h-[min(80vh,48rem)] flex-col lg:flex-row lg:items-stretch">
+
+        {/* ── COLUMNA IZQUIERDA: foto del analista ── */}
         <aside
-          className={`flex shrink-0 flex-col items-center border-b px-4 py-6 lg:w-[22.5rem] lg:border-b-0 lg:border-r lg:px-6 lg:py-8 ${
-            isDirector ? "border-amber-500/20 bg-black/20" : "border-white/[0.06]"
-          }`}
+          className="flex shrink-0 flex-col items-center px-5 py-6 lg:w-72 lg:py-8"
+          style={{
+            borderRight: "1px solid var(--border)",
+            background: isDirector
+              ? "linear-gradient(160deg,#fdf8ed,var(--panel) 70%,#fef5d4)"
+              : "var(--panel)",
+          }}
         >
-          <div className="mb-4 w-full max-w-[19.5rem] text-center lg:max-w-none">
+          {/* Badge rol */}
+          <div className="mb-3 flex flex-col items-center text-center">
             <div
-              className={`mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full border ${
-                isDirector ? "border-amber-400/50 bg-amber-950/40" : "border-white/15 bg-white/[0.06]"
-              }`}
+              className="mb-2 flex h-9 w-9 items-center justify-center rounded-full border"
+              style={{
+                borderColor: isDirector ? "#b8860b88" : `${profile.color}66`,
+                background: isDirector ? "rgba(184,134,11,0.12)" : `${profile.color}18`,
+              }}
             >
               {isDirector ? (
-                <Crown className="h-5 w-5 text-amber-400" />
+                <Crown className="h-4.5 w-4.5" style={{ color: "#b8860b" }} />
               ) : (
-                <Sparkles className="h-5 w-5" style={{ color: profile.color }} />
+                <Sparkles className="h-4.5 w-4.5" style={{ color: profile.color }} />
               )}
             </div>
-            <h2 id="despacho-heading" className="text-lg font-semibold tracking-tight text-zinc-50 sm:text-xl">
+            <h2
+              id="despacho-heading"
+              className="text-base font-bold leading-tight"
+              style={{ color: "var(--foreground)" }}
+            >
               {profile.name}
             </h2>
-            <p className={`mt-1 text-sm ${isDirector ? "text-amber-200/75" : "text-zinc-400"}`}>{profile.role}</p>
-            <p className="mt-2 font-mono text-[11px] text-accent-400/95">
+            <p
+              className="mt-0.5 text-[12px] font-medium"
+              style={{ color: isDirector ? "#b8860b" : "var(--muted)" }}
+            >
+              {profile.role}
+            </p>
+            <p className="mt-1.5 font-mono text-[11px]" style={{ color: "var(--accent)" }}>
               {ticker.toUpperCase()} · {timeframe}
             </p>
           </div>
+
+          {/* Foto grande con fondo claro */}
           <div
-            className={`relative aspect-[3/4] w-full max-w-[19.5rem] overflow-hidden rounded-2xl border-[3px] shadow-[0_24px_56px_rgba(0,0,0,0.55)] lg:max-w-none ${
-              isDirector ? "border-amber-500/60" : ""
-            }`}
-            style={{ borderColor: isDirector ? undefined : `${profile.color}99` }}
+            className="relative w-full overflow-hidden rounded-2xl"
+            style={{
+              aspectRatio: "3/4",
+              border: `3px solid ${isDirector ? "#b8860b88" : profile.color + "88"}`,
+              boxShadow: "0 8px 32px rgba(0,0,0,0.12)",
+              background: "var(--panel)",
+            }}
           >
             <Image
               src={profile.despachoPhoto ?? profile.photo}
               alt={`Despacho de ${profile.name}`}
               fill
               className="object-cover object-center"
-              sizes="(max-width: 1024px) 80vw, 320px"
+              sizes="(max-width:1024px) 70vw, 288px"
               priority
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
+
           </div>
         </aside>
 
-        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col p-3 sm:p-4">
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-white/[0.08] bg-black/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
-            <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5 sm:py-5">
-              <div className={`${CARD_GOLD_METAL} w-full max-w-2xl rounded-2xl border border-amber-500/45 bg-gradient-to-br from-[#1c1a14] to-[#121018] p-4 shadow-[0_8px_24px_rgba(0,0,0,0.4)]`}>
+        {/* ── COLUMNA CENTRAL + DERECHA (2 paneles iguales) ── */}
+        <div className="flex min-w-0 flex-1 flex-col">
+          {/* Botonera */}
+          <div
+            className="flex flex-wrap gap-2 px-4 py-3"
+            style={{ borderBottom: "1px solid var(--border)" }}
+          >
+            <button
+              type="button"
+              onClick={onBack}
+              className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12px] font-semibold transition"
+              style={{
+                borderColor: "var(--border)",
+                background: "var(--panel)",
+                color: "var(--foreground)",
+              }}
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Volver a la Mesa
+            </button>
+            {onRefresh ? (
+              <button
+                type="button"
+                onClick={onRefresh}
+                disabled={loadingIa}
+                className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12px] font-semibold transition disabled:opacity-50"
+                style={{
+                  borderColor: "var(--gold)55",
+                  background: "rgba(184,134,11,0.08)",
+                  color: "var(--gold)",
+                }}
+              >
                 {loadingIa ? (
-                  <div className="flex items-center gap-2 text-[15px] text-zinc-400">
-                    <Loader2 className="h-4 w-4 shrink-0 animate-spin text-amber-400/90" />
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-3.5 w-3.5" />
+                )}
+                Actualizar
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => { appendTickerToDefaultWatchlist(ticker); router.push("/cartera"); }}
+              className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12px] font-semibold transition"
+              style={{
+                borderColor: "var(--accent)44",
+                background: "rgba(26,86,160,0.07)",
+                color: "var(--accent)",
+              }}
+            >
+              <Bookmark className="h-3.5 w-3.5" />
+              Lista de Seguimiento
+            </button>
+            <Link
+              href={mesaChartPathForTicker(ticker)}
+              onClick={() => captureAppReturnHref()}
+              className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12px] font-semibold transition"
+              style={{
+                borderColor: "var(--bull)44",
+                background: "rgba(26,122,64,0.07)",
+                color: "var(--bull)",
+              }}
+            >
+              <LineChart className="h-3.5 w-3.5" />
+              Ver Gráfico
+            </Link>
+          </div>
+
+          {/* Dos columnas equitativas: Análisis | Operativa */}
+          <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+
+            {/* Panel Análisis del agente */}
+            <div
+              className="flex min-w-0 flex-1 flex-col p-4 sm:p-5"
+              style={{ borderRight: "1px solid var(--border)" }}
+            >
+              <p
+                className="mb-3 font-mono text-[10px] font-semibold uppercase tracking-[0.18em]"
+                style={{ color: "var(--muted)" }}
+              >
+                Análisis · {profile.name.split(" ")[0]}
+              </p>
+
+              <div
+                className="flex-1 overflow-y-auto rounded-xl p-4"
+                style={{
+                  background: "var(--panel)",
+                  border: "1px solid var(--border)",
+                }}
+              >
+                {loadingIa ? (
+                  <div className="flex items-center gap-2 text-sm" style={{ color: "var(--muted)" }}>
+                    <Loader2 className="h-4 w-4 animate-spin" style={{ color: "var(--gold)" }} />
                     Redactando…
                   </div>
                 ) : analisis || consejo ? (
                   <div className="space-y-3">
                     {analisis ? (
-                      <p className="whitespace-pre-wrap text-[15px] leading-[1.55] text-zinc-50 sm:text-base">{analisis}</p>
+                      <p
+                        className="whitespace-pre-wrap text-[14px] leading-[1.6]"
+                        style={{ color: "var(--foreground)" }}
+                      >
+                        {analisis}
+                      </p>
                     ) : null}
                     {consejo ? (
-                      <div className="rounded-lg border border-amber-500/30 bg-amber-950/20 px-3 py-2.5">
-                        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-amber-200/80">
+                      <div
+                        className="rounded-lg px-3 py-2.5"
+                        style={{
+                          border: "1px solid rgba(184,134,11,0.3)",
+                          background: "rgba(184,134,11,0.07)",
+                        }}
+                      >
+                        <p
+                          className="text-[10px] font-semibold uppercase tracking-[0.14em]"
+                          style={{ color: "var(--gold)" }}
+                        >
                           Consejo de deliberación
                         </p>
-                        <p className="mt-1 text-[15px] font-medium leading-snug text-amber-50/95 sm:text-base">{consejo}</p>
+                        <p
+                          className="mt-1 text-[14px] font-medium leading-snug"
+                          style={{ color: "var(--foreground)" }}
+                        >
+                          {consejo}
+                        </p>
                       </div>
                     ) : null}
                   </div>
                 ) : (
-                  <p className="text-[15px] text-zinc-500">Preparando informe…</p>
+                  <p className="text-[14px]" style={{ color: "var(--muted)" }}>
+                    Preparando informe…
+                  </p>
+                )}
+                {iaError ? (
+                  <p className="mt-3 text-xs" style={{ color: "var(--bear)" }}>
+                    {iaError.replace(/motor ia[^.]*\./gi, "El analista no pudo actualizar el informe ahora.")}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+
+            {/* Panel Operativa */}
+            <div className="flex min-w-0 flex-1 flex-col p-4 sm:p-5">
+              <p
+                className="mb-3 font-mono text-[10px] font-semibold uppercase tracking-[0.18em]"
+                style={{ color: "var(--muted)" }}
+              >
+                Operativa · {ticker.toUpperCase()}
+              </p>
+
+              <div className="flex-1 overflow-y-auto">
+                {tecnico ? (
+                  <MesaTecnicoResumen data={tecnico} timeframe={timeframe} embedded />
+                ) : (
+                  <div
+                    className="flex h-32 items-center justify-center rounded-xl text-sm"
+                    style={{
+                      border: "1px dashed var(--border)",
+                      color: "var(--muted)",
+                    }}
+                  >
+                    Sin datos operativos
+                  </div>
                 )}
               </div>
-              {iaError ? (
-                <p className="mt-2 max-w-2xl text-xs text-amber-300/90">
-                  {iaError.replace(/motor ia[^.]*\./gi, "El analista no pudo actualizar el informe ahora.")}
-                </p>
-              ) : null}
-
-              <div className="mt-4 flex w-full max-w-2xl flex-col gap-2.5 sm:flex-row sm:items-stretch">
-                <button
-                  type="button"
-                  onClick={onBack}
-                  className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl border-2 border-zinc-400/40 bg-zinc-900/60 px-4 text-sm font-semibold text-zinc-100 shadow-[0_0_22px_rgba(228,228,231,0.12)] transition hover:border-zinc-300/55 hover:bg-zinc-800/70"
-                >
-                  <ArrowLeft className="h-4 w-4 shrink-0" />
-                  Volver a la Mesa
-                </button>
-                {onRefresh ? (
-                  <button
-                    type="button"
-                    onClick={onRefresh}
-                    disabled={loadingIa}
-                    className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl border-2 border-amber-400/55 bg-amber-950/45 px-4 text-sm font-semibold text-amber-50 shadow-[0_0_28px_rgba(251,191,36,0.22)] transition hover:border-amber-300/70 hover:bg-amber-950/65 disabled:opacity-50"
-                  >
-                    {loadingIa ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : <RefreshCw className="h-4 w-4 shrink-0" />}
-                    Actualizar
-                  </button>
-                ) : null}
-              
-                <button
-                  type="button"
-                  onClick={() => { appendTickerToDefaultWatchlist(ticker); router.push("/cartera"); }}
-                  className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl border-2 border-sky-500/40 bg-sky-950/30 px-4 text-sm font-semibold text-sky-200 shadow-[0_0_22px_rgba(14,165,233,0.15)] transition hover:border-sky-400/55 hover:bg-sky-950/50"
-                >
-                  <Bookmark className="h-4 w-4 shrink-0" />
-                  Lista de Seguimiento
-                </button>
-                <Link
-                  href={mesaChartPathForTicker(ticker)}
-                  onClick={() => captureAppReturnHref()}
-                  className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl border-2 border-emerald-400/50 bg-emerald-950/40 px-4 text-sm font-semibold text-emerald-50 shadow-[0_0_28px_rgba(52,211,153,0.2)] transition hover:border-emerald-300/65 hover:bg-emerald-950/55"
-                >
-                  <LineChart className="h-4 w-4 shrink-0" />
-                  Ver Gráfico
-                </Link>
-              </div>
-
-
-              {tecnico ? (
-                <MesaTecnicoResumen data={tecnico} timeframe={timeframe} embedded />
-              ) : null}
             </div>
+
           </div>
         </div>
       </div>

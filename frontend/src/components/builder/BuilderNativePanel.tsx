@@ -105,7 +105,7 @@ function ParamSelect({
             className={`flex-1 rounded px-1.5 py-0.5 font-mono text-[10px] transition-colors border ${
               value === opt.value
                 ? "border-[#2962ff] bg-[#2962ff]/20 text-white"
-                : "border-[#1e222d] text-[#848e9c] hover:text-white hover:border-[#2962ff]/40"
+                : "border-[#ddd8c4] text-[#848e9c] hover:text-white hover:border-[#2962ff]/40"
             }`}
           >
             {opt.label}
@@ -160,7 +160,7 @@ function ActiveCard({
   }
 
   return (
-    <div className="rounded-md border border-[#1e222d] bg-[#0d1322]">
+    <div className="rounded-md border border-[#ddd8c4] bg-[var(--panel)]">
       <div className="flex items-center gap-2 px-3 py-2">
         <span className="h-2 w-2 rounded-full bg-[#00e676]" />
         <span className="flex-1 font-mono text-[12px] text-white">{inst.label}</span>
@@ -189,7 +189,7 @@ function ActiveCard({
         </button>
       </div>
       {expanded && def && (
-        <div className="border-t border-[#1e222d] px-3 py-2 space-y-2">
+        <div className="border-t border-[#ddd8c4] px-3 py-2 space-y-2">
           {Object.entries(def.defaultParams).map(([key, paramDef]) => (
             <AnyParam
               key={key}
@@ -225,7 +225,7 @@ function CatalogCard({
 
   return (
     <div
-      className="flex cursor-pointer items-start gap-3 rounded-md border border-[#1e222d] bg-[#0d1322] p-3 hover:border-[#2962ff]/50 hover:bg-[#0d1322]/80 transition-colors"
+      className="flex cursor-pointer items-start gap-3 rounded-md border border-[#ddd8c4] bg-[var(--panel)] p-3 hover:border-[#2962ff]/50 hover:bg-[var(--panel)]/80 transition-colors"
       onClick={() => onAdd(def)}
     >
       <div className="mt-0.5 h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: color }} />
@@ -350,7 +350,7 @@ export function BuilderNativePanel() {
   return (
     <div className="flex h-full flex-col gap-0 overflow-hidden" style={{ background: "#0a0e17" }}>
       {/* STATUS BAR */}
-      <div className="flex shrink-0 items-center gap-2 border-b border-[#1e222d] px-4 py-2">
+      <div className="flex shrink-0 items-center gap-2 border-b border-[#ddd8c4] px-4 py-2">
         {status.kind === "ok"    && <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#0ecb81]" />}
         {status.kind === "error" && <AlertCircle  className="h-3.5 w-3.5 shrink-0 text-[#f6465d]" />}
         <p className={`flex-1 font-mono text-[11px] ${toneClass}`}>{status.text}</p>
@@ -358,7 +358,7 @@ export function BuilderNativePanel() {
           <button
             type="button"
             onClick={reapplyAll}
-            className="shrink-0 inline-flex items-center gap-1 rounded border border-[#1e222d] px-2 py-1 font-mono text-[10px] text-[#848e9c] hover:text-white"
+            className="shrink-0 inline-flex items-center gap-1 rounded border border-[#ddd8c4] px-2 py-1 font-mono text-[10px] text-[#848e9c] hover:text-white"
           >
             <RefreshCw className="h-3 w-3" />
             Reaplicar todos
@@ -368,9 +368,9 @@ export function BuilderNativePanel() {
 
       <div className="flex flex-1 overflow-hidden">
         {/* GALERÍA */}
-        <div className="flex w-1/2 flex-col overflow-hidden border-r border-[#1e222d]">
+        <div className="flex w-1/2 flex-col overflow-hidden border-r border-[#ddd8c4]">
           {/* tabs de sección */}
-          <div className="flex shrink-0 flex-wrap gap-1 border-b border-[#1e222d] p-2">
+          <div className="flex shrink-0 flex-wrap gap-1 border-b border-[#ddd8c4] p-2">
             {catalogBySection.map((sec) => (
               <button
                 key={sec.id}
@@ -398,7 +398,7 @@ export function BuilderNativePanel() {
 
         {/* ACTIVOS */}
         <div className="flex w-1/2 flex-col overflow-hidden">
-          <div className="flex shrink-0 items-center gap-2 border-b border-[#1e222d] px-3 py-2">
+          <div className="flex shrink-0 items-center gap-2 border-b border-[#ddd8c4] px-3 py-2">
             <span className="font-mono text-[10px] uppercase tracking-wider text-[#848e9c]">
               Activos ({instances.length})
             </span>

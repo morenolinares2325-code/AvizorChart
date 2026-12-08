@@ -76,7 +76,7 @@ export default function AdminIA() {
   };
 
   return (
-    <div className="min-h-screen bg-[#2e2e48] p-6 text-white">
+    <div className="min-h-screen bg-[var(--background)] p-6 text-[var(--foreground)]">
       <div className="mx-auto max-w-7xl space-y-6">
 
         {/* Header */}
@@ -90,7 +90,7 @@ export default function AdminIA() {
           </div>
           <button
             onClick={fetchAll}
-            className="rounded border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs text-zinc-400 hover:border-zinc-500 hover:text-zinc-200 transition-colors"
+            className="rounded border border-[#ddd8c4] bg-[var(--border)] px-3 py-1.5 text-xs text-[#8a7a60] hover:border-zinc-500 hover:text-[#2a2418] transition-colors"
           >
             ↻ Actualizar
           </button>
@@ -129,7 +129,7 @@ export default function AdminIA() {
                 ],
               ] as [string, string | number, string][]
             ).map(([label, val, sub]) => (
-              <div key={String(label)} className="rounded-xl border border-[#6e6ea8]/60 bg-[#3a3a5c]/70 p-4">
+              <div key={String(label)} className="rounded-xl border border-[#ddd8c4]/60 bg-[var(--panel)] p-4">
                 <div className="text-xs text-zinc-500">{label}</div>
                 <div className="mt-1 text-2xl font-bold">{val ?? 0}</div>
                 {sub && <div className="text-xs text-zinc-600">{sub}</div>}
@@ -140,16 +140,16 @@ export default function AdminIA() {
 
         {/* Estado de proveedores */}
         <div>
-          <h2 className="mb-3 text-sm font-semibold text-zinc-400 uppercase tracking-widest">
+          <h2 className="mb-3 text-sm font-semibold text-[#8a7a60] uppercase tracking-widest">
             Estado de proveedores
           </h2>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
             {Object.entries(porProveedor).map(([nombre, modelos]) => {
-              const colorClass = PROVIDER_COLORS[nombre] ?? "text-zinc-400 border-[#6e6ea8]/60";
+              const colorClass = PROVIDER_COLORS[nombre] ?? "text-[#8a7a60] border-[#ddd8c4]/60";
               return (
                 <div
                   key={nombre}
-                  className={`rounded-xl border bg-[#3a3a5c]/60 p-4 ${colorClass.split(" ")[1]}`}
+                  className={`rounded-xl border bg-[var(--panel)]/80 p-4 ${colorClass.split(" ")[1]}`}
                 >
                   <div className="mb-3 flex items-center justify-between">
                     <span className={`font-bold capitalize ${colorClass.split(" ")[0]}`}>
@@ -162,7 +162,7 @@ export default function AdminIA() {
                         </span>
                       )}
                       {!modelos[0].clave_ok && (
-                        <span className="rounded bg-zinc-800 px-2 py-0.5 text-[10px] text-zinc-500">
+                        <span className="rounded bg-[var(--border)] px-2 py-0.5 text-[10px] text-zinc-500">
                           sin clave
                         </span>
                       )}
@@ -172,12 +172,12 @@ export default function AdminIA() {
                     {modelos.map((m) => (
                       <div key={m.modelo}>
                         <div className="mb-1 flex items-center justify-between text-[11px]">
-                          <span className="max-w-[180px] truncate text-zinc-400">{m.modelo}</span>
+                          <span className="max-w-[180px] truncate text-[#8a7a60]">{m.modelo}</span>
                           <span className="text-zinc-600">
                             {m.calls_hoy} / {m.limite_diario === 99999 ? "∞" : m.limite_diario}
                           </span>
                         </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--border)]">
                           <div
                             className={`h-1.5 rounded-full transition-all duration-500 ${
                               !m.disponible
@@ -207,14 +207,14 @@ export default function AdminIA() {
         </div>
 
         {/* Actividad por usuario */}
-        <div className="rounded-xl border border-[#6e6ea8]/60 bg-[#3a3a5c]/60 p-4">
-          <h2 className="mb-3 text-sm font-semibold text-zinc-400 uppercase tracking-widest">
+        <div className="rounded-xl border border-[#ddd8c4]/60 bg-[var(--panel)]/80 p-4">
+          <h2 className="mb-3 text-sm font-semibold text-[#8a7a60] uppercase tracking-widest">
             👤 Actividad por usuario (7 días)
           </h2>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-[#6e6ea8]/60 text-left text-xs text-zinc-500">
+                <tr className="border-b border-[#ddd8c4]/60 text-left text-xs text-zinc-500">
                   <th className="py-2 pr-4">Usuario</th>
                   <th className="pr-4">Llamadas</th>
                   <th className="pr-4">Tokens</th>
@@ -225,14 +225,14 @@ export default function AdminIA() {
               </thead>
               <tbody>
                 {usuarios.map((u) => (
-                  <tr key={u.usuario} className="border-b border-[#6e6ea8]/60/50 hover:bg-zinc-800/30">
-                    <td className="py-2 pr-4 font-mono text-xs text-zinc-300">{u.usuario}</td>
-                    <td className="pr-4 text-zinc-300">{u.llamadas}</td>
-                    <td className="pr-4 text-zinc-400">{(u.tokens_totales ?? 0).toLocaleString("es-ES")}</td>
+                  <tr key={u.usuario} className="border-b border-[#ddd8c4]/60/50 hover:bg-[#ddd8c4]/30">
+                    <td className="py-2 pr-4 font-mono text-xs text-[#8a7a60]">{u.usuario}</td>
+                    <td className="pr-4 text-[#8a7a60]">{u.llamadas}</td>
+                    <td className="pr-4 text-[#8a7a60]">{(u.tokens_totales ?? 0).toLocaleString("es-ES")}</td>
                     <td className={`pr-4 ${u.coste_usd > 0.05 ? "text-yellow-400" : "text-zinc-500"}`}>
                       ${(u.coste_usd ?? 0).toFixed(4)}
                     </td>
-                    <td className="pr-4 text-center text-zinc-400">{u.dias_activo}</td>
+                    <td className="pr-4 text-center text-[#8a7a60]">{u.dias_activo}</td>
                     <td className="text-xs text-zinc-600">
                       {new Date(u.ultima_actividad).toLocaleString("es-ES")}
                     </td>

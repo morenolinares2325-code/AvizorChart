@@ -38,7 +38,7 @@ export function ScreenerWorkspace() {
   return (
     <div className="flex h-full w-full flex-col overflow-hidden">
       {/* Barra de tabs superior */}
-      <div className="shrink-0 border-b border-white/[0.06] bg-[#070709]">
+      <div className="shrink-0 border-b border-[#ddd8c4]/50 bg-[var(--background)]">
         <div className={`flex items-center gap-3 py-2 pr-4 ${PL_IMMERSIVE}`}>
           <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-accent-500/70">
             {mesaDeepLink ? "Mesa de agentes" : "Screener · Avizor"}
@@ -48,7 +48,7 @@ export function ScreenerWorkspace() {
         </div>
         {mesaDeepLink ? null : (
           <div
-            className={`border-t border-white/[0.06] bg-[radial-gradient(ellipse_90%_80%_at_50%_0%,rgba(251,191,36,0.08),transparent_55%)] py-4 sm:py-5 ${PL_IMMERSIVE} pr-4`}
+            className={`border-t border-[#ddd8c4]/50 bg-[radial-gradient(ellipse_90%_80%_at_50%_0%,rgba(251,191,36,0.08),transparent_55%)] py-4 sm:py-5 ${PL_IMMERSIVE} pr-4`}
           >
             <ScreenerTabs active={tab} onChange={setTab} />
           </div>

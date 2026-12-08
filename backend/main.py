@@ -371,6 +371,7 @@ from api.screener import router as screener_router
 from api.usuario import router as usuario_router
 from api.admin import router as admin_router
 from api.soporte import router as soporte_router
+from api.calendario import router as calendario_router
 from call_tracker import track_rss
 from security import client_host, rate_limit, require_admin
 
@@ -383,6 +384,7 @@ app.include_router(alerts_router)
 app.include_router(screener_router)
 app.include_router(usuario_router)
 app.include_router(admin_router)
+app.include_router(calendario_router)
 # El despacho de la Mesa (POST /api/agentes/{ticker}/despacho/{slot}) vive solo en
 # api/screener.py; api/agentes.py definía la misma ruta y nunca llegaba a ejecutarse.
 app.include_router(soporte_router)

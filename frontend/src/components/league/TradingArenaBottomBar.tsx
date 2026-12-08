@@ -38,6 +38,9 @@ interface TradingArenaBottomBarProps {
   riskCaps: ArenaRiskCaps;
   riskBlocked?: string | null;
   mkArena?: boolean;
+  candlesLeft?: number | null;
+  arenaLen?: number;
+  arenaFinished?: boolean;
 }
 
 export function TradingArenaBottomBar({
@@ -72,6 +75,9 @@ export function TradingArenaBottomBar({
   riskCaps,
   riskBlocked,
   mkArena,
+  candlesLeft,
+  arenaLen,
+  arenaFinished,
 }: TradingArenaBottomBarProps) {
   return (
     <div
@@ -79,13 +85,13 @@ export function TradingArenaBottomBar({
         "avizor-arena-bottom-bar shrink-0 border-t shadow-[0_-8px_28px_rgba(0,0,0,0.45)]",
         mkArena
           ? "border-orange-950/70 bg-gradient-to-t from-[#0a0304] via-[#1a0708] to-[#2d0c0c]"
-          : "border-[#6e6ea8]/40 bg-gradient-to-t from-[#1a1a2e] via-[#252538] to-[#2e2e48]",
+          : "border-[#ddd8c4]/40 bg-gradient-to-t from-[var(--background)] via-[#252538] to-[var(--panel)]",
       ].join(" ")}
     >
       <button
         type="button"
         onClick={onToggleBar}
-        className="flex h-8 w-full items-center justify-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-[#d0d4f8]/85 hover:text-[#d0d4f8]"
+        className="flex h-8 w-full items-center justify-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-[#2a2418]/85 hover:text-[#2a2418]"
       >
         Replay & ejecución
         <ChevronDown className={`h-3.5 w-3.5 transition ${barOpen ? "rotate-180" : ""}`} />
@@ -97,7 +103,7 @@ export function TradingArenaBottomBar({
               type="button"
               onClick={onPlayToggle}
               disabled={total < 1}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-[#6e6ea8]/40 bg-[#2e2e48] text-[#d0d4f8] shadow-sm disabled:opacity-40"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-[#ddd8c4]/40 bg-[var(--panel)] text-[#2a2418] shadow-sm disabled:opacity-40"
             >
               {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
             </button>
@@ -105,11 +111,11 @@ export function TradingArenaBottomBar({
               type="button"
               onClick={onStep}
               disabled={playing || total < 1}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-[#6e6ea8]/40 bg-[#2e2e48] text-zinc-100 disabled:opacity-40"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-[#ddd8c4]/40 bg-[var(--panel)] text-zinc-100 disabled:opacity-40"
             >
               <SkipForward className="h-4 w-4" />
             </button>
-            <div className="flex rounded-md border border-[#6e6ea8]/35 bg-[#1c1c2c]/80 p-0.5">
+            <div className="flex rounded-md border border-[#ddd8c4]/35 bg-[#1c1c2c]/80 p-0.5">
               {REPLAY_SPEEDS.map((item) => (
                 <button
                   key={item}
@@ -117,7 +123,7 @@ export function TradingArenaBottomBar({
                   onClick={() => onSpeed(item)}
                   className={`h-8 min-w-[2rem] px-2 font-mono text-[11px] font-semibold ${
                     speed === item
-                      ? "rounded bg-[#d0d4f8] text-[#1a1a2e]"
+                      ? "rounded bg-[#b8860b] text-white"
                       : "text-zinc-300 hover:text-zinc-50"
                   }`}
                 >
@@ -125,12 +131,32 @@ export function TradingArenaBottomBar({
                 </button>
               ))}
             </div>
-            <p className="ml-1 font-mono text-[12px] font-medium tabular-nums text-zinc-200">
-              Vela{" "}
-              <span className="text-[#d0d4f8]">
-                {cursor}/{total}
-              </span>
-            </p>
+            {candlesLeft !== undefined && candlesLeft !== null && arenaLen ? (
+              <div className="ml-1 flex flex-col gap-0.5">
+                <p className={[
+                  "font-mono text-[12px] font-bold tabular-nums",
+                  arenaFinished ? "text-amber-300" : candlesLeft <= 50 ? "text-rose-400" : candlesLeft <= 150 ? "text-orange-300" : "text-[#2a2418]"
+                ].join(" ")}>
+                  {arenaFinished ? "⏹ FIN" : `⏳ ${candlesLeft} velas`}
+                </p>
+                <div className="h-1.5 w-28 overflow-hidden rounded-full bg-white/10">
+                  <div
+                    className={[
+                      "h-full rounded-full transition-all",
+                      arenaFinished ? "bg-amber-400" : candlesLeft <= 50 ? "bg-rose-500" : candlesLeft <= 150 ? "bg-orange-400" : "bg-[#b8860b]/60"
+                    ].join(" ")}
+                    style={{ width: `${Math.max(0, Math.min(100, (candlesLeft / arenaLen) * 100))}%` }}
+                  />
+                </div>
+              </div>
+            ) : (
+              <p className="ml-1 font-mono text-[12px] font-medium tabular-nums text-zinc-200">
+                Vela{" "}
+                <span className="text-[#2a2418]">
+                  {cursor}/{total}
+                </span>
+              </p>
+            )}
           </div>
 
           <div className="flex flex-wrap items-end gap-3 rounded-lg border border-white/[0.07] bg-black/20 px-2 pb-2 pt-3">
@@ -144,7 +170,7 @@ export function TradingArenaBottomBar({
                 value={qty}
                 onChange={(e) => onQty(Number(e.target.value))}
                 onBlur={(e) => onQty(Number(e.target.value))}
-                className="mt-1 block h-9 w-24 rounded-md border border-[#6e6ea8]/40 bg-[#161622] px-2 text-[13px] font-medium tabular-nums text-zinc-50"
+                className="mt-1 block h-9 w-24 rounded-md border border-[#ddd8c4]/40 bg-[#161622] px-2 text-[13px] font-medium tabular-nums text-zinc-50"
               />
               <span className="mt-0.5 block text-[9px] font-medium tabular-nums text-zinc-500">
                 máx. {maxQty.toLocaleString("es-ES")}
@@ -184,7 +210,7 @@ export function TradingArenaBottomBar({
               <button
                 type="button"
                 onClick={onPresetLevels}
-                className="h-9 rounded-md border border-[#6e6ea8]/45 bg-[#2e2e48] px-2.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-zinc-200 hover:border-[#d0d4f8]/50 hover:text-[#d0d4f8]"
+                className="h-9 rounded-md border border-[#ddd8c4]/45 bg-[var(--panel)] px-2.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-zinc-200 hover:border-[#1a56a0]/50 hover:text-[#2a2418]"
               >
                 SL/TP −2% / +4%
               </button>
@@ -192,7 +218,7 @@ export function TradingArenaBottomBar({
             <p className="max-w-[14rem] text-[11px] leading-snug text-zinc-300">
               Tope: <span className="font-medium text-zinc-100">{riskCaps.label}</span>
               {hasPosition ? (
-                <span className="mt-1 block text-[10px] text-[#d0d4f8]/80">
+                <span className="mt-1 block text-[10px] text-[#2a2418]/80">
                   Activa SL/TP con ON y arrastra la línea en el gráfico
                 </span>
               ) : null}

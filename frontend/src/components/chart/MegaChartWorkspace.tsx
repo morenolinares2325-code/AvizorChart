@@ -26,7 +26,7 @@ import { ChartRightRail } from "@/components/chart/ChartRightRail";
 import { ChartToolbar } from "@/components/chart/ChartToolbar";
 import { ChartAlertToasts } from "@/components/chart/ChartAlertToasts";
 import { useChartAlertEngine } from "@/components/chart/chartAlertEngine";
-import { buildAgentBrief } from "@/components/chart/chartAutoPatterns";
+import { buildAgentBrief, type AutoPatternId } from "@/components/chart/chartAutoPatterns";
 import type { DrawGroupId, DrawToolId, UserDrawing } from "@/components/chart/chartDrawTools";
 import {
   RANGE_PRESETS,
@@ -192,6 +192,7 @@ export function MegaChartWorkspace() {
   const [focus, setFocus] = useState(0);
   const [quote, setQuote] = useState<CandlePayload | null>(null);
   const [drawTool, setDrawTool] = useState<DrawToolId>("cursor");
+  const [activeEmoji, setActiveEmoji] = useState<string>("🚀");
   const [drawings] = useState<Set<DrawingId>>(new Set());
   const [userDrawings, setUserDrawings] = useState<UserDrawing[]>([]);
   const [openGroup, setOpenGroup] = useState<DrawGroupId | null>(null);
@@ -199,6 +200,7 @@ export function MegaChartWorkspace() {
   const [locked, setLocked] = useState(false);
   const [rightTool, setRightTool] = useState<RightUtilId | null>(() => asDock(params.get("dock")));
   const [autoSR, setAutoSR] = useState<AutoSROptions>({ horizontal: false, diagonal: false });
+  const [autoPatterns, setAutoPatterns] = useState<Set<AutoPatternId>>(new Set());
   const [engineLabels, setEngineLabels] = useState<string[]>([]);
   const [watchlist, setWatchlist] = useState<WatchlistId>("core");
   const [chartImmersive, setChartImmersive] = useState(false);
@@ -588,6 +590,8 @@ export function MegaChartWorkspace() {
       assetName={assetName}
       autoSR={autoSR}
       onAutoSR={setAutoSR}
+      autoPatterns={autoPatterns}
+      onAutoPatterns={setAutoPatterns}
       split={split}
       onSplit={applySplit}
       onUndock={() => undock("chart")}
@@ -609,6 +613,8 @@ export function MegaChartWorkspace() {
       onClear={() => setUserDrawings([])}
       onCenter={requestChartCenter}
       onRightPad={requestChartRightPad}
+      activeEmoji={activeEmoji}
+      onEmojiPick={setActiveEmoji}
     />
   );
 
@@ -726,8 +732,10 @@ export function MegaChartWorkspace() {
                 builderVisuals={visualsForScripts(scriptLibrary, pane.scriptIds ?? [])}
                 drawings={drawings}
                 autoSR={autoSR}
+                autoPatterns={autoPatterns}
                 theme={pane.theme}
                 drawTool={drawTool}
+                activeEmoji={activeEmoji}
                 magnet={magnet}
                 locked={locked}
                 userDrawings={index === focus ? userDrawings : []}

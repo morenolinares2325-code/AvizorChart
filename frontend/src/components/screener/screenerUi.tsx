@@ -5,13 +5,13 @@ import type { SignalTiming, SqueezeState, SupertrendState } from "@/lib/mockScre
 import { squeezeLabel, supertrendLabel, timingLabel } from "@/lib/mockScreenerData";
 
 export const hudPanelClass =
-  "rounded-xl border border-[#6e6ea8]/60 bg-[#2e2e48]/80 backdrop-blur-md transition-all hover:border-zinc-700/80";
+  "rounded-xl border border-[#ddd8c4]/60 bg-[var(--panel)]/80 backdrop-blur-md transition-all hover:border-[#ddd8c4]/80";
 
 export const thClass =
-  "px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-zinc-400";
+  "px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-[#8a7a60]";
 
 export const primaryButtonClass =
-  "inline-flex items-center justify-center gap-2 rounded-md bg-gradient-to-r from-accent-600 to-accent-400 px-4 py-2 text-sm font-semibold text-[#2e2e48] shadow-[0_0_16px_rgba(184,188,216,0.22)] transition hover:from-accent-400 hover:to-accent-300 disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex items-center justify-center gap-2 rounded-md bg-gradient-to-r from-accent-600 to-accent-400 px-4 py-2 text-sm font-semibold text-white shadow-[0_0_16px_rgba(184,188,216,0.22)] transition hover:from-accent-400 hover:to-accent-300 disabled:cursor-not-allowed disabled:opacity-40";
 
 export function formatPrice(value: number): string {
   if (value >= 1000) {
@@ -60,13 +60,13 @@ export function ScoreBar({ score }: { score: number }) {
 
   return (
     <div className="flex min-w-[7.5rem] items-center gap-2">
-      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-800">
+      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--border)]">
         <div
           className={`h-full rounded-full bg-gradient-to-r ${bar}`}
           style={{ width: `${Math.min(100, Math.max(0, score))}%` }}
         />
       </div>
-      <span className="w-7 text-right font-mono text-xs tabular-nums text-zinc-200">{score}</span>
+      <span className="w-7 text-right font-mono text-xs tabular-nums text-[#2a2418]">{score}</span>
     </div>
   );
 }
@@ -77,7 +77,7 @@ export function SqueezeBadge({ state }: { state: SqueezeState }) {
     ? "border-accent-500/30 bg-accent-500/10 text-accent-300"
     : state === "expanding"
       ? "border-amber-500/30 bg-amber-500/10 text-amber-400"
-      : "border-zinc-700 bg-zinc-800 text-zinc-400";
+      : "border-[#ddd8c4] bg-[var(--border)] text-[#8a7a60]";
 
   return (
     <span className={`inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-[11px] font-medium ${tone}`}>
@@ -104,7 +104,7 @@ export function TimingBadge({ timing }: { timing: SignalTiming }) {
         ? "border-accent-500/40 bg-accent-500/10 text-accent-300"
         : timing === "pullback"
           ? "border-sky-500/30 bg-sky-500/8 text-sky-400"
-          : "border-[#6e6ea8]/60 bg-[#3a3a5c]/70 text-zinc-600";
+          : "border-[#ddd8c4]/60 bg-[var(--panel)]/70 text-zinc-600";
 
   const icon =
     isHot  ? "⚡" :
@@ -139,7 +139,7 @@ export function ActionLink({
   return (
     <Link
       href={href}
-      className="rounded border border-zinc-700/80 px-2 py-1 text-[11px] font-semibold text-zinc-300 transition-all hover:border-zinc-500 hover:bg-zinc-800 hover:text-zinc-50"
+      className="rounded border border-[#ddd8c4]/80 px-2 py-1 text-[11px] font-semibold text-[#8a7a60] transition-all hover:border-zinc-500 hover:bg-[var(--border)] hover:text-[#2a2418]"
     >
       {label}
     </Link>

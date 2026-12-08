@@ -35,10 +35,10 @@ function FlowStep({
     <div
       className={`flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] uppercase tracking-wide ${
         done
-          ? "border-[#00ff87]/40 bg-[#00ff87]/10 text-[#00ff87]"
+          ? "border-emerald-500/40 bg-emerald-100 text-emerald-700"
           : active
             ? "border-zinc-500 bg-white/5 text-white"
-            : "border-[#6e6ea8]/60 text-zinc-600"
+            : "border-[#ddd8c4]/60 text-zinc-600"
       }`}
     >
       {done ? <CheckCircle2 className="h-3.5 w-3.5" /> : active ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
@@ -64,20 +64,20 @@ export function ScreenerScanResultsPane({
   const showTable = hasScanned;
 
   return (
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-[#2e2e48]">
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-[var(--panel)]">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_80%_60%_at_50%_0%,rgba(0,255,135,0.06),transparent_55%)]" />
       <div
-        className={`relative flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-white/5 px-6 ${
+        className={`relative flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#ddd8c4]/50 px-6 ${
           tableFocus ? "py-2" : "py-3"
         }`}
       >
         {!tableFocus ? (
           <div>
             <p className="text-[11px] uppercase tracking-widest text-zinc-500">Ventana de resultados</p>
-            <p className="mt-0.5 text-sm text-zinc-400">Filtros → David Chen (cribado) → revisión por activo</p>
+            <p className="mt-0.5 text-sm text-[#8a7a60]">Filtros → David Chen (cribado) → revisión por activo</p>
           </div>
         ) : (
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#00ff87]/90">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-700/90">
             Listado filtrado
           </p>
         )}
@@ -96,13 +96,13 @@ export function ScreenerScanResultsPane({
           <div className="flex items-center gap-4 text-right text-sm">
             <div>
               <p className="text-[11px] uppercase text-zinc-600">Pasaron</p>
-              <p className="font-mono text-lg font-semibold tabular-nums text-[#00ff87]">
+              <p className="font-mono text-lg font-semibold tabular-nums text-emerald-700">
                 {scanSummary.reviewedCount}
               </p>
             </div>
             <div>
               <p className="text-[11px] uppercase text-zinc-600">Entregadas</p>
-              <p className="font-mono text-lg font-semibold tabular-nums text-zinc-200">
+              <p className="font-mono text-lg font-semibold tabular-nums text-[#2a2418]">
                 {scanSummary.elegidasCount}
               </p>
             </div>
@@ -112,19 +112,19 @@ export function ScreenerScanResultsPane({
 
       {!showTable ? (
         <div className="relative flex flex-1 flex-col items-center justify-center px-8 py-12 text-center">
-          <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-2xl border border-[#00ff87]/20 bg-[#00ff87]/5">
+          <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-2xl border border-emerald-500/20 bg-emerald-600/5">
             {scanning ? (
-              <ScanSearch className="h-8 w-8 animate-pulse text-[#00ff87]" />
+              <ScanSearch className="h-8 w-8 animate-pulse text-emerald-700" />
             ) : (
-              <Filter className="h-8 w-8 text-[#00ff87]/80" />
+              <Filter className="h-8 w-8 text-emerald-700/80" />
             )}
           </div>
-          <h3 className="text-lg font-semibold text-zinc-100">
+          <h3 className="text-lg font-semibold text-[#2a2418]">
             {scanning ? "Procesando ojeador…" : "Listo para el cribado"}
           </h3>
           <p className="mt-2 max-w-md text-sm leading-relaxed text-zinc-500">
             Configura filtros (pestaña Mercado primero) y pulsa{" "}
-            <span className="text-zinc-300">Ejecutar Cribado Cuantitativo</span>.
+            <span className="text-[#8a7a60]">Ejecutar Cribado Cuantitativo</span>.
           </p>
         </div>
       ) : (
@@ -147,7 +147,7 @@ export function ScreenerScanResultsPane({
             />
           </div>
 
-          <div className={tableFocus ? "shrink-0 border-t border-white/[0.06] pt-3" : ""}>
+          <div className={tableFocus ? "shrink-0 border-t border-[#ddd8c4]/50 pt-3" : ""}>
             <OjeadorScanNarrative scanSummary={scanSummary} meta={meta} />
           </div>
         </div>

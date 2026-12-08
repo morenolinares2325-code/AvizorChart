@@ -60,8 +60,8 @@ export const COMMUNITY_TAB = "avizor-community-tab";
 
 /** Galletas home (screener, mega gráfico, telex, TV, league, academia) */
 export const CARD_HOME_COOKIE =
-  `group relative overflow-hidden rounded-2xl bg-white/[.04] p-6 backdrop-blur-sm ${CARD_GOLD_METAL} ` +
-  "transition-all duration-200 hover:-translate-y-1 hover:bg-white/[.07]";
+  `group relative overflow-hidden rounded-2xl bg-[var(--panel)] p-6 backdrop-blur-sm ${CARD_GOLD_METAL} ` +
+  "transition-all duration-200 hover:-translate-y-1 hover:bg-[var(--background)]";
 
 /** Borde verde pulsante (input de activo) — ver `.avizor-asset-pulse` en globals.css */
 export const ASSET_PULSE_FRAME = "avizor-asset-pulse";

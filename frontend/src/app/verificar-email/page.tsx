@@ -46,7 +46,7 @@ function VerificarEmailContent() {
 
   return (
     <div className="min-h-screen flex items-center justify-center px-4"
-      style={{ background: "radial-gradient(ellipse at 50% 0%, rgba(212,175,90,0.08) 0%, transparent 70%), #1a1a2e" }}
+      style={{ background: "radial-gradient(ellipse at 50% 0%, rgba(184,134,11,0.08) 0%, transparent 70%), var(--background)" }}
     >
       <div className="w-full max-w-md rounded-2xl overflow-hidden shadow-2xl"
         style={{
@@ -159,7 +159,7 @@ function VerificarEmailContent() {
 export default function VerificarEmailPage() {
   return (
     <Suspense fallback={
-      <div className="min-h-screen flex items-center justify-center" style={{ background: "#1a1a2e" }}>
+      <div className="min-h-screen flex items-center justify-center" style={{ background: "var(--background)" }}>
         <Loader2 size={32} className="animate-spin" style={{ color: "#d4af5a" }} />
       </div>
     }>

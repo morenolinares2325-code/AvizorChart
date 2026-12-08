@@ -17,7 +17,7 @@ import { getAvizorChart } from "@/lib/avizorChartBridge";
 import { buildChartTimeBySourceIndex } from "@/components/chart/lw/barTimeline";
 import type { CandlePayload } from "@/lib/marketApi";
 import { loadChartProfiles } from "@/components/chart/chartProfiles";
-import { BUILDER_AUTO_NATIVE_IDS } from "@/lib/builderMenuStaples";
+import { BUILDER_AUTO_NATIVE_IDS } from "@/lib/builderNativeIds";
 import { NATIVE_BY_ID, type NativeIndicatorDef, type NativePlot } from "@/lib/builderNativeIndicators";
 
 // ─── almacén de series por instancia ─────────────────────────────────────────

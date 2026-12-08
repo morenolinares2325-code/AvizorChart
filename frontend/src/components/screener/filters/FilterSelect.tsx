@@ -40,13 +40,13 @@ export function FilterSelect({ label, value, options, onChange, fullWidth = true
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex h-7 w-full items-center justify-between rounded border border-[#6e6ea8]/60 bg-[#1a1a1a] px-2 text-xs text-zinc-200 hover:border-zinc-600"
+        className="flex h-7 w-full items-center justify-between rounded border border-[#ddd8c4]/60 bg-[#faf8f2] px-2 text-xs text-[#2a2418] hover:border-[#ddd8c4]"
       >
         <span className="truncate text-left">{current}</span>
         <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-zinc-500 transition ${open ? "rotate-180" : ""}`} />
       </button>
       {open ? (
-        <ul className="absolute z-50 mt-0.5 max-h-48 w-full overflow-y-auto rounded border border-zinc-700 bg-[#1c1c1c] shadow-xl">
+        <ul className="absolute z-50 mt-0.5 max-h-48 w-full overflow-y-auto rounded border border-[#ddd8c4] bg-[var(--panel)] shadow-xl">
           {options.map((option) => {
             const active = option.value === value;
             return (
@@ -58,7 +58,7 @@ export function FilterSelect({ label, value, options, onChange, fullWidth = true
                     setOpen(false);
                   }}
                   className={`w-full px-2 py-1 text-left text-xs hover:bg-white/5 ${
-                    active ? "bg-[#00ff87]/5 text-[#00ff87]" : "text-zinc-300"
+                    active ? "bg-[#1a56a0]/10 text-[#1a56a0]" : "text-[#8a7a60]"
                   }`}
                 >
                   {option.label}

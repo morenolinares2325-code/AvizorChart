@@ -30,8 +30,14 @@ export function pixelToAnchor(
 ): DrawPoint {
   const mapped = chart.convertFromPixel(px, py);
   if (!mapped) {
-    // Pixel fuera del área del gráfico — retorna punto sin cat/price
-    return { x: px, y: py };
+    // Pixel fuera del rango resoluble (p.ej. hueco futuro a la derecha de la última vela).
+    // Normalizamos a escala 0-1000 para que projectPoint lo reproyecte en la MISMA posición
+    // relativa (en vez de reinterpretar un píxel crudo como si ya viniera normalizado).
+    const dom = chart.getDom();
+    const rect = dom.getBoundingClientRect();
+    const w = rect.width || 1;
+    const h = rect.height || 1;
+    return { x: (px / w) * 1000, y: (py / h) * 1000 };
   }
   let { cat, price } = mapped;
   if (magnet) {
