@@ -193,6 +193,7 @@ export function MegaChartWorkspace() {
   const [quote, setQuote] = useState<CandlePayload | null>(null);
   const [drawTool, setDrawTool] = useState<DrawToolId>("cursor");
   const [activeEmoji, setActiveEmoji] = useState<string>("🚀");
+  const [activePattern, setActivePattern] = useState<string>("pattern_double_bottom");
   const [drawings] = useState<Set<DrawingId>>(new Set());
   const [userDrawings, setUserDrawings] = useState<UserDrawing[]>([]);
   const [openGroup, setOpenGroup] = useState<DrawGroupId | null>(null);
@@ -615,6 +616,8 @@ export function MegaChartWorkspace() {
       onRightPad={requestChartRightPad}
       activeEmoji={activeEmoji}
       onEmojiPick={setActiveEmoji}
+      activePattern={activePattern}
+      onPatternPick={setActivePattern}
     />
   );
 
@@ -736,6 +739,7 @@ export function MegaChartWorkspace() {
                 theme={pane.theme}
                 drawTool={drawTool}
                 activeEmoji={activeEmoji}
+                activePattern={activePattern}
                 magnet={magnet}
                 locked={locked}
                 userDrawings={index === focus ? userDrawings : []}

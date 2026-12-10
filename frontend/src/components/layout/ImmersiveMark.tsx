@@ -76,7 +76,7 @@ export function ImmersiveMark() {
           width={28}
           height={32}
           priority
-          className="h-8 w-auto object-contain opacity-90 transition duration-200 group-hover:opacity-100" style={{ filter: "brightness(0) sepia(1) saturate(0.5)" }}
+          className="avizor-mark-gold h-8 w-auto object-contain opacity-95 transition duration-200 group-hover:opacity-100"
         />
       </button>
     </div>,

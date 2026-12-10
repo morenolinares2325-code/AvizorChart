@@ -1,12 +1,23 @@
 "use client";
 
-import { Minus, Plus, Copy, Trash2 } from "lucide-react";
+import { Minus, Plus, Copy, Trash2, RotateCw, Droplet } from "lucide-react";
 import {
   DRAW_PALETTE,
   STROKE_PRESETS,
   EMOJI_MIN_SIZE,
   EMOJI_MAX_SIZE,
+  TRADEBOX_MIN_WIDTH,
+  TRADEBOX_MAX_WIDTH,
+  TRADEBOX_DEFAULT_WIDTH,
+  TRADEBOX_RISK_PX_MIN,
+  TRADEBOX_RISK_PX_MAX,
+  RR_PRESETS,
+  PATTERN_FILL_OPACITY_MIN,
+  PATTERN_FILL_OPACITY_MAX,
+  PATTERN_FILL_OPACITY_STEP,
+  PATTERN_FILL_OPACITY_DEFAULT,
 } from "@/components/chart/chartDrawTools";
+import { PATTERN_MIN_WIDTH, PATTERN_MAX_WIDTH, PATTERN_DEFAULT_WIDTH } from "@/components/chart/chartPatternTemplates";
 
 interface ChartDrawPropsMenuProps {
   color: string;
@@ -14,8 +25,24 @@ interface ChartDrawPropsMenuProps {
   scheme?: "dark" | "light";
   /** Cuando el dibujo seleccionado es un emoticono, mostramos un control de tamaño en vez de color/grosor. */
   emoji?: boolean;
+  /** Igual que `emoji`, pero para una plantilla de patrón (doble suelo, H-C-H, cuñas...). */
+  patternTemplate?: boolean;
+  /** Grados de rotación actuales (0-359), solo relevante cuando patternTemplate es true. */
+  rotation?: number;
+  /** Opacidad (0-0.6) del relleno interior tenue de la plantilla, solo cuando patternTemplate es true. */
+  fillOpacity?: number;
+  /** Caja ENTRY/TP/SL (buy_box / sell_box): controles de riesgo y ratio en vez de color/grosor. */
+  tradeBox?: boolean;
+  /** Distancia ENTRY-SL actual, en pixeles de pantalla (ya convertida desde precio real). */
+  riskPx?: number;
+  /** Ratio recompensa:riesgo actual del TP. */
+  rr?: number;
   onColor: (color: string) => void;
   onWidth: (width: number) => void;
+  onRotation?: (degrees: number) => void;
+  onFillOpacity?: (opacity: number) => void;
+  onRiskPx?: (pixels: number) => void;
+  onRR?: (rr: number) => void;
   onDuplicate: () => void;
   onDelete: () => void;
 }
@@ -34,15 +61,29 @@ export function ChartDrawPropsMenu({
   strokeWidth,
   scheme = "dark",
   emoji = false,
+  patternTemplate = false,
+  rotation = 0,
+  fillOpacity = PATTERN_FILL_OPACITY_DEFAULT,
+  tradeBox = false,
+  riskPx = 60,
+  rr = 2,
   onColor,
   onWidth,
+  onRotation,
+  onFillOpacity,
+  onRiskPx,
+  onRR,
   onDuplicate,
   onDelete,
 }: ChartDrawPropsMenuProps) {
   const light = scheme === "light";
-  if (emoji) {
-    const size = Math.round(strokeWidth || 26);
-    const step = (delta: number) => onWidth(Math.max(EMOJI_MIN_SIZE, Math.min(EMOJI_MAX_SIZE, size + delta)));
+  if (emoji || patternTemplate || tradeBox) {
+    const min = tradeBox ? TRADEBOX_MIN_WIDTH : patternTemplate ? PATTERN_MIN_WIDTH : EMOJI_MIN_SIZE;
+    const max = tradeBox ? TRADEBOX_MAX_WIDTH : patternTemplate ? PATTERN_MAX_WIDTH : EMOJI_MAX_SIZE;
+    const fallback = tradeBox ? TRADEBOX_DEFAULT_WIDTH : patternTemplate ? PATTERN_DEFAULT_WIDTH : 26;
+    const stepAmount = tradeBox ? 30 : patternTemplate ? 40 : 6;
+    const size = Math.round(strokeWidth || fallback);
+    const step = (delta: number) => onWidth(Math.max(min, Math.min(max, size + delta)));
     return (
       <div
         data-draw-props="menu"
@@ -56,11 +97,11 @@ export function ChartDrawPropsMenu({
           color: light ? "#3a3a5c" : "#e4e4e7",
         }}
       >
-        <div className="flex items-center gap-1.5" role="group" aria-label="Tamaño del emoticono">
+        <div className="flex items-center gap-1.5" role="group" aria-label={tradeBox ? "Ancho de la caja" : patternTemplate ? "Tamaño de la plantilla" : "Tamaño del emoticono"}>
           <button
             type="button"
             title="Más pequeño"
-            onClick={() => step(-6)}
+            onClick={() => step(-stepAmount)}
             className="flex h-8 w-8 items-center justify-center rounded border"
             style={{ borderColor: light ? "#d4d4d8" : "#52525b" }}
           >
@@ -70,7 +111,7 @@ export function ChartDrawPropsMenu({
           <button
             type="button"
             title="Más grande"
-            onClick={() => step(6)}
+            onClick={() => step(stepAmount)}
             className="flex h-8 w-8 items-center justify-center rounded border"
             style={{ borderColor: light ? "#d4d4d8" : "#52525b" }}
           >
@@ -79,13 +120,119 @@ export function ChartDrawPropsMenu({
         </div>
         <input
           type="range"
-          min={EMOJI_MIN_SIZE}
-          max={EMOJI_MAX_SIZE}
+          min={min}
+          max={max}
           step={1}
           value={size}
           onChange={(event) => onWidth(Number(event.target.value))}
           className="w-24 cursor-pointer"
         />
+        {tradeBox ? (
+          <>
+            <span className="h-6 w-px" style={{ background: light ? "#d4d4d8" : "#3f3f46" }} />
+            <div className="flex items-center gap-1.5" role="group" aria-label="Riesgo (ENTRY-SL)">
+              <button
+                type="button"
+                title="Menos riesgo"
+                onClick={() => onRiskPx?.(Math.max(TRADEBOX_RISK_PX_MIN, Math.min(TRADEBOX_RISK_PX_MAX, Math.round(riskPx) - 8)))}
+                className="flex h-8 w-8 items-center justify-center rounded border"
+                style={{ borderColor: light ? "#d4d4d8" : "#52525b" }}
+              >
+                <Minus className="h-3.5 w-3.5" color="currentColor" />
+              </button>
+              <span className="w-10 text-center font-mono text-[11px] tabular-nums">{Math.round(riskPx)}px</span>
+              <button
+                type="button"
+                title="Más riesgo"
+                onClick={() => onRiskPx?.(Math.max(TRADEBOX_RISK_PX_MIN, Math.min(TRADEBOX_RISK_PX_MAX, Math.round(riskPx) + 8)))}
+                className="flex h-8 w-8 items-center justify-center rounded border"
+                style={{ borderColor: light ? "#d4d4d8" : "#52525b" }}
+              >
+                <Plus className="h-3.5 w-3.5" color="currentColor" />
+              </button>
+            </div>
+            <input
+              type="range"
+              min={TRADEBOX_RISK_PX_MIN}
+              max={TRADEBOX_RISK_PX_MAX}
+              step={1}
+              value={Math.round(riskPx)}
+              onChange={(event) => onRiskPx?.(Number(event.target.value))}
+              className="w-24 cursor-pointer"
+            />
+            <span className="h-6 w-px" style={{ background: light ? "#d4d4d8" : "#3f3f46" }} />
+            <div className="flex items-center gap-1" role="group" aria-label="Ratio recompensa:riesgo del TP">
+              {RR_PRESETS.map((preset) => {
+                const on = Math.abs(rr - preset) < 0.05;
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    title={`TP a 1:${preset} del riesgo`}
+                    onClick={() => onRR?.(preset)}
+                    className="flex h-8 items-center justify-center rounded border px-2 font-mono text-[11px]"
+                    style={{
+                      borderColor: on ? (light ? "#3a3a5c" : "#f4f4f5") : light ? "#d4d4d8" : "#3f3f46",
+                      background: on ? (light ? "#f4f4f5" : "#27272a") : "transparent",
+                    }}
+                  >
+                    1:{preset}
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        ) : null}
+        {patternTemplate ? (
+          <>
+            <span className="h-6 w-px" style={{ background: light ? "#d4d4d8" : "#3f3f46" }} />
+            <div className="flex items-center gap-1.5" role="group" aria-label="Rotación de la plantilla">
+              <RotateCw className="h-3.5 w-3.5 opacity-60" color="currentColor" />
+              <button
+                type="button"
+                title="Girar -1°"
+                onClick={() => onRotation?.((Math.round(rotation) - 1 + 360) % 360)}
+                className="flex h-8 w-8 items-center justify-center rounded border"
+                style={{ borderColor: light ? "#d4d4d8" : "#52525b" }}
+              >
+                <Minus className="h-3.5 w-3.5" color="currentColor" />
+              </button>
+              <span className="w-10 text-center font-mono text-[11px] tabular-nums">{Math.round(rotation)}°</span>
+              <button
+                type="button"
+                title="Girar +1°"
+                onClick={() => onRotation?.((Math.round(rotation) + 1) % 360)}
+                className="flex h-8 w-8 items-center justify-center rounded border"
+                style={{ borderColor: light ? "#d4d4d8" : "#52525b" }}
+              >
+                <Plus className="h-3.5 w-3.5" color="currentColor" />
+              </button>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={359}
+              step={1}
+              value={Math.round(rotation)}
+              onChange={(event) => onRotation?.(Number(event.target.value))}
+              className="w-24 cursor-pointer"
+            />
+            <span className="h-6 w-px" style={{ background: light ? "#d4d4d8" : "#3f3f46" }} />
+            <div className="flex items-center gap-1.5" role="group" aria-label="Opacidad del relleno interior">
+              <Droplet className="h-3.5 w-3.5 opacity-60" color="currentColor" />
+              <span className="w-9 text-center font-mono text-[11px] tabular-nums">{Math.round(fillOpacity * 100)}%</span>
+              <input
+                type="range"
+                min={PATTERN_FILL_OPACITY_MIN}
+                max={PATTERN_FILL_OPACITY_MAX}
+                step={PATTERN_FILL_OPACITY_STEP}
+                value={fillOpacity}
+                onChange={(event) => onFillOpacity?.(Number(event.target.value))}
+                className="w-24 cursor-pointer"
+              />
+            </div>
+          </>
+        ) : null}
         <span className="h-6 w-px" style={{ background: light ? "#d4d4d8" : "#3f3f46" }} />
         <button
           type="button"

@@ -209,6 +209,20 @@ function glyph(id: DrawToolId) {
           <rect x="5" y="10.5" width="10" height="5.5" rx="0.8" opacity="0.4" />
         </>
       );
+    case "buy_box":
+      return (
+        <>
+          <path d="M4 13 L8 9 L11 11.5 L16 5.5" />
+          <path d="M12.5 5 L16 5.5 L15.3 9" />
+        </>
+      );
+    case "sell_box":
+      return (
+        <>
+          <path d="M4 6 L8 10 L11 7.5 L16 13.5" />
+          <path d="M12.5 14 L16 13.5 L15.3 10" />
+        </>
+      );
     case "bar_pattern":
     case "ghost_feed":
       return (

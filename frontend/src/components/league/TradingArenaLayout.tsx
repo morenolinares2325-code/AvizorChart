@@ -98,7 +98,7 @@ import {
   resolveMkDuelOutcome,
   type MkVitalityAdjustments,
 } from "@/lib/mkDuelCombat";
-import { applyMkArenaChartTheme } from "@/lib/mkArenaVisualTheme";
+import { applyMkArenaChartTheme, applyLeagueIvoryChrome } from "@/lib/mkArenaVisualTheme";
 import {
   beginArenaNativeSession,
   endArenaNativeSession,
@@ -234,7 +234,7 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
   const [theme, setTheme] = useState<ChartVisualTheme>(() => {
     const base = { ...DEFAULT_CHART_THEME, scheme: "dark" as const };
     return normalizeChartTheme(
-      isMkTournament ? applyMkArenaChartTheme(base) : base,
+      isMkTournament ? applyMkArenaChartTheme(base) : applyLeagueIvoryChrome(base),
     );
   });
   const { favorites, onToggleFavorite } = useIndicatorFavorites();
@@ -449,7 +449,8 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
 
     const rivalPct = mkRival.pnlPct;
     const outcome =
-      userPct > rivalPct ? "you-win" : userPct < rivalPct ? "you-lose" : "you-lose";
+      // Empate exacto de PnL% cuenta como victoria del jugador (igual criterio que el doble KO en Mortal Kombat Trading).
+      userPct >= rivalPct ? "you-win" : "you-lose";
     setBattleFinale(outcome);
     if (outcome === "you-win") setShowWinPanel(true);
     const rivalLabel = mkRival.name;
@@ -850,23 +851,23 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
         className={`avizor-arena-topbar flex h-10 shrink-0 items-center gap-3 border-b px-3 ${PL_IMMERSIVE} ${
           isMkTournament
             ? "border-orange-950/80 bg-gradient-to-r from-[#1a0608] via-[#2d0c0c] to-[#1a0508]"
-            : "border-[#38384a] bg-[var(--panel)]"
+            : "border-[#ddd8c4] bg-[var(--panel)]"
         }`}
       >
         <button
           type="button"
           onClick={() => exitToClassification()}
           className={`inline-flex items-center gap-1.5 font-mono text-[11px] ${
-            isMkTournament ? "text-orange-200/70 hover:text-amber-200" : "text-zinc-400 hover:text-[#C8CCF0]"
+            isMkTournament ? "text-orange-200/70 hover:text-amber-200" : "text-[#8a7a60] hover:text-[#6b4a12]"
           }`}
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           {isMkTournament ? "Clasificación" : "Lobby"}
         </button>
-        <span className="font-mono text-[11px] text-zinc-500">|</span>
+        <span className="font-mono text-[11px] text-[#8a7a60]">|</span>
         <span
           className={`truncate font-mono text-[11px] ${
-            isMkTournament ? "font-semibold text-amber-100" : "text-zinc-200"
+            isMkTournament ? "font-semibold text-amber-100" : "text-[#2a2418]"
           }`}
         >
           {tournament.title}
@@ -1049,7 +1050,7 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
               onToggleFavorite={onToggleFavorite}
             />
           ) : (
-            <div className="flex h-full flex-1 items-center justify-center font-mono text-xs text-zinc-500">
+            <div className="flex h-full flex-1 items-center justify-center font-mono text-xs text-[#8a7a60]">
               {error ?? "Cargando arena…"}
             </div>
           )}

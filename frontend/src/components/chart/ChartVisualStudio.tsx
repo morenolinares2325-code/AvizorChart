@@ -115,6 +115,22 @@ export function ChartVisualStudio({ theme, onTheme, chromeFrame = "classic", onC
           step={0.1}
           onChange={(neon) => patch({ neon })}
         />
+        <p className="mb-1.5 mt-3 font-mono text-[9px] uppercase tracking-wide text-zinc-600">Marca de agua</p>
+        <Toggle
+          label="Logo AvizorChart en el fondo"
+          checked={theme.logoWatermark}
+          onChange={(logoWatermark) => patch({ logoWatermark })}
+        />
+        {theme.logoWatermark ? (
+          <Slider
+            label={`Opacidad del logo · ${Math.round(theme.logoWatermarkOpacity * 100)}%`}
+            value={theme.logoWatermarkOpacity}
+            min={0.02}
+            max={0.3}
+            step={0.01}
+            onChange={(logoWatermarkOpacity) => patch({ logoWatermarkOpacity })}
+          />
+        ) : null}
         <Slider
           label={`Gamma / brillo · ${theme.gamma.toFixed(2)}`}
           value={theme.gamma}

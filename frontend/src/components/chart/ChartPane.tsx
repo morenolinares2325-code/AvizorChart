@@ -74,6 +74,7 @@ interface ChartPaneProps {
   theme: ChartVisualTheme;
   drawTool: DrawToolId;
   activeEmoji?: string;
+  activePattern?: string;
   magnet: boolean;
   locked: boolean;
   userDrawings: UserDrawing[];
@@ -119,6 +120,7 @@ export function ChartPane({
   theme,
   drawTool,
   activeEmoji,
+  activePattern,
   magnet,
   locked,
   userDrawings,
@@ -439,6 +441,7 @@ export function ChartPane({
       <ChartDrawOverlay
         tool={drawTool}
         activeEmoji={activeEmoji}
+        activePattern={activePattern}
         magnet={magnet}
         locked={locked}
         drawings={userDrawings}

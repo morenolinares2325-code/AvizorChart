@@ -421,6 +421,11 @@ function EditorPane({
           checked={theme.watermarkChange}
           onChange={(watermarkChange) => patch({ watermarkChange })}
         />
+        <Toggle
+          label="Logo AvizorChart en el fondo"
+          checked={theme.logoWatermark}
+          onChange={(logoWatermark) => patch({ logoWatermark })}
+        />
       </Section>
 
       <button

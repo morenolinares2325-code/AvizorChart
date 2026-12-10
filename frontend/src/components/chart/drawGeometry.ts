@@ -4,6 +4,7 @@ import {
   type DrawToolId,
   type UserDrawing,
 } from "@/components/chart/chartDrawTools";
+import { buildPatternSvg, patternSize } from "@/components/chart/chartPatternTemplates";
 
 function dist(a: DrawPoint, b: DrawPoint): number {
   return Math.hypot(b.x - a.x, b.y - a.y);
@@ -80,6 +81,48 @@ function offsetLine(a: DrawPoint, b: DrawPoint, p: DrawPoint): [DrawPoint, DrawP
   ];
 }
 
+/** Trazo de pincel: cuadráticas por puntos medios (sin dientes ni dash). */
+export function smoothFreehand(list: DrawPoint[]): string {
+  if (list.length === 0) {
+    return "";
+  }
+  if (list.length === 1) {
+    return `M ${list[0].x} ${list[0].y}`;
+  }
+  if (list.length === 2) {
+    return `M ${list[0].x} ${list[0].y} L ${list[1].x} ${list[1].y}`;
+  }
+  let d = `M ${list[0].x} ${list[0].y}`;
+  for (let i = 1; i < list.length - 1; i += 1) {
+    const nx = (list[i].x + list[i + 1].x) / 2;
+    const ny = (list[i].y + list[i + 1].y) / 2;
+    d += ` Q ${list[i].x} ${list[i].y} ${nx} ${ny}`;
+  }
+  const last = list[list.length - 1];
+  d += ` L ${last.x} ${last.y}`;
+  return d;
+}
+
+export function simplifyStroke(points: DrawPoint[], minDist = 3.2): DrawPoint[] {
+  if (points.length <= 2) {
+    return points;
+  }
+  const out: DrawPoint[] = [points[0]];
+  for (let i = 1; i < points.length - 1; i += 1) {
+    const prev = out[out.length - 1];
+    const p = points[i];
+    if (Math.hypot(p.x - prev.x, p.y - prev.y) >= minDist) {
+      out.push(p);
+    }
+  }
+  const last = points[points.length - 1];
+  const prev = out[out.length - 1];
+  if (Math.hypot(last.x - prev.x, last.y - prev.y) >= 0.5) {
+    out.push(last);
+  }
+  return out;
+}
+
 function cubic(p0: DrawPoint, p1: DrawPoint, p2: DrawPoint, p3: DrawPoint): string {
   return `M ${p0.x} ${p0.y} C ${p1.x} ${p1.y}, ${p2.x} ${p2.y}, ${p3.x} ${p3.y}`;
 }
@@ -116,6 +159,13 @@ export function renderDrawing(
 
   const line = (a: DrawPoint, b: DrawPoint, extra = "") =>
     `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" ${ink} ${dash ? `stroke-dasharray="${dash}"` : ""} ${extra} />`;
+
+  // Lineas de canal (paralelo/regresion/desviacion/fibonacci): igual trazado que arriba
+  // pero mas gruesas y con resplandor, para que resalten sobre las velas.
+  const boldLine = (a: DrawPoint, b: DrawPoint) =>
+    `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${color}" stroke-width="${Math.max(sw, 2) * 1.5}" fill="none" stroke-linecap="round" ${dash ? `stroke-dasharray="${dash}"` : ""} />`;
+  const glowOpen = `<g style="filter:drop-shadow(0 0 3px ${color});">`;
+  const glowClose = "</g>";
 
   const poly = (list: DrawPoint[], close = false) => {
     const d = list.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`).join(" ") + (close ? " Z" : "");
@@ -168,16 +218,18 @@ export function renderDrawing(
     }
     case "parallel_channel":
     case "regression_channel": {
+      parts.push(glowOpen);
       if (pts.length >= 2) {
-        parts.push(line(a, b));
+        parts.push(boldLine(a, b));
       }
       if (pts.length >= 3) {
         const [c, d] = offsetLine(a, b, pts[2]);
-        parts.push(line(c, d));
+        parts.push(boldLine(c, d));
         parts.push(
-          `<polygon points="${a.x},${a.y} ${b.x},${b.y} ${d.x},${d.y} ${c.x},${c.y}" fill="${color}" fill-opacity="0.08" stroke="none" />`,
+          `<polygon points="${a.x},${a.y} ${b.x},${b.y} ${d.x},${d.y} ${c.x},${c.y}" fill="${color}" fill-opacity="0.12" stroke="none" />`,
         );
       }
+      parts.push(glowClose);
       break;
     }
     case "fib_retracement":
@@ -351,7 +403,16 @@ export function renderDrawing(
         parts.push(poly(pts, pts.length >= 3));
       }
       break;
-    case "brush":
+    case "brush": {
+      if (pts.length < 2) {
+        break;
+      }
+      const brushW = Math.max(sw, 3.6);
+      parts.push(
+        `<path d="${smoothFreehand(pts)}" fill="none" stroke="${color}" stroke-width="${brushW}" stroke-linecap="round" stroke-linejoin="round" />`,
+      );
+      break;
+    }
     case "path":
       if (pts.length >= 2) {
         parts.push(poly(pts));
@@ -421,6 +482,48 @@ export function renderDrawing(
       );
       break;
     }
+    case "pattern_template": {
+      const templateId = drawing.label ?? "pattern_double_bottom";
+      const width = drawing.strokeWidth || 190;
+      parts.push(buildPatternSvg(templateId, a.x, a.y, width, drawing.rotation ?? 0, drawing.fillOpacity ?? 0.16));
+      break;
+    }
+    case "buy_box":
+    case "sell_box": {
+      if (pts.length < 3) {
+        break;
+      }
+      const isBuy = tool === "buy_box";
+      const entryY = pts[0].y;
+      const slY = pts[1].y;
+      const tpY = pts[2].y;
+      const w = drawing.strokeWidth || 220;
+      const left = a.x - w / 2;
+      const right = a.x + w / 2;
+      const slColor = "#EF4444";
+      const tpColor = "#22C55E";
+      const entryColor = isBuy ? "#60A5FA" : "#FB923C";
+      const rr = drawing.rr ?? 2;
+      const fontSize = Math.max(9, Math.min(13, w / 18));
+
+      let s = `<g style="cursor:grab;filter:drop-shadow(0 0 3px rgba(0,0,0,0.7));">`;
+      s += `<rect x="${left.toFixed(1)}" y="${Math.min(entryY, slY).toFixed(1)}" width="${w.toFixed(1)}" height="${Math.abs(slY - entryY).toFixed(1)}" fill="${slColor}" fill-opacity="0.14" stroke="none" />`;
+      s += `<rect x="${left.toFixed(1)}" y="${Math.min(entryY, tpY).toFixed(1)}" width="${w.toFixed(1)}" height="${Math.abs(tpY - entryY).toFixed(1)}" fill="${tpColor}" fill-opacity="0.14" stroke="none" />`;
+
+      const boxLine = (y: number, c: string, tag: string) => {
+        let out = `<line x1="${left.toFixed(1)}" y1="${y.toFixed(1)}" x2="${right.toFixed(1)}" y2="${y.toFixed(1)}" stroke="${c}" stroke-width="2" stroke-dasharray="5 3" />`;
+        out += `<text x="${(left + 4).toFixed(1)}" y="${(y - 4).toFixed(1)}" fill="${c}" font-size="${fontSize.toFixed(1)}" font-family="ui-monospace, monospace" font-weight="700">${tag}</text>`;
+        return out;
+      };
+      s += boxLine(slY, slColor, "SL");
+      s += boxLine(tpY, tpColor, "TP");
+      s += `<line x1="${left.toFixed(1)}" y1="${entryY.toFixed(1)}" x2="${right.toFixed(1)}" y2="${entryY.toFixed(1)}" stroke="${entryColor}" stroke-width="2.4" />`;
+      s += `<text x="${(left + 4).toFixed(1)}" y="${(entryY - 4).toFixed(1)}" fill="${entryColor}" font-size="${fontSize.toFixed(1)}" font-family="ui-monospace, monospace" font-weight="700">ENTRY ${isBuy ? "BUY" : "SELL"}</text>`;
+      s += `<text x="${(right - 4).toFixed(1)}" y="${(entryY - 4).toFixed(1)}" fill="${entryColor}" font-size="${fontSize.toFixed(1)}" font-family="ui-monospace, monospace" font-weight="700" text-anchor="end">1:${rr}</text>`;
+      s += "</g>";
+      parts.push(s);
+      break;
+    }
     case "pitchfork":
     case "schiff_pitchfork": {
       if (pts.length >= 2) {
@@ -440,17 +543,19 @@ export function renderDrawing(
     case "linear_regression":
     case "stdev_channel":
     case "fib_channel": {
+      parts.push(glowOpen);
       if (pts.length >= 2) {
-        parts.push(line(a, b));
+        parts.push(boldLine(a, b));
         const third = pts[2] ?? { x: b.x, y: a.y + (b.y - a.y) * 0.25 };
         const [c, d] = offsetLine(a, b, third);
-        parts.push(line(c, d));
+        parts.push(boldLine(c, d));
         if (tool === "stdev_channel") {
           const inv = { x: a.x - (c.x - a.x), y: a.y - (c.y - a.y) };
           const [e, f] = offsetLine(a, b, inv);
-          parts.push(line(e, f));
+          parts.push(boldLine(e, f));
         }
       }
+      parts.push(glowClose);
       break;
     }
     case "fib_expansion": {
@@ -921,6 +1026,41 @@ export function hitTestDrawing(drawing: UserDrawing, point: DrawPoint, tol = 18)
   }
   if (drawing.tool === "vertical") {
     return Math.abs(point.x - pts[0].x) <= tol;
+  }
+  if (drawing.tool === "pattern_template") {
+    const { width: w, height: h } = patternSize(drawing.strokeWidth || 190);
+    const center = pts[0];
+    // Deshacemos la rotacion del dibujo sobre el punto a probar, para poder
+    // seguir usando una caja alineada a los ejes en el espacio local de la plantilla.
+    const rot = ((drawing.rotation ?? 0) * Math.PI) / 180;
+    const dx = point.x - center.x;
+    const dy = point.y - center.y;
+    const cos = Math.cos(-rot);
+    const sin = Math.sin(-rot);
+    const localX = dx * cos - dy * sin;
+    const localY = dx * sin + dy * cos;
+    return (
+      localX >= -w / 2 - tol &&
+      localX <= w / 2 + tol &&
+      localY >= -h / 2 - tol &&
+      localY <= h / 2 + tol
+    );
+  }
+  if (drawing.tool === "buy_box" || drawing.tool === "sell_box") {
+    if (pts.length < 3) {
+      return false;
+    }
+    const w = drawing.strokeWidth || 220;
+    const left = pts[0].x - w / 2;
+    const right = pts[0].x + w / 2;
+    const top = Math.min(pts[0].y, pts[1].y, pts[2].y);
+    const bottom = Math.max(pts[0].y, pts[1].y, pts[2].y);
+    return (
+      point.x >= left - tol &&
+      point.x <= right + tol &&
+      point.y >= top - tol &&
+      point.y <= bottom + tol
+    );
   }
   if (pts.length === 1) {
     return dist(pts[0], point) <= tol + 10;

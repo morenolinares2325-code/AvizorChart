@@ -97,7 +97,7 @@ export function CommunityWorkspace() {
 
 function CommunityIntroCard({ title, children }: { title?: string; children: ReactNode }) {
   return (
-    <article className={`relative overflow-hidden rounded-2xl p-5 sm:p-6 ${CARD_GREY_METAL}`}>
+    <article className={`avizor-community-card-light relative overflow-hidden rounded-2xl p-5 sm:p-6 ${CARD_GREY_METAL}`}>
       {title ? (
         <h2
           className={`relative z-[2] font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#2a2418] ${TEXT_GOLD_HOVER}`}
@@ -140,7 +140,7 @@ function ResourceDirectory({
                   href={page.url}
                   target="_blank"
                   rel="noreferrer"
-                  className={`group relative overflow-hidden rounded-2xl p-3.5 transition duration-200 hover:-translate-y-0.5 ${CARD_GOLD_METAL} bg-gradient-to-br from-[var(--panel)]/85 via-[var(--panel)] to-[var(--border)]/20 hover:brightness-[1.02]`}
+                  className={`group relative overflow-hidden rounded-2xl p-3.5 transition duration-200 hover:-translate-y-0.5 ${CARD_GOLD_METAL} bg-gradient-to-br from-[var(--panel)] via-[var(--panel)] to-[#ede8dd] hover:brightness-[1.02]`}
                 >
                   <p className="relative z-[2] flex items-center gap-2 text-sm font-semibold text-[#2a2418]">
                     <Globe2 className="h-4 w-4 shrink-0 text-amber-600 transition group-hover:text-amber-700" />
@@ -194,7 +194,7 @@ function Ambassadors({ applied, onApply }: { applied: boolean; onApply: () => vo
           return (
             <article
               key={person.id}
-              className={`group relative overflow-hidden rounded-2xl p-4 transition duration-200 hover:-translate-y-1 hover:brightness-[1.03] ${CARD_GOLD_METAL} bg-gradient-to-br from-[var(--panel)]/90 via-[var(--panel)] to-[var(--border)]/30`}
+              className={`group relative overflow-hidden rounded-2xl p-4 transition duration-200 hover:-translate-y-1 hover:brightness-[1.03] ${CARD_GOLD_METAL} bg-gradient-to-br from-[var(--panel)] via-[var(--panel)] to-[#ede8dd]`}
             >
               <div
                 className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${accent} opacity-80`}
@@ -206,7 +206,7 @@ function Ambassadors({ applied, onApply }: { applied: boolean; onApply: () => vo
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-1.5 text-sm font-semibold text-[#2a2418]">
-                    <Users className="h-3.5 w-3.5 shrink-0 text-amber-200/85" />
+                    <Users className="h-3.5 w-3.5 shrink-0 text-amber-700/85" />
                     <span className="truncate">{person.name}</span>
                   </p>
                   <p className="mt-0.5 truncate font-mono text-[11px] font-medium text-sky-700">{person.handle}</p>
@@ -222,7 +222,7 @@ function Ambassadors({ applied, onApply }: { applied: boolean; onApply: () => vo
                   <span>Experiencia</span>
                   <span className="font-bold tabular-nums text-amber-700">XP {person.xp}</span>
                 </div>
-                <div className="mt-1.5 h-2 overflow-hidden rounded-full border border-white/[0.06] bg-[var(--panel)]/80">
+                <div className="mt-1.5 h-2 overflow-hidden rounded-full border border-[#ddd8c4] bg-[var(--panel)]/80">
                   <div
                     className="h-full rounded-full bg-gradient-to-r from-amber-600 via-amber-400 to-yellow-200 shadow-[0_0_12px_rgba(251,191,36,0.45)]"
                     style={{ width: `${person.xp}%` }}
@@ -235,7 +235,7 @@ function Ambassadors({ applied, onApply }: { applied: boolean; onApply: () => vo
       </div>
 
       <form
-        className={`group relative mt-8 max-w-lg overflow-hidden rounded-2xl p-5 ${CARD_GREY_METAL}`}
+        className={`avizor-community-card-light group relative mt-8 max-w-lg overflow-hidden rounded-2xl p-5 ${CARD_GREY_METAL}`}
         onSubmit={(event) => {
           event.preventDefault();
           onApply();

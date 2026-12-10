@@ -755,6 +755,32 @@ export const LwChartCanvas = memo(function LwChartCanvas({
           }}
         />
       ) : null}
+      {visual.logoWatermark ? (
+        <div
+          className="pointer-events-none absolute inset-0 z-[1] flex select-none flex-col items-center justify-center gap-2"
+          aria-hidden
+        >
+          <img
+            src="/brand/avizor-mark.png"
+            alt=""
+            draggable={false}
+            className="h-[42%] max-h-64 w-auto max-w-[42%] object-contain"
+            style={{
+              opacity: visual.logoWatermarkOpacity,
+              filter: visual.scheme === "light" ? "invert(1)" : "none",
+            }}
+          />
+          <p
+            className="font-mono text-[13px] font-semibold uppercase tracking-[0.22em]"
+            style={{
+              opacity: Math.min(0.9, visual.logoWatermarkOpacity * 1.7),
+              color: visual.scheme === "light" ? "#18181B" : "#FFFFFF",
+            }}
+          >
+            AvizorChart.dev
+          </p>
+        </div>
+      ) : null}
       {visual.watermarkTicker || visual.watermarkChange ? (
         <div className="pointer-events-none absolute left-14 top-9 z-[1] select-none">
           {visual.watermarkTicker ? (

@@ -111,6 +111,15 @@ export const TV_CHANNELS: TvChannelSeed[] = [
   { id: "reuters", name: "Reuters", handle: "@Reuters", type: "Noticias", region: "Global", flag: "🌍" },
 ];
 
+/** Cuantas emisoras se muestran a la vez en la parrilla. El resto de
+ * TV_CHANNELS (mas abajo) actua como "banquillo": si una de las primeras no
+ * da señal (sin video resoluble), la siguiente de la lista ocupa su hueco
+ * automaticamente - ver useWorldTvLineup en WorldTvPlayer.tsx. El orden de
+ * TV_CHANNELS ya va de mas fiable (cadenas 24h) a menos (creadores
+ * individuales), asi que las "mas importantes" son simplemente las
+ * primeras del array. */
+export const WORLD_TV_VISIBLE_COUNT = 18;
+
 export const WORLD_TV_CHANNELS: WorldTvChannel[] = TV_CHANNELS.map((item) => ({
   id: item.id,
   label: item.name,

@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import { ChromeFrame } from "@/components/layout/ChromeFrame";
 import { LiveTvShell } from "@/components/news/LiveTvShell";
 import { AuthProvider } from "@/context/AuthContext";
+import { APP_VERSION, APP_BUILD_TIME } from "@/lib/appVersion";
 import "./globals.css";
 
 const geistSans = localFont({
@@ -60,7 +61,7 @@ export default function RootLayout({
           pointerEvents: "none",
           userSelect: "none",
         }}>
-          v3.2.1
+          v{APP_VERSION} · {APP_BUILD_TIME}
         </div>
       </body>
     </html>

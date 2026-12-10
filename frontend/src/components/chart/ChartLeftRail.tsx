@@ -10,7 +10,9 @@ import {
   Magnet,
   Minus,
   Paintbrush,
+  Activity,
   Smile,
+  ArrowLeftRight,
   Spline,
   Star,
   Target,
@@ -29,6 +31,11 @@ import {
   type DrawGroupId,
   type DrawToolId,
 } from "@/components/chart/chartDrawTools";
+import {
+  PATTERN_TEMPLATES,
+  buildPatternSvg,
+  type PatternCategory,
+} from "@/components/chart/chartPatternTemplates";
 
 const FAV_KEY = "avizor.chart.favs.v1";
 
@@ -41,6 +48,8 @@ const GROUP_ICONS: Record<DrawGroupId, LucideIcon> = {
   waves: Waves,
   text: Type,
   emoji: Smile,
+  patterns: Activity,
+  tradebox: ArrowLeftRight,
   forecast: Target,
   magnet: Magnet,
   lock: Lock,
@@ -73,6 +82,8 @@ interface ChartLeftRailProps {
   onRightPad: () => void;
   activeEmoji?: string;
   onEmojiPick?: (emoji: string) => void;
+  activePattern?: string;
+  onPatternPick?: (patternId: string) => void;
 }
 
 export function ChartLeftRail({
@@ -89,6 +100,8 @@ export function ChartLeftRail({
   onRightPad,
   activeEmoji,
   onEmojiPick,
+  activePattern,
+  onPatternPick,
 }: ChartLeftRailProps) {
   const railRef = useRef<HTMLElement>(null);
   const activeGroup = groupForTool(tool);
@@ -220,7 +233,44 @@ export function ChartLeftRail({
                 </div>
               </div>
             ) : null}
-            {group.flyout && open && group.id !== "emoji" ? (
+            {group.flyout && open && group.id === "patterns" ? (
+              <div
+                data-chrome="menu"
+                className="absolute left-[calc(100%+6px)] top-0 z-40 max-h-[min(78vh,34rem)] w-72 overflow-y-auto rounded-lg border border-[#38384a] bg-[#3a3a5c] p-2"
+              >
+                <SectionLabel>Plantillas · clic para elegir, luego clic en el gráfico</SectionLabel>
+                {(["reversal", "continuation"] as PatternCategory[]).map((cat) => (
+                  <div key={cat} className="mt-1.5">
+                    <p className="mb-1 px-1 font-mono text-[9px] uppercase tracking-wide text-zinc-500">
+                      {cat === "reversal" ? "Giro / Reversión" : "Continuación"}
+                    </p>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {PATTERN_TEMPLATES.filter((item) => item.category === cat).map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          title={item.label}
+                          onClick={() => {
+                            onPatternPick?.(item.id);
+                            onTool("pattern_template");
+                            onOpenGroup(null);
+                          }}
+                          className={`flex flex-col items-center gap-0.5 rounded-md border px-1 py-1 transition hover:border-[#C8CCF0]/35 ${
+                            tool === "pattern_template" && activePattern === item.id
+                              ? "border-[#FFD700]/60 bg-[#FFD700]/10"
+                              : "border-[#38384a]"
+                          }`}
+                        >
+                          <svg viewBox="0 0 160 130" className="h-12 w-16" dangerouslySetInnerHTML={{ __html: buildPatternSvg(item.id, 80, 65, 148) }} />
+                          <span className="text-center font-mono text-[9px] leading-tight text-zinc-300">{item.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+            {group.flyout && open && group.id !== "emoji" && group.id !== "patterns" ? (
               <div
                 data-chrome="menu"
                 className={`absolute left-[calc(100%+6px)] z-40 max-h-[min(72vh,560px)] w-[22.5rem] overflow-y-auto rounded-lg border border-[#38384a] bg-[#3a3a5c] py-1.5 ${

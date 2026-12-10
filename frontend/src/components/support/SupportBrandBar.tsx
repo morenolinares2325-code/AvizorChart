@@ -48,7 +48,7 @@ export function SupportBrandBar() {
               alt=""
               width={80}
               height={88}
-              className="h-[72%] w-auto max-h-full object-contain opacity-85 transition group-hover:opacity-100" style={{ filter: "brightness(0) sepia(1) saturate(0.5)" }}
+              className="avizor-mark-gold h-[72%] w-auto max-h-full object-contain opacity-95 transition group-hover:opacity-100"
             />
           </span>
           <span className="text-center text-[13px] font-semibold leading-tight text-[#2a2418]">
@@ -69,7 +69,7 @@ export function SupportBrandBar() {
             alt=""
             width={40}
             height={44}
-            className="h-10 w-auto object-contain opacity-85" style={{ filter: "brightness(0) sepia(1) saturate(0.5)" }}
+            className="avizor-mark-gold h-10 w-auto object-contain opacity-95"
           />
           <span className="text-sm font-semibold text-[#2a2418]">
             AvizorChart<span className="text-[#2a2418]/75">.dev</span>

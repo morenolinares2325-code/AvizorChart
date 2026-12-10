@@ -1,4 +1,4 @@
-import type { IChartApi, ISeriesApi, SeriesType, Time } from "lightweight-charts";
+import type { IChartApi, ISeriesApi, SeriesType } from "lightweight-charts";
 import type { UTCTimestamp } from "lightweight-charts";
 
 export interface LwBar {
@@ -62,23 +62,6 @@ export function visibleLogicalBarWindow(chart: ChartEngine | null, barCount: num
   }
 }
 
-function timeValue(time: Time | null | undefined): number | null {
-  if (time == null) {
-    return null;
-  }
-  if (typeof time === "number") {
-    return time;
-  }
-  if (typeof time === "string") {
-    const parsed = Date.parse(time);
-    return Number.isFinite(parsed) ? parsed / 1000 : null;
-  }
-  if (typeof time === "object" && "timestamp" in time) {
-    return Number((time as { timestamp: number }).timestamp);
-  }
-  return null;
-}
-
 function logicalIndexForSource(bars: LwBar[], sourceIndex: number): number | null {
   const rounded = Math.round(sourceIndex);
   const exact = bars.findIndex((bar) => bar.sourceIndex === rounded);
@@ -97,19 +80,6 @@ function logicalIndexForSource(bars: LwBar[], sourceIndex: number): number | nul
   return best >= 0 ? best : null;
 }
 
-function nearestIndex(bars: LwBar[], time: number): number {
-  let best = 0;
-  let dist = Number.POSITIVE_INFINITY;
-  for (let i = 0; i < bars.length; i += 1) {
-    const delta = Math.abs(Number(bars[i].time) - time);
-    if (delta < dist) {
-      dist = delta;
-      best = i;
-    }
-  }
-  return best;
-}
-
 export function wrapLwChart(
   chart: IChartApi,
   host: HTMLElement,
@@ -122,17 +92,34 @@ export function wrapLwChart(
     getDom: () => host,
     convertFromPixel(px, py) {
       try {
-        const time = chart.timeScale().coordinateToTime(px);
         const series = getSeries();
         const price = series ? Number(series.coordinateToPrice(py)) : NaN;
-        const stamp = timeValue(time);
-        const bars = getBars();
-        if (!Number.isFinite(price) || stamp == null || bars.length === 0) {
+        if (!Number.isFinite(price)) {
           return null;
         }
-        const logical = nearestIndex(bars, stamp);
-        const bar = bars[logical];
-        return { cat: bar?.sourceIndex ?? logical, price };
+        const bars = getBars();
+        if (bars.length === 0) {
+          return null;
+        }
+        // coordinateToLogical (en vez de coordinateToTime) extrapola de forma continua
+        // incluso fuera del rango de velas (hueco futuro a la derecha, o antes de la
+        // primera vela). coordinateToTime devuelve null ahi, lo que antes rompia el
+        // arrastre de dibujos (emoticonos, plantillas de patron) en esa zona.
+        const logical = chart.timeScale().coordinateToLogical(px);
+        if (logical == null || !Number.isFinite(logical)) {
+          return null;
+        }
+        const rounded = Math.round(logical);
+        if (rounded >= 0 && rounded < bars.length) {
+          const bar = bars[rounded];
+          return { cat: bar?.sourceIndex ?? rounded, price };
+        }
+        // Fuera del rango de datos: extrapolamos cat con el mismo desfase
+        // (sourceIndex - logical) que tiene la vela mas cercana al borde.
+        const edgeIndex = rounded < 0 ? 0 : bars.length - 1;
+        const edgeBar = bars[edgeIndex];
+        const offset = (edgeBar?.sourceIndex ?? edgeIndex) - edgeIndex;
+        return { cat: logical + offset, price };
       } catch {
         return null;
       }

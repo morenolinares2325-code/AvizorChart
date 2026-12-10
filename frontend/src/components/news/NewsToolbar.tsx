@@ -50,7 +50,7 @@ export function NewsToolbar({
 
       <div className="avizor-news-controls-row pointer-events-auto flex min-h-11 min-w-0 flex-nowrap items-center gap-2 overflow-x-auto px-4 sm:gap-2.5 sm:px-6 lg:px-8">
         <div className="relative shrink-0">
-          <Search className="pointer-events-none absolute left-3 top-1/2 z-[2] h-4 w-4 -translate-y-1/2 text-sky-400/80" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 z-[2] h-4 w-4 -translate-y-1/2 text-[#b4822a]/85" />
           <input
             value={query}
             onChange={(event) => onQuery(event.target.value)}
@@ -103,7 +103,7 @@ export function NewsToolbar({
         </div>
 
         <p className="hidden shrink-0 whitespace-nowrap rounded-lg border border-[#ddd8c4] bg-[var(--panel)] px-2.5 py-2 font-mono text-[10px] uppercase tracking-[0.14em] text-[#8a7a60] md:inline-flex md:items-center">
-          <span className="text-emerald-300/90">{count}</span>
+          <span className="text-emerald-700">{count}</span>
           <span className="ml-1">teletipos</span>
         </p>
         <button
@@ -112,7 +112,7 @@ export function NewsToolbar({
           disabled={loading}
           className={`${NEWS_GALLETA} avizor-news-galleta--refresh ml-auto inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap px-3.5 font-mono text-xs font-bold uppercase tracking-wide disabled:opacity-50 disabled:hover:transform-none`}
         >
-          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin text-sky-300" : "text-sky-400"}`} />
+          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin text-[#10587d]" : "text-[#10587d]"}`} />
           Actualizar
         </button>
       </div>

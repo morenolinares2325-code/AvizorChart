@@ -31,3 +31,27 @@ export function applyMkArenaChartTheme(base: ChartVisualTheme): ChartVisualTheme
     paletteId: "cyberpunk",
   };
 }
+
+
+/** Chroma marfil/ivory del terminal de League fuera del modo Mortal Kombat
+ * (lobby de torneos y Trading Battle Arena), para que coincida con el resto
+ * de la web (ver globals.css .avizor-league-* / .avizor-battle-*). */
+export function applyLeagueIvoryChrome(base: ChartVisualTheme): ChartVisualTheme {
+  return {
+    ...base,
+    scheme: "light",
+    background: "#fdf9f3",
+    backgroundTo: "#f3f0e6",
+    backgroundMode: "vertical",
+    grid: "rgba(138, 122, 96, 0.16)",
+    axis: "#8a7a60",
+    uiText: "#2a2418",
+    uiMuted: "#8a7a60",
+    uiAccent: "#c8972a",
+    chromeTop: "#faf8f2",
+    chromePanel: "#f3f0e6",
+    chromeBorder: "#ddd8c4",
+    chromeMenu: "#fdf9f3",
+    crosshairColor: "rgba(200, 151, 42, 0.5)",
+  };
+}

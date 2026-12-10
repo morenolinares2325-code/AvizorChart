@@ -104,7 +104,7 @@ export function Navbar() {
                   width={36}
                   height={40}
                   priority
-                  className="h-10 w-auto object-contain opacity-90 transition duration-300 group-hover:opacity-100 group-hover:drop-shadow-[0_0_10px_rgba(208,212,248,0.7)]"
+                  className="avizor-mark-gold h-10 w-auto object-contain opacity-95 transition duration-300 group-hover:opacity-100"
                 />
               </span>
               <span className="leading-tight">
@@ -152,7 +152,6 @@ export function Navbar() {
             <span className="hidden h-5 w-px bg-amber-200/25 lg:block" aria-hidden />
             <div className="hidden lg:flex items-center gap-2">
               <MarketClock />
-              <span className="font-mono text-[10px] text-amber-200/45 select-none tracking-wider">v3.2</span>
             </div>
 
             {/* ── Auth: Welcome o Login ── */}

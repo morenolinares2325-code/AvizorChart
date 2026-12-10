@@ -5,7 +5,6 @@ import Link from "next/link";
 import { ChartLayoutMenu } from "@/components/chart/ChartLayoutMenu";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChartAutoSRMenu, type AutoSROptions } from "@/components/chart/ChartAutoSRMenu";
-import { ChartPatternMenu } from "@/components/chart/ChartPatternMenu";
 import type { AutoPatternId } from "@/components/chart/chartAutoPatterns";
 import { ChartIndicatorsMenu } from "@/components/chart/ChartIndicatorsMenu";
 import { ChartStyleMenu } from "@/components/chart/ChartStyleMenu";
@@ -117,7 +116,6 @@ export function ChartToolbar({
   const [tfOpen, setTfOpen] = useState(false);
   const [styleOpen, setStyleOpen] = useState(false);
   const [srOpen, setSrOpen] = useState(false);
-  const [patOpen, setPatOpen] = useState(false);
   const [splitOpen, setSplitOpen] = useState(false);
   const [customOpen, setCustomOpen] = useState(false);
   const [customDraft, setCustomDraft] = useState("");
@@ -135,7 +133,6 @@ export function ChartToolbar({
     if (except !== "style") setStyleOpen(false);
     if (except !== "menu") setMenuOpen(false);
     if (except !== "sr") setSrOpen(false);
-    if (except !== "pat") setPatOpen(false);
     if (except !== "split") setSplitOpen(false);
   }
 
@@ -399,17 +396,6 @@ export function ChartToolbar({
             }}
             value={autoSR}
             onChange={onAutoSR}
-          />
-
-          <ChartPatternMenu
-            open={patOpen}
-            onToggle={() => {
-              const next = !patOpen;
-              closeMenus(next ? "pat" : undefined);
-              setPatOpen(next);
-            }}
-            value={autoPatterns}
-            onChange={onAutoPatterns}
           />
 
           {labMode ? null : (

@@ -47,7 +47,7 @@ function MemberCard({ member }: { member: (typeof TEAM)[number] }) {
       </div>
       <div className="relative z-[1] flex flex-1 flex-col border-t-2 border-[#ddd8c4]/80 bg-[#f3f0e6] px-2.5 py-2 sm:px-3 sm:py-2.5">
         <p className="text-xs font-bold leading-tight text-[#2a2418] sm:text-[13px]">{member.name}</p>
-        <p className={`mt-0.5 text-[9px] uppercase tracking-wide sm:text-[10px] ${TEXT_GOLD_METAL}`}>
+        <p className="mt-0.5 text-[9px] font-semibold uppercase tracking-wide text-[#8a6a1a] sm:text-[10px]">
           {member.role}
         </p>
       </div>

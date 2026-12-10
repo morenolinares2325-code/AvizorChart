@@ -5,6 +5,8 @@ import React, { useRef } from "react";
  * MacroPulse — PULSE MACRO // RADAR VISUAL
  * Carga el panel completo desde /panels/macro-pulse.html via iframe.
  * El HTML es auto-contenido (Tailwind CDN + JS inline), sin dependencias externas.
+ * Repintado a la paleta marfil del resto de la web (antes era un panel oscuro
+ * tipo "terminal espacial" que desentonaba justo despues del mapa del hero).
  */
 export function MacroPulse() {
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -20,12 +22,12 @@ export function MacroPulse() {
       <div
         aria-hidden
         className="pointer-events-none absolute inset-x-0 top-0 h-px"
-        style={{ background: "linear-gradient(90deg,transparent,rgba(0,229,255,0.5),transparent)" }}
+        style={{ background: "linear-gradient(90deg,transparent,rgba(200,151,42,0.5),transparent)" }}
       />
 
       <iframe
         ref={iframeRef}
-        src="/panels/macro-pulse.html?v=7"
+        src="/panels/macro-pulse.html?v=8"
         title="PULSE MACRO // RADAR VISUAL"
         scrolling="no"
         style={{
@@ -33,12 +35,12 @@ export function MacroPulse() {
           height: `${height}px`,
           border: "none",
           display: "block",
-          background: "#05070b",
-          colorScheme: "dark",
+          background: "#faf8f2",
+          colorScheme: "light",
         }}
         loading="lazy"
       />
-      {/* Fade suave del panel oscuro al fondo marfil */}
+      {/* Fade suave del panel al fondo marfil */}
       <div
         aria-hidden
         className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-8"

@@ -24,12 +24,21 @@ const nextConfig = {
 
 
   async headers() {
+    const isDev = process.env.NODE_ENV !== "production";
     return [
-      // Assets estáticos: caché agresiva (contenido hasheado por Next.js)
+      // Assets estáticos: caché agresiva — SOLO en producción, donde Next.js
+      // hashea el contenido en el nombre del archivo (un cambio = URL nueva).
+      // En desarrollo el nombre del chunk se reutiliza en cada recompilación,
+      // así que una caché "immutable" de 1 año deja al navegador sirviendo
+      // código viejo para siempre: aquí forzamos "no-store" para que cada
+      // recarga traiga siempre el último build del dev server.
       {
         source: "/_next/static/:path*",
         headers: [
-          { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
+          {
+            key: "Cache-Control",
+            value: isDev ? "no-store" : "public, max-age=31536000, immutable",
+          },
         ],
       },
       // Imágenes y fuentes públicas
@@ -75,7 +84,7 @@ const nextConfig = {
     return [
       { source: "/api/market/:path*", destination: `${backendOrigin}/api/market/:path*` },
       { source: "/api/patterns/:path*", destination: `${backendOrigin}/api/patterns/:path*` },
-      { source: "/api/alerts/:path*", destination: `${backendOrigin}/api/alerts/:path*` },
+      { source: "/api/alertas/:path*", destination: `${backendOrigin}/api/alertas/:path*` },
       { source: "/api/builder/:path*", destination: `${backendOrigin}/api/builder/:path*` },
       { source: "/api/academy/:path*", destination: `${backendOrigin}/api/academy/:path*` },
       { source: "/api/indicators/:path*", destination: `${backendOrigin}/api/indicators/:path*` },
@@ -101,6 +110,7 @@ const nextConfig = {
     config.watchOptions = {
       poll: 500,
       aggregateTimeout: 300,
+      ignored: ["**/node_modules/**", "**/.git/**", "**/.next/**"],
     };
     config.resolve.alias = {
       ...config.resolve.alias,

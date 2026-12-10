@@ -73,7 +73,10 @@ export type DrawToolId =
   | "price_range"
   | "date_range"
   | "date_price_range"
-  | "emoji_sticker";
+  | "emoji_sticker"
+  | "pattern_template"
+  | "buy_box"
+  | "sell_box";
 
 export type DrawGroupId =
   | "cursor"
@@ -84,6 +87,8 @@ export type DrawGroupId =
   | "waves"
   | "text"
   | "emoji"
+  | "patterns"
+  | "tradebox"
   | "forecast"
   | "magnet"
   | "lock";
@@ -114,6 +119,14 @@ export interface UserDrawing {
   strokeWidth: number;
   label?: string;
   complete: boolean;
+  /** Grados (0-360), sentido horario. Solo se usa en plantillas de patron por ahora. */
+  rotation?: number;
+  /** Distancia ENTRY-SL en precio real (positiva). Solo buy_box/sell_box. */
+  riskPrice?: number;
+  /** Ratio recompensa:riesgo para el TP (1 = 1:1, 2 = 1:2...). Solo buy_box/sell_box. */
+  rr?: number;
+  /** Opacidad (0-1) del relleno interior tenue de la plantilla de patron. */
+  fillOpacity?: number;
 }
 
 export const EMOJI_STICKERS: string[] = [
@@ -157,6 +170,20 @@ export const EMOJI_SIZE_PRESETS = [
 
 export const EMOJI_MIN_SIZE = 12;
 export const EMOJI_MAX_SIZE = 72;
+
+export const TRADEBOX_DEFAULT_WIDTH = 220;
+export const TRADEBOX_MIN_WIDTH = 80;
+export const TRADEBOX_MAX_WIDTH = 900;
+/** Rango del control de riesgo (px) en el panel; se traduce a precio real vía el chart. */
+export const TRADEBOX_RISK_PX_MIN = 16;
+export const TRADEBOX_RISK_PX_MAX = 360;
+export const TRADEBOX_RISK_PX_DEFAULT = 60;
+export const RR_PRESETS = [0.5, 1, 1.5, 2, 3, 4];
+
+export const PATTERN_FILL_OPACITY_MIN = 0;
+export const PATTERN_FILL_OPACITY_MAX = 0.6;
+export const PATTERN_FILL_OPACITY_DEFAULT = 0.16;
+export const PATTERN_FILL_OPACITY_STEP = 0.04;
 
 export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 
@@ -269,7 +296,7 @@ export const DRAW_GROUPS: DrawGroupDef[] = [
         tools: [
           { id: "rectangle", label: "Rectángulo / Zona S-R", hint: "Arrastra una zona", capture: "drag" },
           { id: "triangle", label: "Triángulo", hint: "Tres clics", capture: "clicks", clicks: 3 },
-          { id: "brush", label: "Rotulador / Pincel libre", hint: "Trazo libre", capture: "freehand" },
+          { id: "brush", label: "Rotulador / Pincel libre", hint: "Mantén pulsado y arrastra", capture: "freehand" },
           { id: "bezier", label: "Curva de Bezier", hint: "Cuatro puntos de control", capture: "clicks", clicks: 4 },
           { id: "path", label: "Ruta de puntos (Path)", hint: "Clics · doble clic para cerrar", capture: "clicks", clicks: 12 },
           { id: "highlighter", label: "Resaltador de zonas", hint: "Banda semitransparente", capture: "drag" },
@@ -330,6 +357,35 @@ export const DRAW_GROUPS: DrawGroupDef[] = [
         title: "Emoticonos",
         tools: [
           { id: "emoji_sticker", label: "Colocar emoticono", hint: "Elige uno y haz clic en el gráfico", capture: "clicks", clicks: 1 },
+        ],
+      },
+    ],
+  },
+  {
+    id: "patterns",
+    label: "Patrones",
+    title: "Plantillas de patrones",
+    flyout: true,
+    sections: [
+      {
+        title: "Plantillas de patrones",
+        tools: [
+          { id: "pattern_template", label: "Colocar plantilla de patrón", hint: "Elige una plantilla y haz clic en el gráfico", capture: "clicks", clicks: 1 },
+        ],
+      },
+    ],
+  },
+  {
+    id: "tradebox",
+    label: "BUY / SELL",
+    title: "Cajas de entrada BUY / SELL",
+    flyout: true,
+    sections: [
+      {
+        title: "Cajas ENTRY · TP · SL",
+        tools: [
+          { id: "buy_box", label: "Caja BUY", hint: "Clic en el gráfico para colocar el ENTRY. Ajusta tamaño, riesgo y ratio TP en el panel.", capture: "clicks", clicks: 1 },
+          { id: "sell_box", label: "Caja SELL", hint: "Clic en el gráfico para colocar el ENTRY. Ajusta tamaño, riesgo y ratio TP en el panel.", capture: "clicks", clicks: 1 },
         ],
       },
     ],
@@ -441,6 +497,8 @@ export const TOOL_COLOR: Record<string, string> = {
   waves: "#4ade80",
   text: "#e4e4e7",
   emoji: "#FFD700",
+  patterns: "#FFD700",
+  tradebox: "#38bdf8",
   forecast: "#C8CCF0",
 };
 
@@ -528,11 +586,11 @@ function toHex(rgb: [number, number, number]): string {
 }
 
 export function colorForTool(id: DrawToolId, _scheme: "dark" | "light" = "dark"): string {
-  if (id === "long_position") {
-    return "#C8CCF0";
+  if (id === "long_position" || id === "buy_box") {
+    return "#22C55E";
   }
-  if (id === "short_position") {
-    return "#FF3366";
+  if (id === "short_position" || id === "sell_box") {
+    return "#EF4444";
   }
   return TOOL_COLOR[groupForTool(id)] ?? "#38bdf8";
 }

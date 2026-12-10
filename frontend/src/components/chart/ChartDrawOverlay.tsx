@@ -12,12 +12,19 @@ import {
   isTradeBox,
   type DrawToolId,
   type UserDrawing,
+  TRADEBOX_DEFAULT_WIDTH,
+  TRADEBOX_RISK_PX_MIN,
+  TRADEBOX_RISK_PX_MAX,
+  TRADEBOX_RISK_PX_DEFAULT,
+  PATTERN_FILL_OPACITY_DEFAULT,
 } from "@/components/chart/chartDrawTools";
+import { DEFAULT_PATTERN_TEMPLATE, PATTERN_DEFAULT_WIDTH } from "@/components/chart/chartPatternTemplates";
 import {
   applyTradeBoxHandle,
   completeTradeBox,
   hitTestDrawing,
   renderDrawing,
+  simplifyStroke,
   tradeBoxHandles,
   tradeBoxLayout,
   tradeBoxReadyToCommit,
@@ -35,6 +42,7 @@ import type { OhlcBar } from "@/lib/chartMath";
 interface ChartDrawOverlayProps {
   tool: DrawToolId;
   activeEmoji?: string;
+  activePattern?: string;
   magnet: boolean;
   locked: boolean;
   drawings: UserDrawing[];
@@ -73,7 +81,7 @@ function hitsActiveIndicatorsHud(clientX: number, clientY: number, pane: HTMLEle
   return clientX >= left && clientX <= left + width && clientY >= top && clientY <= top + height;
 }
 
-function defaultLabel(tool: DrawToolId, activeEmoji?: string): string | undefined {
+function defaultLabel(tool: DrawToolId, activeEmoji?: string, activePattern?: string): string | undefined {
   if (tool === "text_note") {
     return "Nota";
   }
@@ -88,6 +96,9 @@ function defaultLabel(tool: DrawToolId, activeEmoji?: string): string | undefine
   }
   if (tool === "emoji_sticker") {
     return activeEmoji ?? "🚀";
+  }
+  if (tool === "pattern_template") {
+    return activePattern ?? DEFAULT_PATTERN_TEMPLATE;
   }
   return undefined;
 }
@@ -124,7 +135,11 @@ function layerHtml(
   }
   const selected = selectedId ? live.find((item) => item.id === selectedId) : undefined;
   if (selected) {
-    const anchors = isTradeBox(selected.tool) ? tradeBoxHandles(selected) : selected.points;
+    const anchors = isTradeBox(selected.tool)
+      ? tradeBoxHandles(selected)
+      : selected.tool === "buy_box" || selected.tool === "sell_box"
+        ? selected.points.slice(0, 1)
+        : selected.points;
     const light = scheme === "light";
     for (const anchor of anchors) {
       html += `<g style="pointer-events:auto"><circle cx="${anchor.x}" cy="${anchor.y}" r="14" fill="rgba(0,229,255,0.2)" /><circle cx="${anchor.x}" cy="${anchor.y}" r="6" fill="${light ? "#ffffff" : "#3a3a5c"}" stroke="${light ? "#3a3a5c" : "#00E5FF"}" stroke-width="2" /></g>`;
@@ -136,6 +151,7 @@ function layerHtml(
 export function ChartDrawOverlay({
   tool,
   activeEmoji,
+  activePattern,
   magnet,
   locked,
   drawings,
@@ -199,7 +215,7 @@ export function ChartDrawOverlay({
       input.scheme,
       input.size.width,
       input.size.height,
-      live.map((item) => [item.id, item.tool, item.color, item.strokeWidth, item.label ?? "", item.complete, item.points.map((p) => [p.x, p.y])]),
+      live.map((item) => [item.id, item.tool, item.color, item.strokeWidth, item.label ?? "", item.complete, item.rotation ?? 0, item.fillOpacity ?? 0, item.riskPrice ?? 0, item.rr ?? 0, item.points.map((p) => [p.x, p.y])]),
     ]);
     if (sig === paintSigRef.current) {
       return;
@@ -208,13 +224,25 @@ export function ChartDrawOverlay({
     layer.innerHTML = layerHtml(live, input.selectedId, input.size, input.scheme);
   }
 
-  function putDraft(next: UserDrawing | null) {
+  function putDraft(next: UserDrawing | null, syncReact = true) {
     draftRef.current = next;
-    setDraft(next);
+    paintInputsRef.current = { ...paintInputsRef.current, draft: next };
+    paint();
+    if (syncReact) {
+      setDraft(next);
+    }
   }
 
   useLayoutEffect(() => {
-    paintInputsRef.current = { chart, drawings, draft, selectedId, size, dates, scheme };
+    paintInputsRef.current = {
+      chart,
+      drawings,
+      draft: dragRef.current && draftRef.current ? draftRef.current : draft,
+      selectedId,
+      size,
+      dates,
+      scheme,
+    };
     paint();
   });
 
@@ -279,8 +307,8 @@ export function ChartDrawOverlay({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  function capturePoint(event: React.PointerEvent<SVGSVGElement>): DrawPoint | null {
-    return pointerOnChart(chart, event.clientX, event.clientY, magnet, values, dates);
+  function capturePoint(event: React.PointerEvent<SVGSVGElement>, snapMagnet = magnet): DrawPoint | null {
+    return pointerOnChart(chart, event.clientX, event.clientY, snapMagnet, values, dates);
   }
 
   function onWheel(event: React.WheelEvent<SVGSVGElement>) {
@@ -327,7 +355,13 @@ export function ChartDrawOverlay({
     if (!draftRef.current) {
       return;
     }
-    const saved = { ...next, complete: true };
+    const points = next.tool === "brush" ? simplifyStroke(next.points, 2.4) : next.points;
+    if (next.tool === "brush" && points.length < 2) {
+      putDraft(null);
+      dragRef.current = false;
+      return;
+    }
+    const saved = { ...next, points, complete: true };
     putDraft(null);
     dragRef.current = false;
     pushDrawings([...drawingsRef.current, saved], true);
@@ -350,6 +384,72 @@ export function ChartDrawOverlay({
       return;
     }
     onDrawings(drawingsRef.current.map((item) => (item.id === selectedId ? { ...item, ...partial } : item)));
+  }
+
+  /** Recalcula SL/TP (en precio real) a partir de un riesgo (distancia ENTRY-SL) y un ratio R:R. */
+  function applyBoxRisk(item: UserDrawing, riskPrice: number, rr: number) {
+    const entry = item.points[0];
+    if (entry.price == null) {
+      return;
+    }
+    const isBuy = item.tool === "buy_box";
+    const risk = Math.max(1e-6, Math.abs(riskPrice));
+    const slPrice = isBuy ? entry.price - risk : entry.price + risk;
+    const tpPrice = isBuy ? entry.price + risk * rr : entry.price - risk * rr;
+    patchSelected({
+      riskPrice: risk,
+      rr,
+      points: [entry, { ...entry, price: slPrice }, { ...entry, price: tpPrice }],
+    });
+  }
+
+  /** Control de riesgo del panel: recibe un desplazamiento en pixeles y lo traduce a precio real
+   * usando la escala actual del gráfico, para que "ampliar" se sienta igual que el resto de controles. */
+  function setBoxRiskPx(pixelHeight: number) {
+    const item = drawingsRef.current.find((d) => d.id === selectedId);
+    if (!item || (item.tool !== "buy_box" && item.tool !== "sell_box") || !chart) {
+      return;
+    }
+    const entry = item.points[0];
+    if (entry.cat == null || entry.price == null) {
+      return;
+    }
+    const entryPx = chart.convertToPixel(entry.cat, entry.price);
+    if (!entryPx) {
+      return;
+    }
+    const probe = chart.convertFromPixel(entryPx.x, entryPx.y + pixelHeight);
+    if (!probe) {
+      return;
+    }
+    applyBoxRisk(item, Math.abs(probe.price - entry.price), item.rr ?? 2);
+  }
+
+  function setBoxRR(rr: number) {
+    const item = drawingsRef.current.find((d) => d.id === selectedId);
+    if (!item || (item.tool !== "buy_box" && item.tool !== "sell_box")) {
+      return;
+    }
+    applyBoxRisk(item, item.riskPrice ?? 0, rr);
+  }
+
+  /** Riesgo actual (ENTRY-SL) convertido a pixeles, para mostrar el deslizador en su posicion real. */
+  function boxRiskPx(item: UserDrawing): number {
+    if (!chart) {
+      return TRADEBOX_RISK_PX_DEFAULT;
+    }
+    const entry = item.points[0];
+    if (entry.cat == null || entry.price == null || item.riskPrice == null) {
+      return TRADEBOX_RISK_PX_DEFAULT;
+    }
+    const isBuy = item.tool === "buy_box";
+    const slPrice = isBuy ? entry.price - item.riskPrice : entry.price + item.riskPrice;
+    const entryPx = chart.convertToPixel(entry.cat, entry.price);
+    const slPx = chart.convertToPixel(entry.cat, slPrice);
+    if (!entryPx || !slPx) {
+      return TRADEBOX_RISK_PX_DEFAULT;
+    }
+    return Math.max(TRADEBOX_RISK_PX_MIN, Math.min(TRADEBOX_RISK_PX_MAX, Math.abs(slPx.y - entryPx.y)));
   }
 
   function duplicateSelected() {
@@ -452,9 +552,13 @@ export function ChartDrawOverlay({
       }
     }
 
-    // Handles del dibujo seleccionado (no TradeBox) — arrastrar ancla individual
+    // Handles del dibujo seleccionado (no TradeBox, no caja BUY/SELL) — arrastrar ancla individual.
+    // Las cajas BUY/SELL se mueven enteras (ver el bloque de drawingMoveRef mas abajo),
+    // nunca arrastrando ENTRY/SL/TP por separado: eso se controla solo desde el panel.
     if (selectedId && !draftRef.current && !locked) {
-      const selItem = drawingsRef.current.find((d) => d.id === selectedId && !isTradeBox(d.tool));
+      const selItem = drawingsRef.current.find(
+        (d) => d.id === selectedId && !isTradeBox(d.tool) && d.tool !== "buy_box" && d.tool !== "sell_box",
+      );
       if (selItem) {
         const projected = projectDrawing(chart, selItem, size.width, size.height, dates);
         const handleIndex = projected.points.findIndex(
@@ -532,14 +636,20 @@ export function ChartDrawOverlay({
         putDraft(tradeBoxEntryDraft(tool, point));
         return;
       }
+      const start = def.capture === "freehand" ? capturePoint(event, false) ?? point : point;
       dragRef.current = true;
       putDraft({
         id: newId(),
         tool,
-        points: def.id === "horizontal" || def.id === "vertical" ? [point] : [point, point],
+        points:
+          def.id === "horizontal" || def.id === "vertical"
+            ? [start]
+            : def.capture === "freehand"
+              ? [start]
+              : [start, start],
         color: colorForTool(tool, scheme),
-        strokeWidth: 2,
-        label: defaultLabel(tool, activeEmoji),
+        strokeWidth: tool === "brush" ? 3.6 : 2,
+        label: defaultLabel(tool, activeEmoji, activePattern),
         complete: false,
       });
       return;
@@ -549,13 +659,33 @@ export function ChartDrawOverlay({
       const needed = def.clicks ?? 2;
       const current = draftRef.current;
       if (!current || current.tool !== tool) {
+        if ((tool === "buy_box" || tool === "sell_box") && point.price != null) {
+          const isBuy = tool === "buy_box";
+          const riskPrice = Math.max(1e-6, Math.abs(point.price) * 0.015);
+          const rr = 2;
+          const slPrice = isBuy ? point.price - riskPrice : point.price + riskPrice;
+          const tpPrice = isBuy ? point.price + riskPrice * rr : point.price - riskPrice * rr;
+          const box: UserDrawing = {
+            id: newId(),
+            tool,
+            points: [point, { ...point, price: slPrice }, { ...point, price: tpPrice }],
+            color: colorForTool(tool, scheme),
+            strokeWidth: TRADEBOX_DEFAULT_WIDTH,
+            riskPrice,
+            rr,
+            complete: true,
+          };
+          putDraft(box);
+          commit(box);
+          return;
+        }
         const first: UserDrawing = {
           id: newId(),
           tool,
           points: [point],
           color: colorForTool(tool, scheme),
-          strokeWidth: tool === "emoji_sticker" ? 26 : 2,
-          label: defaultLabel(tool, activeEmoji),
+          strokeWidth: tool === "emoji_sticker" ? 26 : tool === "pattern_template" ? PATTERN_DEFAULT_WIDTH : 2,
+          label: defaultLabel(tool, activeEmoji, activePattern),
           complete: false,
         };
         if (needed <= 1) {
@@ -711,7 +841,13 @@ export function ChartDrawOverlay({
       if (!dragRef.current) {
         return;
       }
-      putDraft({ ...current, points: [...current.points, point] });
+      event.preventDefault();
+      const sample = capturePoint(event, false) ?? point;
+      const last = current.points[current.points.length - 1];
+      if (last && Math.hypot(sample.x - last.x, sample.y - last.y) < 2.2) {
+        return;
+      }
+      putDraft({ ...current, points: [...current.points, sample] }, false);
       return;
     }
     if (def?.capture === "drag") {
@@ -843,8 +979,18 @@ export function ChartDrawOverlay({
           strokeWidth={selectedDrawing.strokeWidth}
           scheme={scheme}
           emoji={selectedDrawing.tool === "emoji_sticker"}
+          patternTemplate={selectedDrawing.tool === "pattern_template"}
+          rotation={selectedDrawing.rotation ?? 0}
+          fillOpacity={selectedDrawing.fillOpacity ?? PATTERN_FILL_OPACITY_DEFAULT}
+          tradeBox={selectedDrawing.tool === "buy_box" || selectedDrawing.tool === "sell_box"}
+          riskPx={boxRiskPx(selectedDrawing)}
+          rr={selectedDrawing.rr ?? 2}
           onColor={(color) => patchSelected({ color })}
           onWidth={(strokeWidth) => patchSelected({ strokeWidth })}
+          onRotation={(rotation) => patchSelected({ rotation })}
+          onFillOpacity={(fillOpacity) => patchSelected({ fillOpacity })}
+          onRiskPx={setBoxRiskPx}
+          onRR={setBoxRR}
           onDuplicate={duplicateSelected}
           onDelete={() => {
             onDrawings(drawingsRef.current.filter((item) => item.id !== selectedDrawing.id));

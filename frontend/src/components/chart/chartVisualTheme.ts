@@ -37,6 +37,8 @@ export interface ChartVisualTheme {
   crosshairColor: string;
   watermarkTicker: boolean;
   watermarkChange: boolean;
+  logoWatermark: boolean;
+  logoWatermarkOpacity: number;
   uiText: string;
   uiMuted: string;
   uiAccent: string;
@@ -85,6 +87,8 @@ export const DEFAULT_CHART_THEME: ChartVisualTheme = {
   crosshairColor: "#848e9c",
   watermarkTicker: true,
   watermarkChange: true,
+  logoWatermark: false,
+  logoWatermarkOpacity: 0.08,
   uiText: "#848e9c",
   uiMuted: "#848e9c",
   uiAccent: "#2962ff",
@@ -577,6 +581,10 @@ export function normalizeChartTheme(theme: ChartVisualTheme): ChartVisualTheme {
     fpsLimit,
     pixelRatio,
     performanceMode: Boolean(base.performanceMode),
+    logoWatermark: Boolean(base.logoWatermark),
+    logoWatermarkOpacity: Number.isFinite(Number(base.logoWatermarkOpacity))
+      ? Math.min(0.3, Math.max(0.02, Number(base.logoWatermarkOpacity)))
+      : 0.08,
     candleBorder: STROKE_PX[strokeWeight],
     wickWidth: STROKE_PX[strokeWeight],
     gridWidth: Math.max(0.6, STROKE_PX[strokeWeight] * 0.85),
