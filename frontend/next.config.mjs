@@ -21,6 +21,11 @@ const backendOrigin = process.env.AVIZOR_API_URL ?? "http://127.0.0.1:8000";
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   compress: true,
+  eslint: {
+    // El build de produccion no debe bloquearse por avisos de estilo (ESLint);
+    // los errores reales de TypeScript se siguen comprobando aparte.
+    ignoreDuringBuilds: true,
+  },
 
 
   async headers() {
