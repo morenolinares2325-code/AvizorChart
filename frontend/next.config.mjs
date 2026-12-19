@@ -78,7 +78,7 @@ const nextConfig = {
     ];
   },
 
-  transpilePackages: ["lightweight-charts", "lightweight-charts-indicators"],
+  transpilePackages: ["lightweight-charts", "lightweight-charts-indicators", "oakscriptjs"],
 
   async rewrites() {
     return [
