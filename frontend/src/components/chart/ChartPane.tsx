@@ -31,6 +31,7 @@ import {
   type ChartInterval,
 } from "@/lib/marketApi";
 import { loadChartAlerts } from "@/components/chart/chartAlertStore";
+import { setChartVisibleRange } from "@/components/chart/chartVisibleRangeBridge";
 import { ALERTS_CHANGED_EVENT } from "@/components/chart/chartAlertTypes";
 import { type ChartPriceLevel } from "@/components/chart/lw/applyIndicators";
 
@@ -304,6 +305,29 @@ export function ChartPane({
     return () => timeScale.unsubscribeVisibleLogicalRangeChange(onRange);
   }, [chart, data, dataOverride, histPeriod, interval]);
 
+  // Publica el rango de fechas visible en pantalla para el panel "Descargar datos (CSV)".
+  // Solo lectura desde fuera: no afecta a la paginación/carga histórica de arriba.
+  useEffect(() => {
+    if (!chart || dataOverride !== undefined) {
+      setChartVisibleRange(null);
+      return;
+    }
+    const timeScale = chart.raw.timeScale();
+    const publish = () => {
+      const range = timeScale.getVisibleRange();
+      if (!range || typeof range.from !== "number" || typeof range.to !== "number") {
+        return;
+      }
+      setChartVisibleRange({ ticker, interval, fromSec: range.from, toSec: range.to });
+    };
+    publish();
+    timeScale.subscribeVisibleTimeRangeChange(publish);
+    return () => {
+      timeScale.unsubscribeVisibleTimeRangeChange(publish);
+      setChartVisibleRange(null);
+    };
+  }, [chart, dataOverride, ticker, interval]);
+
   useEffect(() => {
     if (dataOverride !== undefined || autoPatterns.size === 0) {
       setEnginePatterns(null);
@@ -436,6 +460,8 @@ export function ChartPane({
           diagonals={srDiagonals}
           patterns={patternHits}
           viewTick={viewTick}
+          fpsLimit={theme.fpsLimit}
+          shapeRendering={theme.pixelRatio === 1 ? "crispEdges" : "geometricPrecision"}
         />
       ) : null}
       <ChartDrawOverlay
@@ -451,6 +477,8 @@ export function ChartPane({
         values={chartData?.values}
         dates={chartData?.dates}
         scheme={theme.scheme}
+        fpsLimit={theme.fpsLimit}
+        shapeRendering={theme.pixelRatio === 1 ? "crispEdges" : "geometricPrecision"}
       />
       {chartData && onToggleIndicator && onToggleFavorite && onPatchIndicatorSettings ? (
         <ChartActiveIndicators

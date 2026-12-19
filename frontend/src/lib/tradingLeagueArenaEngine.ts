@@ -1,6 +1,6 @@
 "use client";
 // No imports from server — this runs on client only
-import type { ActiveTournament } from "@/lib/tradingLeagueData";
+import type { ActiveTournament, LeagueLeaderboardRow } from "@/lib/tradingLeagueData";
 import type { ArenaParticipant } from "@/lib/tradingLeagueTypes";
 import { GLOBAL_LEAGUE_ROSTER } from "@/lib/tradingLeaguePlayers";
 import {

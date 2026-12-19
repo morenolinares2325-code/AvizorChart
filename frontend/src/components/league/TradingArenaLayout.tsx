@@ -76,7 +76,6 @@ import { TradingArenaCommentator } from "@/components/league/TradingArenaComment
 import { MkFightResultOverlay } from "@/components/league/battle/MkFightResultOverlay";
 import { BattleFightResultOverlay } from "@/components/league/battle/BattleFightResultOverlay";
 import { TournamentWinPanel } from "@/components/league/battle/TournamentWinPanel";
-import { BattleDuelCountdownHud } from "@/components/league/battle/BattleDuelCountdownHud";
 import { BattleGoSplash } from "@/components/league/battle/BattleGoSplash";
 import { MkArenaStageBackdrop } from "@/components/league/battle/MkArenaStageBackdrop";
 import { MkDuelVitalityBars } from "@/components/league/battle/MkHpRulesPanel";
@@ -90,7 +89,7 @@ import type { ArenaExitOptions } from "@/components/league/LeagueWorkspace";
 import { TradingArenaLeaderboard } from "@/components/league/TradingArenaLeaderboard";
 import { MORTAL_KOMBAT_TOURNAMENT_ID } from "@/lib/mortalKombatTradingBracket";
 import { TRADING_BATTLE_TOURNAMENT_ID } from "@/lib/tradingBattleBracket";
-import { getBattleCurrentRound, TRADING_BATTLE_DUEL_MS } from "@/lib/tradingBattleProgress";
+import { getBattleCurrentRound } from "@/lib/tradingBattleProgress";
 import {
   MK_BURST_DAMAGE_TO_RIVAL,
   MK_HEAL_ON_BIG_RUN,
@@ -316,8 +315,7 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
   const [battleFightLocked, setBattleFightLocked] = useState(false);
   const [showWinPanel, setShowWinPanel] = useState(false);
   const [goKey, setGoKey] = useState(0);
-  const [duelMsLeft, setDuelMsLeft] = useState<number | null>(null);
-  const duelEndsAtRef = useRef<number | null>(null);
+
   // Arena candle countdown
   const [gameEndCursor, setGameEndCursor] = useState<number | null>(null);
   const [arenaFinished, setArenaFinished] = useState(false);
@@ -396,27 +394,21 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
     );
   }, [isMkTournament, mkOutcome, mkFinale, mkRival?.name]);
 
+  // El duelo de Battle Arena ya no dura un tiempo fijo: dura lo mismo que cualquier otra
+  // partida de la Liga, hasta que el cursor llega a gameEndCursor (ver más abajo).
   useEffect(() => {
     if (!isBattleTournament || !full) return;
     setBattleFinale(null);
     setBattleFightLocked(false);
-    const endsAt = Date.now() + TRADING_BATTLE_DUEL_MS;
-    duelEndsAtRef.current = endsAt;
-    setDuelMsLeft(TRADING_BATTLE_DUEL_MS);
     setGoKey((k) => k + 1);
     setPlaying(true);
     setSpeed(5);
-    const id = window.setInterval(() => {
-      const left = Math.max(0, (duelEndsAtRef.current ?? endsAt) - Date.now());
-      setDuelMsLeft(left);
-    }, 200);
-    return () => window.clearInterval(id);
   }, [isBattleTournament, full, match.interval, match.ticker]);
 
   const battleTimeUpRef = useRef(false);
 
   useEffect(() => {
-    if (!isBattleTournament || battleFinale || duelMsLeft === null || duelMsLeft > 0) {
+    if (!isBattleTournament || battleFinale || candlesLeft === null || candlesLeft > 0) {
       battleTimeUpRef.current = false;
       return;
     }
@@ -439,7 +431,7 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
           kind: "exit",
           side: position.side,
           win: pnl >= 0,
-          label: `TIME ${pnl >= 0 ? "+" : ""}${pnl.toFixed(0)}`,
+          label: `FIN ${pnl >= 0 ? "+" : ""}${pnl.toFixed(0)}`,
         },
       ]);
       setPosition(null);
@@ -458,16 +450,16 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
       pushNarrator(
         lines,
         outcome === "you-win"
-          ? `TIME — PnL superior a ${rivalLabel}. YOU WIN. Avanzas de ronda.`
-          : `YOU LOSE — ${rivalLabel} cierra el duelo de 5 min por delante en PnL.`,
+          ? `VELAS AGOTADAS — PnL superior a ${rivalLabel}. YOU WIN. Avanzas de ronda.`
+          : `YOU LOSE — ${rivalLabel} cierra el duelo por delante en PnL al agotarse las velas.`,
         outcome === "you-win" ? "hype" : "warning",
       ),
     );
   }, [
     balance,
     battleFinale,
+    candlesLeft,
     displayUserPnlPct,
-    duelMsLeft,
     isBattleTournament,
     last,
     lastDate,
@@ -955,18 +947,9 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
           {!mkFinale && (
             <BattleGoSplash
               key={goKey}
-              msLeft={duelMsLeft}
-              isBattleDuel={isBattleTournament}
-              arenaFinished={arenaFinished}
+              arenaFinished={arenaFinished || battleFinale !== null}
             />
           )}
-          {isBattleTournament && duelMsLeft !== null && !battleFinale && mkRival ? (
-            <BattleDuelCountdownHud
-              msLeft={duelMsLeft}
-              round={getBattleCurrentRound()}
-              rivalName={mkRival.name}
-            />
-          ) : null}
           {showWinPanel ? (
             <TournamentWinPanel
               tournamentName={tournament.title}
@@ -1092,7 +1075,7 @@ export function TradingArenaLayout({ tournament, match, onExit }: TradingArenaLa
         onSpeed={setSpeed}
         cursor={visible?.count ?? 0}
         total={full?.values.length ?? 0}
-        canTrade={Boolean(visible) && !duelLocked && !arenaFinished && (isBattleTournament ? (duelMsLeft ?? 1) > 0 : true)}
+        canTrade={Boolean(visible) && !duelLocked && !arenaFinished && (isBattleTournament ? (candlesLeft ?? 1) > 0 : true)}
         hasPosition={Boolean(position)}
         onBuy={() => {
           pendingSideRef.current = "buy";

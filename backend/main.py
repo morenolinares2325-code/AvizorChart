@@ -1,10 +1,26 @@
 import logging
+import logging.handlers
+from pathlib import Path as _Path
 
 import env_loader  # noqa: F401 — carga backend/.env al arrancar
+
+_LOG_DIR = _Path(__file__).resolve().parent / "logs"
+_LOG_DIR.mkdir(parents=True, exist_ok=True)
+
+_log_handlers = [logging.StreamHandler()]
+try:
+    _log_handlers.append(
+        logging.handlers.RotatingFileHandler(
+            _LOG_DIR / "avizorchart.log", maxBytes=10_000_000, backupCount=5, encoding="utf-8"
+        )
+    )
+except Exception:
+    pass  # si no se puede escribir a disco, seguimos solo con consola
 
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+    handlers=_log_handlers,
 )
 
 import os
@@ -902,4 +918,9 @@ app.include_router(suscripcion_router)
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=True)
+    uvicorn.run(
+        "main:app",
+        host=os.getenv("HOST", "127.0.0.1"),
+        port=int(os.getenv("PORT", "8000")),
+        reload=os.getenv("RELOAD", "false").strip().lower() == "true",
+    )

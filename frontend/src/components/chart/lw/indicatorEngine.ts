@@ -1,4 +1,32 @@
 import { CATALOG_BY_ID, type CatalogItem } from "@/components/chart/indicatorCatalog";
+
+/** Añade transparencia a un color #rrggbb (o lo deja igual si no reconoce el formato). */
+function withAlpha(hex: string, alpha: number): string {
+  const m = /^#([0-9a-fA-F]{6})$/.exec(hex);
+  if (!m) return hex;
+  const r = parseInt(m[1].slice(0, 2), 16);
+  const g = parseInt(m[1].slice(2, 4), 16);
+  const b = parseInt(m[1].slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+/**
+ * Proxy de actividad para activos sin volumen real (forex/OTC): true range de
+ * cada vela (igual que el usado por ATR), escalado ×10000 solo para que las
+ * cifras se lean como números "de volumen" en vez de decimales diminutos.
+ * No pretende ser volumen negociado ni pips exactos — es una aproximación.
+ */
+function syntheticActivity(bars: LwBar[]): number[] {
+  return bars.map((bar, i) => {
+    const prevClose = i > 0 ? bars[i - 1].close : bar.close;
+    const trueRange = Math.max(
+      bar.high - bar.low,
+      Math.abs(bar.high - prevClose),
+      Math.abs(bar.low - prevClose),
+    );
+    return Math.max(trueRange * 10000, 0);
+  });
+}
 import { indicatorStyle, type IndicatorSettingsMap, type IndicatorStyle } from "@/components/chart/chartIndicatorSettings";
 import type { IndicatorId } from "@/components/chart/chartTypes";
 import type { ChartVisualTheme } from "@/components/chart/chartVisualTheme";
@@ -990,8 +1018,17 @@ export function plotsForSelection(
       case "supertrend_buy_sell":
         break;
       case "vol_hist": {
-        const volUp = style.strokes.up?.color ?? look.bull;
-        const volDn = style.strokes.dn?.color ?? look.bear;
+        // Barras semitransparentes, igual que en TradingView: se leen bien bajo las velas
+        // sin dominar el panel principal.
+        const volUp = withAlpha(style.strokes.up?.color ?? look.bull, 0.5);
+        const volDn = withAlpha(style.strokes.dn?.color ?? look.bear, 0.5);
+        // Forex/OTC: la fuente no reporta volumen real (volume=0 en todas las barras).
+        // En vez de dejar el panel vacío, aproximamos la actividad con el rango real
+        // (true range) de cada vela — es una práctica habitual en terminales de forex
+        // cuando no hay tick volume disponible. Se etiqueta como "Actividad", nunca
+        // como "Volumen", para no confundirlo con volumen negociado real.
+        const hasRealVolume = volumes.some((value) => value > 0);
+        const volumeValues = hasRealVolume ? volumes : syntheticActivity(bars);
         plots.push({
           key: id,
           kind: "hist",
@@ -999,9 +1036,9 @@ export function plotsForSelection(
           color: volUp,
           width: 1,
           scaleId: "volume",
-          label: "Volumen",
-          groupTitle: "Volumen",
-          values: volumes,
+          label: hasRealVolume ? "Volumen" : "Actividad (estimada)",
+          groupTitle: hasRealVolume ? "Volumen" : "Actividad (estimada)",
+          values: volumeValues,
           barColors: bars.map((bar) => (bar.close >= bar.open ? volUp : volDn)),
         });
         break;

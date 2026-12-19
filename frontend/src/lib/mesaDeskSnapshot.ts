@@ -93,6 +93,12 @@ export function universeAssetForTicker(ticker: string): UniverseAsset {
     barsSinceMaCross: 5,
     maProximityPct: 1.2,
     setupTimeframe: "4H",
+    bbPctB: 30 + (h % 50),
+    hvolPct: 10 + (h % 40),
+    ichimokuSignal: "neutro",
+    ichimokuCloud: "inside",
+    ichimokuTk: "neutro",
+    marketStructure: "lateral",
   };
 }
 

@@ -1,12 +1,14 @@
+import os
 import re
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 import pandas as pd
 
 from cache_layer import TTL_YF_CANDLES, cached_response
 from market_sources import load_yfinance_history
 from market_symbols import FOREX_PAIRS, resolve_yahoo_symbol
+from security import rate_limit
 
 router = APIRouter(prefix="/api/market", tags=["Mercado"])
 
@@ -195,18 +197,53 @@ def _resample_ohlcv(frame: pd.DataFrame, rule: str) -> pd.DataFrame:
     return aggregated
 
 
-@router.get("/candles")
-@cached_response(ttl=TTL_YF_CANDLES, bucket="yfinance_candles")
-def get_candles(
-    ticker: str = Query(..., description="Símbolo Yahoo Finance, p.ej. NVDA o BTC-USD"),
-    interval: str = Query("1d", description="1m, 5m, 15m, 30m, 1h, 4h, 12h, 1d, 1w o personalizado (45m, 2h…)"),
-    period: Optional[str] = Query(None, description="Periodo yfinance; si se omite, se infiere del intervalo"),
-):
+def _parse_export_date(raw: Optional[str], *, end_of_day: bool) -> Optional["pd.Timestamp"]:
+    """Convierte 'YYYY-MM-DD' (o cualquier fecha ISO) a Timestamp naive. 400 si no se puede leer."""
+    if not raw:
+        return None
+    try:
+        ts = pd.Timestamp(raw)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=400, detail=f"Fecha inválida: '{raw}'. Usa formato YYYY-MM-DD.") from exc
+    if ts.tzinfo is not None:
+        ts = ts.tz_convert("UTC").tz_localize(None)
+    if end_of_day:
+        ts = ts + pd.Timedelta(hours=23, minutes=59, seconds=59)
+    return ts
+
+
+def obtener_velas(
+    ticker: str,
+    interval: str,
+    period: Optional[str] = None,
+    start: Optional[str] = None,
+    end: Optional[str] = None,
+) -> tuple[str, str, str, "pd.DataFrame", bool]:
+    """Fuente ÚNICA de velas OHLCV, usada tanto por /candles (Mega Gráfico) como por /export (CSV).
+
+    Hoy lee de yfinance (vía load_yfinance_history). El día que se lea del histórico guardado
+    en base de datos, SOLO esta función debe tocarse: ni el endpoint del gráfico ni el de
+    exportación cambian.
+
+    Devuelve (symbol, interval_key, resolved_period, frame, include_time) donde `frame` es un
+    DataFrame indexado por fecha (DatetimeIndex, sin huecos ni multiíndice) con columnas
+    Open/High/Low/Close/Volume. Si se pasan start/end (YYYY-MM-DD), el frame se recorta a ese
+    rango tras la descarga.
+    """
     symbol = _sanitize_ticker(ticker)
     interval_key = interval.strip().lower()
     source_interval, default_period, resample_rule, include_time = _resolve_interval(interval_key)
 
+    start_ts = _parse_export_date(start, end_of_day=False)
+    end_ts = _parse_export_date(end, end_of_day=True)
+    if start_ts is not None and end_ts is not None and start_ts > end_ts:
+        raise HTTPException(status_code=400, detail="El rango de fechas no es coherente: 'Desde' es posterior a 'Hasta'.")
+
     requested_period = (period or default_period).strip().lower()
+    if start_ts is not None:
+        # Con rango de fechas explícito pedimos el máximo histórico disponible para ese
+        # intervalo y recortamos después: yfinance no acepta start/end junto a period aquí.
+        requested_period = "max"
     if requested_period not in ALLOWED_PERIODS:
         raise HTTPException(
             status_code=400,
@@ -242,11 +279,39 @@ def get_candles(
         frame = _resample_ohlcv(frame, resample_rule)
     if _is_forex_symbol(symbol):
         frame = _repair_forex_ohlc(frame)
+
+    if not isinstance(frame.index, pd.DatetimeIndex):
+        frame.index = pd.to_datetime(frame.index)
+    if frame.index.tzinfo is not None:
+        frame.index = frame.index.tz_convert("UTC").tz_localize(None)
+
+    if start_ts is not None or end_ts is not None:
+        mask = pd.Series(True, index=frame.index)
+        if start_ts is not None:
+            mask &= frame.index >= start_ts
+        if end_ts is not None:
+            mask &= frame.index <= end_ts
+        frame = frame.loc[mask.values]
+
     if frame.empty:
         raise HTTPException(
             status_code=400,
-            detail=f"Los datos de {symbol} no contienen velas OHLCV válidas para {interval_key}.",
+            detail=f"Los datos de {symbol} no contienen velas OHLCV válidas para {interval_key} en ese rango.",
         )
+
+    return symbol, interval_key, resolved_period, frame, include_time
+
+
+@router.get("/candles")
+@cached_response(ttl=TTL_YF_CANDLES, bucket="yfinance_candles")
+def get_candles(
+    ticker: str = Query(..., description="Símbolo Yahoo Finance, p.ej. NVDA o BTC-USD"),
+    interval: str = Query("1d", description="1m, 5m, 15m, 30m, 1h, 4h, 12h, 1d, 1w o personalizado (45m, 2h…)"),
+    period: Optional[str] = Query(None, description="Periodo yfinance; si se omite, se infiere del intervalo"),
+):
+    symbol, interval_key, resolved_period, frame, include_time = obtener_velas(
+        ticker=ticker, interval=interval, period=period,
+    )
 
     dates: list[str] = []
     values: list[list[float]] = []
@@ -393,3 +458,203 @@ def get_quotes(body: QuotesRequest):
         except Exception as exc:
             results.append({"ticker": ticker, "error": str(exc)})
     return {"quotes": results}
+
+
+# ─── Exportación CSV (Mega Gráfico → "Descargar datos") ──────────────────
+# Límites de seguridad para /export.
+MAX_EXPORT_ROWS = 100_000
+_EXPORT_INDICATOR_RE = re.compile(r"^(ema|sma|atr|bollinger|supertrend|vwap)(\d*)(?:x(\d+(?:\.\d+)?))?$")
+
+
+def _require_export_permission(request: Request) -> None:
+    """Punto único para el futuro control de permisos por plan de suscripción.
+
+    Hoy no restringe nada (EXPORT_REQUIRE_PLAN=0 por defecto). Cuando exista el sistema de
+    planes, aquí se debe comprobar el plan del usuario autenticado y lanzar 403 si no incluye
+    la exportación de datos — el resto del endpoint no necesita cambiar.
+    """
+    if os.getenv("EXPORT_REQUIRE_PLAN", "0").strip() != "1":
+        return
+    # TODO: sustituir por la comprobación real de sesión/plan cuando exista.
+    raise HTTPException(
+        status_code=403,
+        detail="La descarga de datos en CSV no está incluida en tu plan actual.",
+    )
+
+
+def _parse_indicator_tokens(raw: Optional[str]) -> list[tuple[str, Optional[int], Optional[float]]]:
+    """Convierte 'ema20,atr14,supertrend10x3,vwap' en tuplas (tipo, periodo, multiplicador).
+
+    Los tokens no reconocidos se ignoran en silencio: un indicador mal escrito no debe tumbar
+    la descarga del resto de columnas.
+    """
+    if not raw:
+        return []
+    tokens: list[tuple[str, Optional[int], Optional[float]]] = []
+    seen: set[str] = set()
+    for piece in raw.split(","):
+        piece = piece.strip().lower()
+        if not piece or piece in seen:
+            continue
+        match = _EXPORT_INDICATOR_RE.match(piece)
+        if not match:
+            continue
+        seen.add(piece)
+        kind = match.group(1)
+        period = int(match.group(2)) if match.group(2) else None
+        mult = float(match.group(3)) if match.group(3) else None
+        tokens.append((kind, period, mult))
+    return tokens
+
+
+def _export_ema(close: pd.Series, period: int) -> pd.Series:
+    return close.ewm(span=period, adjust=False).mean()
+
+
+def _export_true_range(frame: pd.DataFrame) -> pd.Series:
+    prev_close = frame["Close"].shift(1)
+    return pd.concat(
+        [
+            frame["High"] - frame["Low"],
+            (frame["High"] - prev_close).abs(),
+            (frame["Low"] - prev_close).abs(),
+        ],
+        axis=1,
+    ).max(axis=1)
+
+
+def _export_atr(frame: pd.DataFrame, period: int) -> pd.Series:
+    return _export_true_range(frame).ewm(alpha=1 / period, adjust=False).mean()
+
+
+def _export_bollinger(close: pd.Series, period: int, num_std: float = 2.0) -> tuple[pd.Series, pd.Series, pd.Series]:
+    mid = close.rolling(period).mean()
+    std = close.rolling(period).std(ddof=0)
+    return mid + num_std * std, mid, mid - num_std * std
+
+
+def _export_supertrend(frame: pd.DataFrame, period: int, mult: float) -> pd.Series:
+    atr = _export_atr(frame, period)
+    hl2 = (frame["High"] + frame["Low"]) / 2
+    upper_basic = hl2 + mult * atr
+    lower_basic = hl2 - mult * atr
+    close = frame["Close"]
+    n = len(frame)
+    final_upper = [0.0] * n
+    final_lower = [0.0] * n
+    trend = [1] * n
+    for i in range(n):
+        if i == 0:
+            final_upper[i] = float(upper_basic.iloc[i])
+            final_lower[i] = float(lower_basic.iloc[i])
+            continue
+        ub = float(upper_basic.iloc[i])
+        lb = float(lower_basic.iloc[i])
+        prev_close = float(close.iloc[i - 1])
+        final_upper[i] = ub if (ub < final_upper[i - 1] or prev_close > final_upper[i - 1]) else final_upper[i - 1]
+        final_lower[i] = lb if (lb > final_lower[i - 1] or prev_close < final_lower[i - 1]) else final_lower[i - 1]
+        if trend[i - 1] == 1:
+            trend[i] = -1 if float(close.iloc[i]) < final_lower[i] else 1
+        else:
+            trend[i] = 1 if float(close.iloc[i]) > final_upper[i] else -1
+    line = [final_lower[i] if trend[i] == 1 else final_upper[i] for i in range(n)]
+    return pd.Series(line, index=frame.index)
+
+
+def _export_vwap(frame: pd.DataFrame) -> pd.Series:
+    typical = (frame["High"] + frame["Low"] + frame["Close"]) / 3
+    cum_vol = frame["Volume"].cumsum()
+    cum_vol_px = (typical * frame["Volume"]).cumsum()
+    safe_cum_vol = cum_vol.where(cum_vol > 0)
+    vwap = cum_vol_px / safe_cum_vol
+    return vwap.fillna(typical)
+
+
+def _export_indicator_columns(
+    frame: pd.DataFrame, tokens: list[tuple[str, Optional[int], Optional[float]]]
+) -> dict[str, pd.Series]:
+    columns: dict[str, pd.Series] = {}
+    for kind, period, mult in tokens:
+        try:
+            if kind == "ema":
+                p = period or 20
+                columns[f"ema{p}"] = _export_ema(frame["Close"], p)
+            elif kind == "sma":
+                p = period or 20
+                columns[f"sma{p}"] = frame["Close"].rolling(p).mean()
+            elif kind == "atr":
+                p = period or 14
+                columns[f"atr{p}"] = _export_atr(frame, p)
+            elif kind == "bollinger":
+                p = period or 20
+                upper, mid, lower = _export_bollinger(frame["Close"], p)
+                columns[f"bollinger{p}_sup"] = upper
+                columns[f"bollinger{p}_media"] = mid
+                columns[f"bollinger{p}_inf"] = lower
+            elif kind == "supertrend":
+                p = period or 10
+                m = mult or 3.0
+                mult_tag = f"{m:g}"
+                columns[f"supertrend{p}x{mult_tag}"] = _export_supertrend(frame, p, m)
+            elif kind == "vwap":
+                columns["vwap"] = _export_vwap(frame)
+        except Exception:
+            # Un indicador roto no debe tumbar el resto de la descarga.
+            continue
+    return columns
+
+
+@router.get("/export/{ticker}")
+def export_candles_csv(
+    ticker: str,
+    request: Request,
+    interval: str = Query("1d", description="1m, 5m, 15m, 30m, 1h, 4h, 1d, 1w…"),
+    start: Optional[str] = Query(None, description="Fecha inicial YYYY-MM-DD"),
+    end: Optional[str] = Query(None, description="Fecha final YYYY-MM-DD"),
+    indicators: Optional[str] = Query(
+        None, description="Lista separada por comas: ema20,sma50,atr14,bollinger20,supertrend10x3,vwap"
+    ),
+    _rate=Depends(rate_limit("market_export", 20, 60)),
+) -> Response:
+    """Descarga en CSV las velas OHLCV del activo/temporalidad/rango pedidos.
+
+    Usa obtener_velas() como única fuente de datos (la misma que /candles), así que si el día
+    de mañana esa función lee de base de datos en vez de yfinance, esta ruta no cambia.
+    """
+    _require_export_permission(request)
+
+    symbol, interval_key, _resolved_period, frame, include_time = obtener_velas(
+        ticker=ticker, interval=interval, start=start, end=end,
+    )
+
+    truncated = len(frame) > MAX_EXPORT_ROWS
+    if truncated:
+        frame = frame.tail(MAX_EXPORT_ROWS)
+
+    tokens = _parse_indicator_tokens(indicators)
+    extra_cols = _export_indicator_columns(frame, tokens)
+
+    out = pd.DataFrame(index=frame.index)
+    out["date"] = [
+        ts.strftime("%Y-%m-%dT%H:%M:%S") if include_time else ts.strftime("%Y-%m-%d")
+        for ts in frame.index
+    ]
+    out["open"] = frame["Open"].round(6)
+    out["high"] = frame["High"].round(6)
+    out["low"] = frame["Low"].round(6)
+    out["close"] = frame["Close"].round(6)
+    out["volume"] = frame["Volume"]
+    for name, series in extra_cols.items():
+        out[name] = series.reindex(frame.index).round(6)
+
+    csv_text = out.to_csv(index=False, lineterminator="\n")
+
+    desde_tag = frame.index[0].strftime("%Y%m%d")
+    hasta_tag = frame.index[-1].strftime("%Y%m%d")
+    filename = f"{symbol}_{interval_key}_{desde_tag}_{hasta_tag}.csv"
+
+    headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
+    if truncated:
+        headers["X-Export-Truncated"] = "1"
+
+    return Response(content=csv_text, media_type="text/csv", headers=headers)

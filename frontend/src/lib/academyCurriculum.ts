@@ -115,6 +115,62 @@ Errores típicos
 Checklist de calidad
 ¿La vela señal expande rango vs las 5 anteriores? ¿Volumen por encima de la media? ¿Cierre confirma dirección? Tres “sí” antes de arriesgar 1R.`,
       },
+      {
+        id: "f4",
+        title: "Spread, slippage y costes ocultos",
+        minutes: 15,
+        summary: "El precio que ves no es siempre el precio que pagas: comisión, spread y slippage se comen el edge.",
+        body: `Objetivo: entender los costes reales de cada operación antes de calcular expectativa.
+
+Qué es el spread
+Diferencia entre el mejor precio de compra (bid) y de venta (ask). En forex majors suele ser de 1-2 pips en condiciones normales; en acciones de baja liquidez puede ser del 0,5% o más del precio. El spread es un coste que pagas en cada entrada y salida, aunque aciertes la dirección.
+
+Slippage
+Diferencia entre el precio esperado de tu orden y el precio real de ejecución. Aumenta con baja liquidez, alta volatilidad (noticias) y órdenes de mercado grandes relativas al libro.
+
+Comisiones y costes de financiación
+En CFDs y futuros con posiciones overnight, el swap o financiación diaria puede erosionar un sistema de baja frecuencia. Súmalo siempre al cálculo de R real, no solo al PnL bruto.
+
+Cómo ajustar tu edge
+• Resta spread + comisión estimada al objetivo de cada trade antes de medir expectativa.
+• En activos de spread amplio, exige un objetivo mínimo de 2-3x ese spread para que el trade tenga sentido.
+• Evita operar justo en la apertura de sesión si el spread se ensancha anómalamente.
+
+Errores típicos
+• Calcular R:R sobre precio teórico ignorando spread y comisión.
+• Operar símbolos exóticos con spread variable sin comprobarlo antes.
+• Usar stop muy ajustado en activos con spread habitual mayor que la distancia del stop.
+
+Checklist
+¿Conoces el spread típico del activo? ¿El objetivo cubre spread + comisión con margen? ¿Evitas la apertura con spread anómalo?`,
+      },
+      {
+        id: "f5",
+        title: "Tipos de órdenes y ejecución",
+        minutes: 14,
+        summary: "Market, límite y stop no son intercambiables: cada una cambia tu riesgo real de entrada.",
+        body: `Objetivo: elegir el tipo de orden correcto según el contexto, no por costumbre.
+
+Orden a mercado
+Ejecuta inmediatamente al mejor precio disponible. Útil cuando la confirmación ya ocurrió y el coste de esperar supera el coste del slippage. Mal uso: perseguir un breakout ya extendido.
+
+Orden límite
+Fija el precio máximo de compra o mínimo de venta. Da control sobre el precio de entrada pero no garantiza ejecución. Ideal para entradas en retest o en zonas de discount/premium planificadas con antelación.
+
+Orden stop de entrada
+Se activa al cruzar un nivel, convirtiéndose en orden de mercado. Útil para entradas de ruptura confirmadas por cierre, evitando quedarte fuera si el movimiento no da tregua.
+
+Stop loss y take profit
+El SL siempre debe fijarse en el momento de abrir la posición, no "después de ver cómo va". El TP puede ser parcial (varias órdenes a distintos niveles) para asegurar R sin cerrar toda la posición.
+
+En AvizorChart
+Practica colocando SL/TP directamente arrastrando en el gráfico antes de pulsar BUY/SELL; el simulador exige ambos para abrir posición, igual que una cuenta real disciplinada.
+
+Errores típicos
+• Usar orden a mercado en activos de baja liquidez sin mirar el libro.
+• Dejar el SL "mental" en vez de colocarlo en el sistema.
+• Mover el TP más lejos en caliente porque "parece que sigue".`,
+      },
     ],
   },
   {
@@ -211,6 +267,114 @@ Errores típicos
 • Etiquetar cualquier salto de precio como FVG institucional.
 • Ignorar que en gaps de fin de semana (acciones) la apertura ya repricea el hueco.`,
       },
+      {
+        id: "p4",
+        title: "Canales y líneas de tendencia",
+        minutes: 16,
+        summary: "Una línea de tendencia bien trazada es una hipótesis, no una ley; necesita al menos tres toques.",
+        body: `Objetivo: trazar líneas de tendencia y canales con criterio objetivo y usarlos como zona, no como precisión milimétrica.
+
+Construcción de la línea
+Une al menos dos mínimos ascendentes (alcista) o dos máximos descendentes (bajista); un tercer toque con rechazo la confirma como válida. Con solo dos puntos, es especulación.
+
+Canal paralelo
+Traza una línea paralela a la tendencia principal desde el extremo opuesto. El canal define una zona de rotación: compras cerca de la línea inferior en canal alcista, ventas cerca de la superior, salvo ruptura.
+
+Ruptura de canal vs falso quiebre
+Un cierre claro fuera del canal con volumen sugiere cambio de régimen. Una mecha que toca fuera sin cierre sostenido suele ser ruido dentro del canal.
+
+Ángulo y sostenibilidad
+Canales muy verticales rara vez se sostienen; suelen preceder a una corrección brusca. Prefiere canales con pendiente moderada para planear entradas de continuación.
+
+Errores típicos
+• Redibujar la línea cada vez que el precio la rompe para que "siga funcionando".
+• Tratar el toque de la línea como señal automática sin confirmación de vela.
+• Ignorar que una línea de un timeframe inferior pierde validez frente a la estructura del marco superior.
+
+Checklist
+¿La línea tiene al menos tres toques? ¿El canal es coherente con el marco superior? ¿Esperaste confirmación de cierre antes de actuar en la línea?`,
+      },
+      {
+        id: "p5",
+        title: "Hombro-cabeza-hombro y dobles techos/suelos",
+        minutes: 18,
+        summary: "Los patrones de reversión mayores marcan agotamiento de tendencia, no un giro instantáneo.",
+        body: `Objetivo: reconocer patrones de reversión clásicos y exigir ruptura de la línea clavicular antes de actuar.
+
+Hombro-cabeza-hombro (HCH)
+Tres máximos: el central (cabeza) más alto que los dos hombros, con una línea clavicular que une los mínimos entre ellos. La señal se confirma con el cierre por debajo de la clavicular, no con el segundo hombro por sí solo.
+
+HCH invertido
+Versión especular en suelos de mercado: cabeza más baja que los hombros, ruptura alcista de la clavicular con volumen como confirmación.
+
+Doble techo / doble suelo
+Dos máximos o mínimos similares con un valle o pico intermedio. La confirmación llega con el cierre más allá del punto intermedio, no con el segundo toque del extremo.
+
+Objetivo de medición
+Distancia de la cabeza (o del extremo) a la clavicular, proyectada desde el punto de ruptura. Úsalo como referencia de TP2, no como garantía.
+
+Errores típicos
+• Declarar HCH con un solo hombro visible y "esperar" que se forme el segundo.
+• Entrar en la ruptura de la clavicular sin esperar cierre, solo por mecha.
+• Operar el patrón contra la tendencia mayor sin contexto.
+
+Frase de tesis
+"Vendo ruptura de clavicular en HCH con cierre confirmado, stop sobre el hombro derecho, objetivo proyección de altura." Si tu tesis no cabe en una frase así, el patrón todavía no está maduro.`,
+      },
+      {
+        id: "p6",
+        title: "Cuñas ascendentes y descendentes",
+        minutes: 17,
+        summary: "La cuña se inclina en contra de la ruptura esperada; confírmala con volumen decreciente dentro y expansión al salir.",
+        body: `Objetivo: distinguir cuña de canal y anticipar que la ruptura suele ir en contra de la pendiente de la cuña.
+
+Qué es una cuña
+Dos líneas convergentes, ambas inclinadas en la misma dirección (a diferencia del triángulo, donde una suele ser horizontal). Cuña ascendente: máximos y mínimos crecientes pero convergiendo, habitualmente bajista de salida. Cuña descendente: máximos y mínimos decrecientes convergiendo, habitualmente alcista de salida.
+
+Por qué engaña al ojo
+Dentro de una cuña ascendente el precio sube, lo que invita a pensar en continuación alcista; sin embargo, la pendiente se agota (volumen decreciente, velas cada vez más pequeñas) y la ruptura estadísticamente más común es bajista. Lo contrario en la cuña descendente.
+
+Validación con volumen
+Volumen decreciente dentro de la cuña + expansión brusca en la ruptura + cierre fuera de la línea convergente = ruptura con mayor fiabilidad. Sin ese patrón de volumen, trátala como cuña débil y exige retest.
+
+Dónde aparece con más peso
+Al final de tendencias extendidas (cuña ascendente tras un rally largo) o tras ventas agresivas (cuña descendente tras una caída prolongada). En mitad de un rango amplio, el concepto pierde fuerza.
+
+Errores típicos
+• Confundir cuña con canal paralelo (las líneas de la cuña convergen, las del canal no).
+• Operar la ruptura sin esperar cierre fuera de la línea.
+• Ignorar el contexto de tendencia mayor: una cuña descendente dentro de una tendencia bajista fuerte puede ser solo pausa, no reversión.
+
+Checklist
+¿Las dos líneas convergen y comparten dirección? ¿El volumen decrece dentro de la figura? ¿La ruptura trae expansión de rango y volumen en contra de la pendiente de la cuña?`,
+      },
+      {
+        id: "p7",
+        title: "Banderines, rectángulos y taza con asa",
+        minutes: 18,
+        summary: "Tres figuras de continuación con la misma lógica: pausa ordenada tras un impulso, no un cambio de tendencia.",
+        body: `Objetivo: reconocer figuras de continuación menos citadas y tratarlas con la misma disciplina de medición y confirmación que un triángulo o bandera clásica.
+
+Banderín (pennant)
+Igual que la bandera, nace tras un movimiento fuerte (el mástil), pero en vez de un canal paralelo forma un pequeño triángulo simétrico muy comprimido en pocas velas. Ruptura esperada en la dirección del mástil, con objetivo medido por la altura del mástil proyectada desde la ruptura.
+
+Rectángulo (consolidación en caja)
+Rango horizontal claro entre dos niveles paralelos tras un movimiento direccional. A diferencia del triángulo, no converge: el precio rebota entre soporte y resistencia con mínima pendiente. La ruptura puede ir en cualquier dirección; la tendencia previa inclina la probabilidad pero no la garantiza.
+
+Taza con asa (cup and handle)
+Recuperación en forma de U (la taza) tras una caída moderada, seguida de un pequeño retroceso lateral o descendente (el asa) antes de la ruptura alcista. Típica en acciones tras resultados o en recuperaciones de mercado; exige volumen creciente en la formación de la taza y volumen de ruptura por encima de la media en el asa.
+
+Medición común a las tres
+Altura de la figura (o del mástil en el banderín) proyectada desde el punto de ruptura confirmado por cierre. Trátalo como TP2 orientativo, no como nivel garantizado.
+
+Errores típicos
+• Etiquetar cualquier rango corto como banderín sin mástil previo claro.
+• Operar la ruptura de un rectángulo sin esperar retest cuando el activo es poco líquido.
+• Exigir una taza perfectamente simétrica; en la práctica suelen ser asimétricas y eso no invalida la figura.
+
+Checklist
+¿Existe mástil o impulso previo claro? ¿La figura comprime rango y volumen antes de la ruptura? ¿El volumen de ruptura supera la media reciente?`,
+      },
     ],
   },
   {
@@ -299,6 +463,90 @@ Errores típicos
 • Mantener swing de días atrás sin recalcular riesgo post-dato.
 • Interpretar una vela de noticia como patrón clásico al día siguiente sin contexto.`,
       },
+      {
+        id: "t4",
+        title: "Medias móviles como filtro, no como señal",
+        minutes: 16,
+        summary: "Cruce de medias sin estructura es ruido con retraso; úsalas para filtrar, no para disparar.",
+        body: `Objetivo: usar medias móviles (SMA/EMA) como contexto de tendencia y dinámico soporte/resistencia, no como sistema de entrada aislado.
+
+Qué miden realmente
+Una media es el precio medio (o ponderado) de los últimos N periodos: es un indicador retrasado por construcción. Cuanto más larga, más suave y más tarde reacciona.
+
+Uso como filtro de tendencia
+Precio por encima de la media de 50 y de 200, con la de 50 por encima de la 200: prioriza compras. Esto no genera señales, solo delimita qué operativa tiene prioridad.
+
+Media como soporte dinámico
+En tendencias sanas, el precio suele retroceder hacia una media rápida (20-21) y rebotar. El rebote necesita confirmación de vela, igual que cualquier nivel estático.
+
+Cruce de medias (golden/death cross)
+Señal clásica pero tardía: cuando la media rápida cruza la lenta, buena parte del movimiento ya ocurrió. Combínala con estructura (HH/HL) para no operar el cruce en medio de un rango.
+
+Errores típicos
+• Comprar solo porque el precio tocó la media de 20 sin vela de rechazo.
+• Usar cruces de medias cortas (5/10) como sistema único en gráficos ruidosos.
+• Ignorar que en rangos las medias se aplanan y cruzan constantemente sin valor predictivo.
+
+Checklist
+¿La media confirma o contradice la estructura de swings? ¿Hubo vela de rechazo en el toque, no solo el toque? ¿Usas la media como filtro de contexto y no como gatillo único?`,
+      },
+      {
+        id: "t5",
+        title: "Divergencias en osciladores: cuándo importan",
+        minutes: 17,
+        summary: "Una divergencia es una advertencia de momentum, no una orden de venta inmediata.",
+        body: `Objetivo: distinguir divergencias relevantes de ruido y esperar confirmación de precio antes de actuar.
+
+Qué es una divergencia
+El precio hace un nuevo extremo pero el oscilador (RSI, MACD, estocástico) no lo confirma con un extremo equivalente. Señala que el momentum detrás del movimiento se debilita, aunque el precio todavía no lo refleje.
+
+Divergencia regular vs oculta
+Regular (reversión): precio hace HH pero oscilador hace LH; o precio hace LL y oscilador hace HL. Advierte posible agotamiento de tendencia.
+Oculta (continuación): precio hace HL pero oscilador hace LL en tendencia alcista; sugiere que el pullback es débil y la tendencia puede continuar.
+
+Por qué falla si se opera sola
+Las divergencias pueden durar varios máximos/mínimos antes de que el precio realmente gire. Operar la primera divergencia como señal aislada suele resultar en entradas prematuras contra la tendencia.
+
+Cómo integrarla bien
+Úsala como alerta para subir el nivel de atención y buscar confirmación de estructura (CHoCH, patrón de vela, nivel) antes de actuar, no como disparador único.
+
+Errores típicos
+• Vender cada divergencia bajista en tendencia alcista fuerte.
+• Ignorar en qué timeframe aparece la divergencia.
+• Mezclar varios osciladores esperando que "al menos uno" confirme, sin criterio previo.
+
+Checklist
+¿La divergencia aparece en un marco relevante para tu tesis? ¿Hay además una señal de estructura que la respalde? ¿Esperaste el cierre antes de actuar, no solo la lectura del oscilador?`,
+      },
+      {
+        id: "t6",
+        title: "Confluencia precio, volumen y patrón: el filtro de triple validación",
+        minutes: 20,
+        summary: "Ningún patrón geométrico vale por sí solo; exige que precio, volumen y estructura cuenten la misma historia.",
+        body: `Objetivo: integrar todo lo visto en acción del precio, volumen y patrones geométricos en un único checklist de validación antes de operar cualquier figura.
+
+Por qué un patrón aislado no basta
+Un triángulo, una cuña o un rectángulo describen geometría, no intención. Es el volumen el que dice si hay convicción detrás de la ruptura, y es la estructura de swings (HH/HL o LH/LL) la que dice si esa ruptura va a favor o en contra del contexto mayor.
+
+Las tres preguntas de validación
+1. Precio: ¿la ruptura cierra fuera de la figura, con rango expandido respecto a las velas previas, y en la dirección coherente con la estructura del marco superior?
+2. Volumen: ¿el volumen de la vela de ruptura supera claramente la media reciente (relativo 1,2-1,5 o más)? ¿el volumen venía decreciendo dentro de la figura y no ya disperso?
+3. Patrón: ¿la figura está correctamente identificada según sus reglas geométricas (convergencia, paralelismo, altura del mástil) y no es una lectura forzada para encajar la operación que ya querías hacer?
+
+Puntuación simple
+Da un punto a cada "sí". Con 3/3 el setup tiene prioridad alta; con 2/3 reduce size a la mitad; con 1/3 o menos, descarta o espera retest adicional.
+
+Ejemplo integrado
+Triángulo simétrico (patrón) + volumen decreciente dentro y pico en la ruptura (volumen) + cierre por encima de la resistencia con la estructura D1 ya alcista (precio): 3/3, candidato de alta prioridad para Playbook B.
+
+Errores típicos
+• Operar un patrón "de libro" cuando el volumen contradice la ruptura.
+• Forzar la figura geométrica para justificar una entrada ya decidida de antemano.
+• Ignorar que en timeframes muy bajos (M1-M5) el ruido hace que esta confluencia sea menos fiable; exige el mismo filtro con más margen.
+
+Checklist
+¿Marcaste el patrón según su definición exacta, no a ojo? ¿El volumen de ruptura confirma? ¿La estructura del marco superior no contradice la dirección? Si fallan dos de tres, espera.`,
+      },
     ],
   },
   {
@@ -376,6 +624,60 @@ RSI sobreventa en premium en downtrend no es compra automática. RSI en discount
 Errores típicos
 • Comprar breakout en premium sin partial ni plan de add.
 • Ignorar que en tendencias fuertes el precio “viaja” en premium mucho tiempo (momentum playbook distinto).`,
+      },
+      {
+        id: "i4",
+        title: "Perfil de volumen y punto de control (POC)",
+        minutes: 18,
+        summary: "El perfil de volumen muestra dónde se negoció más, no hacia dónde va el precio.",
+        body: `Objetivo: leer el perfil de volumen como mapa de aceptación de precio y usar el POC como nivel de referencia, no como oráculo direccional.
+
+Qué es el perfil de volumen
+A diferencia del volumen por tiempo, el perfil de volumen agrega el volumen negociado en cada nivel de precio durante un periodo, mostrando una distribución horizontal.
+
+Punto de control (POC)
+El nivel de precio con mayor volumen negociado del periodo. Suele actuar como imán de precio y como soporte/resistencia dinámico si el precio se aleja y vuelve.
+
+Value area
+Zona que concentra habitualmente el 70% del volumen total alrededor del POC. Precio fuera de la value area en extensión fuerte suele indicar movimiento direccional con menos aceptación.
+
+Perfil de un día vs perfil compuesto
+Un perfil de una sola sesión es ruidoso; un perfil compuesto de varias semanas da niveles más fiables para swing trading. Ajusta el periodo del perfil al horizonte de tu playbook.
+
+Errores típicos
+• Tratar el POC como soporte infalible sin confirmar reacción con vela.
+• Mezclar perfiles de periodos muy distintos sin criterio para la misma decisión.
+• Ignorar que en activos de baja liquidez el perfil de volumen es menos representativo.
+
+En AvizorChart
+Si tu plan incluye perfil de volumen, combínalo con Auto-SR y estructura de swings: la confluencia de niveles reduce falsas señales mejor que cualquier herramienta aislada.`,
+      },
+      {
+        id: "i5",
+        title: "Acumulación, distribución y manipulación (fases simplificadas)",
+        minutes: 19,
+        summary: "Antes de una tendencia fuerte suele haber un rango donde el \"dinero grande\" construye posición.",
+        body: `Objetivo: reconocer fases de rango con sesgo direccional oculto, sin caer en el misticismo de etiquetar cada movimiento como manipulación institucional.
+
+Acumulación
+Rango lateral tras una caída prolongada, con barridos repetidos de mínimos seguidos de recuperaciones cada vez más rápidas. Señal de posible acumulación: rangos decrecientes con mechas inferiores repetidas y cierre fuerte.
+
+Distribución
+Rango lateral tras una subida prolongada, con barridos repetidos de máximos sin continuación, y cierre débil. Es el espejo de la acumulación.
+
+Fase de manipulación (spring / upthrust)
+Un barrido final más allá del rango que atrapa a los últimos operadores en el lado equivocado, justo antes del movimiento direccional real.
+
+Cómo operarlo con disciplina
+No anticipes la fase; confírmala con estructura (CHoCH tras el barrido) y volumen. El rango puede durar semanas: la paciencia es parte del método.
+
+Errores típicos
+• Etiquetar cualquier rango como acumulación institucional sin barrido ni estructura de confirmación.
+• Entrar en el spring sin esperar el CHoCH posterior.
+• Usar este concepto para justificar pérdidas repetidas en vez de revisar el plan.
+
+Checklist
+¿Hay rango previo claro con barridos repetidos? ¿El barrido final fue más agresivo que los anteriores? ¿Confirmaste con cierre y estructura antes de operar la salida del rango?`,
       },
     ],
   },
@@ -455,6 +757,62 @@ Cómo gestionarlo
 Errores típicos
 • Diversificar símbolos sin diversificar factores.
 • Ignorar beta del mercado en earnings season.`,
+      },
+      {
+        id: "r4",
+        title: "Drawdown y curva de capital: cuándo parar",
+        minutes: 16,
+        summary: "Recuperar un drawdown grande exige un rendimiento desproporcionado; prevenir pesa más que curar.",
+        body: `Objetivo: entender la matemática del drawdown y fijar reglas de parada antes de necesitarlas.
+
+La matemática que casi nadie hace
+Perder 20% exige ganar 25% para volver al origen. Perder 50% exige ganar 100%. Cuanto mayor el drawdown, desproporcionadamente mayor el esfuerzo para recuperarlo.
+
+Drawdown máximo tolerable
+Defínelo antes de operar, no durante la racha mala: por ejemplo, -8% de cuenta en el mes implica parar, revisar diario y journaling, y volver con size reducido hasta reconstruir confianza y evidencia.
+
+Curva de capital como diagnóstico
+Una curva ascendente con mesetas cortas es saludable. Una curva con drawdowns cada vez más profundos y recuperaciones cada vez más lentas es señal de que el sistema se está deteriorando, no de mala suerte.
+
+Reglas de circuit breaker
+• Pérdida diaria máxima: detener el día.
+• Pérdida semanal máxima: pausa de revisión obligatoria.
+• Drawdown mensual máximo: reducir size a la mitad hasta confirmar reversión de la curva.
+
+Errores típicos
+• Aumentar size tras el drawdown para "recuperar rápido".
+• Ignorar reglas de parada propias porque "esta vez es diferente".
+• Medir solo PnL absoluto sin relacionarlo con el riesgo asumido para llegar ahí.
+
+Checklist
+¿Tienes un límite de drawdown diario, semanal y mensual escrito? ¿Respetaste el último límite alcanzado? ¿La curva de capital mejora o empeora en las últimas cuatro semanas?`,
+      },
+      {
+        id: "r5",
+        title: "Apalancamiento y margen: la trampa de los contratos grandes",
+        minutes: 15,
+        summary: "El apalancamiento no aumenta tu edge; solo amplifica el resultado, bueno o malo, del mismo plan.",
+        body: `Objetivo: separar el concepto de apalancamiento disponible del tamaño de posición realmente prudente.
+
+Qué es el apalancamiento
+Capacidad de controlar una posición mayor que el capital depositado. Un apalancamiento de 1:30 no significa que debas usar 30 veces tu capital; es solo el límite técnico del bróker.
+
+La trampa común
+Disponer de apalancamiento alto invita a calcular el size por "cuánto puedo abrir" en vez de "cuánto puedo permitirme perder". El size correcto nace de la distancia al stop y el % de riesgo, nunca del margen disponible.
+
+Llamada de margen
+Cuando las pérdidas flotantes consumen el margen libre, el bróker puede cerrar posiciones automáticamente, a menudo en el peor momento. Mantener margen libre amplio es parte de la gestión de riesgo.
+
+Apalancamiento efectivo vs nominal
+Lo relevante no es el apalancamiento que ofrece el bróker, sino el que realmente usas: (tamaño de posición x precio) / capital propio.
+
+Errores típicos
+• Usar el máximo apalancamiento disponible "porque está ahí".
+• No comprobar el margen requerido antes de abrir varias posiciones correlacionadas a la vez.
+• Confundir "puedo abrir este size" con "debo abrir este size".
+
+Checklist
+¿Calculaste el size por riesgo y distancia al stop, no por margen disponible? ¿Queda margen libre suficiente tras abrir la posición? ¿Sabes cuál es tu apalancamiento efectivo real, no solo el nominal del bróker?`,
       },
     ],
   },
@@ -540,6 +898,62 @@ Después
 Errores típicos
 • Operar desde móvil sin plan.
 • Revisar PnL tick a tick (refuerza amígdala, no corteza prefrontal).`,
+      },
+      {
+        id: "y4",
+        title: "Overtrading y el aburrimiento como enemigo",
+        minutes: 15,
+        summary: "Operar para sentir algo es la forma más cara de entretenimiento que existe.",
+        body: `Objetivo: reconocer el overtrading como síntoma emocional y ponerle límites estructurales, no solo fuerza de voluntad.
+
+Qué es overtrading
+Abrir más operaciones de las que tu plan justifica: por aburrimiento, por necesidad de acción, o por intentar compensar un día plano. No se define por el número absoluto de trades, sino por la falta de setup real detrás de cada uno.
+
+El mercado no te debe actividad
+Hay sesiones sin setups válidos según tu playbook. Aceptar cero trades como resultado correcto de un día de análisis es tan profesional como cerrar una operación ganadora.
+
+Señales de alarma
+• Abrir una posición pocos minutos después de cerrar la anterior sin nuevo análisis.
+• Operar un activo fuera de tu watchlist habitual porque algo se mueve.
+• Sentir alivio al entrar en una operación, más que convicción en la tesis.
+
+Límite estructural
+Fija un número máximo de operaciones por sesión antes de empezar. Alcanzado el límite, cierra la plataforma, aunque veas otra oportunidad.
+
+Errores típicos
+• Justificar cada entrada adicional como "otro setup válido" en caliente.
+• Confundir estar ocupado con estar generando edge.
+• Aumentar frecuencia en los días de peor rendimiento, justo cuando más disciplina hace falta.
+
+Checklist
+¿Esta operación está dentro de tu límite diario de trades? ¿Puedes nombrar el setup exacto de tu playbook que la justifica? ¿La abres por tesis o por aburrimiento?`,
+      },
+      {
+        id: "y5",
+        title: "Construir confianza basada en proceso, no en resultado",
+        minutes: 16,
+        summary: "Un buen trade con mal resultado sigue siendo un buen trade; un mal trade con buen resultado no lo es.",
+        body: `Objetivo: separar la evaluación de una operación de su resultado económico puntual.
+
+Por qué el resultado engaña
+Un sistema con 45% de aciertos y buena relación R:R puede perder cinco veces seguidas y seguir siendo rentable a largo plazo. Evaluar cada trade solo por si ganó o perdió ignora la naturaleza probabilística del trading.
+
+Evaluación por proceso
+Pregúntate, trade a trade: ¿seguiste tu playbook? ¿el size fue el correcto según tu riesgo definido? ¿el SL estaba en el lugar estructuralmente correcto? Si las tres respuestas son sí, fue una buena operación, gane o pierda.
+
+Confianza frágil vs confianza robusta
+La confianza frágil depende de la última racha de resultados y se derrumba con tres pérdidas seguidas. La confianza robusta se apoya en la evidencia acumulada de que el proceso, ejecutado con disciplina, tiene expectativa positiva a largo plazo.
+
+Cómo construirla
+Revisa tu diario periódicamente enfocándote en adherencia al plan, no solo en el PnL. Celebra explícitamente los trades perdedores bien ejecutados tanto como los ganadores.
+
+Errores típicos
+• Sentirte "mejor trader" solo después de una racha ganadora reciente.
+• Abandonar un sistema con expectativa probada tras una muestra pequeña de pérdidas.
+• Medir tu valía como operador por el PnL del día, en vez de por la calidad de las decisiones.
+
+Frase clave
+"Juzgo mis operaciones por el proceso en el momento de abrirlas, no por el resultado que ya no puedo controlar."`,
       },
     ],
   },
@@ -630,6 +1044,64 @@ Operar cada mecha sin pool previo. Size grande porque “stop es corto” ignora
 
 Gestión psicológica
 Este playbook genera FOMO inverso (“ya se fue”). Si pierdes entrada, espera reset del rango.`,
+      },
+      {
+        id: "m4",
+        title: "Playbook D — Operativa de rango (mean reversion)",
+        minutes: 18,
+        summary: "Comprar en el extremo barato del rango y vender en el caro, mientras no haya ruptura confirmada.",
+        body: `Contexto
+Mercado sin tendencia clara en el marco de contexto (D1/H4): máximos y mínimos horizontales, ATR plano o decreciente, sin eventos de calendario de alto impacto inminentes.
+
+Condiciones
+1. Rango definido con al menos dos toques confirmados en cada extremo.
+2. Rechazo claro (vela de rechazo o CHoCH menor en LTF) en el extremo operado.
+3. Oscilador (RSI/estocástico) en zona extrema coherente con el extremo de precio, como confluencia.
+
+Entrada / SL / TP
+• Entrada en el extremo del rango tras confirmación de rechazo.
+• SL justo más allá del extremo operado, fuera del ruido habitual de mechas en ese nivel.
+• TP1: zona media del rango (equilibrio); TP2: extremo opuesto si el rango es amplio y sin señales de ruptura.
+
+Invalidación
+Cierre sostenido más allá del extremo operado con volumen: el rango puede estar rompiendo, no es momento de seguir operando mean reversion en esa dirección.
+
+Errores típicos
+• Mantener la operativa de rango cuando ya hay señales de ruptura.
+• Operar el centro del rango esperando reversión sin estar en el extremo.
+• Ignorar calendario económico que puede romper el rango de forma repentina.
+
+Práctica Replay Lab
+Declara "Playbook D" antes de BUY/SELL; el evaluador comprueba que el precio estaba realmente en un extremo de rango reconocible, no en zona intermedia.`,
+      },
+      {
+        id: "m5",
+        title: "Playbook E — Seguimiento de tendencia con pirámide (scaling in)",
+        minutes: 19,
+        summary: "Añadir a favor de la tendencia solo tras confirmación, nunca para promediar una pérdida.",
+        body: `Contexto
+Tendencia clara y sostenida en el marco de contexto (secuencia de HH/HL o LH/LL), con playbook A (pullback) ya validado como entrada inicial.
+
+Condiciones para añadir
+1. La posición inicial ya está en beneficio y el SL se ha movido a breakeven o mejor.
+2. Se forma un nuevo pullback con estructura sana (nuevo HL en tendencia alcista) en el marco de ejecución.
+3. El tamaño total de la posición tras el añadido respeta el riesgo máximo por idea definido para la cuenta.
+
+Entrada / SL / TP
+• Añadido en el nuevo HL con confirmación de rechazo, igual que una entrada independiente.
+• SL del añadido en el nuevo swing que invalida; el SL de la posición original permanece o sube a breakeven.
+• TP: gestiona cada tramo por separado; el tramo inicial puede cerrarse antes para asegurar ganancia mientras el añadido corre más.
+
+Por qué no es lo mismo que promediar a la baja
+Promediar una posición perdedora añade riesgo a una tesis que ya está fallando. Piramidar añade riesgo a una tesis que el mercado ya confirmó con movimiento a favor; son conceptos opuestos aunque ambos añadan tamaño.
+
+Errores típicos
+• Añadir posición cuando el precio va en contra, llamándolo "piramidar".
+• Añadir tamaño excesivo que supera el riesgo máximo por idea solo porque "va ganando".
+• No mover el SL de los tramos anteriores a breakeven antes de añadir el siguiente.
+
+Gestión
+Define de antemano cuántos tramos máximo permite tu playbook (habitualmente 2-3) y el riesgo total acumulado permitido. Sin este límite escrito, la pirámide se convierte fácilmente en sobreexposición.`,
       },
     ],
   },

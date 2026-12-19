@@ -20,7 +20,7 @@ export function AcademyWorkspace() {
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-transparent">
       <header
-        className={`pointer-events-none relative shrink-0 overflow-hidden border-b border-[#ddd8c4]/45 ${PL_IMMERSIVE} pr-4 ${CARD_GREY_METAL}`}
+        className={`avizor-card-light pointer-events-none relative shrink-0 overflow-hidden border-b border-[#ddd8c4]/45 ${PL_IMMERSIVE} pr-4 ${CARD_GREY_METAL}`}
       >
         <div className="pointer-events-auto relative z-[2] flex h-[var(--immersive-mark-height)] min-w-0 items-center gap-3">
           <div className="hidden items-center gap-2 sm:flex">

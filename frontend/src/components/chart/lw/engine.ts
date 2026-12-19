@@ -1,5 +1,5 @@
 import type { IChartApi, ISeriesApi, SeriesType } from "lightweight-charts";
-import type { UTCTimestamp } from "lightweight-charts";
+import type { Logical, UTCTimestamp } from "lightweight-charts";
 
 export interface LwBar {
   time: UTCTimestamp;
@@ -135,7 +135,7 @@ export function wrapLwChart(
         if (logical == null) {
           return null;
         }
-        const x = chart.timeScale().logicalToCoordinate(logical);
+        const x = chart.timeScale().logicalToCoordinate(logical as Logical);
         const y = series.priceToCoordinate(price);
         if (x == null || y == null) {
           return null;
@@ -154,7 +154,7 @@ export function wrapLwChart(
         if (!series || !Number.isFinite(logical) || !Number.isFinite(price)) {
           return null;
         }
-        const x = chart.timeScale().logicalToCoordinate(logical);
+        const x = chart.timeScale().logicalToCoordinate(logical as Logical);
         const y = series.priceToCoordinate(price);
         if (x == null || y == null) {
           return null;
@@ -174,7 +174,7 @@ export function wrapLwChart(
         if (!series || !Number.isFinite(price)) {
           return null;
         }
-        const x = chart.timeScale().logicalToCoordinate(logical);
+        const x = chart.timeScale().logicalToCoordinate(logical as Logical);
         const y = series.priceToCoordinate(price);
         if (x == null || y == null) {
           return null;

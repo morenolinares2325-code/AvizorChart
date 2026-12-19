@@ -139,7 +139,7 @@ function emptySlot(id: string, ticker: string, interval: ChartInterval): ChartSl
     id,
     ticker,
     interval,
-    indicators: [],
+    indicators: ["vol_hist"],
     indicatorSettings: {},
     builtIndicators: [],
     scriptIds: [],

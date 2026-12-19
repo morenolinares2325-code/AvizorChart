@@ -11,6 +11,7 @@ import type { BuiltIndicator } from "@/components/chart/chartIndicatorBuilder";
 import type { IndicatorSettingsMap } from "@/components/chart/chartIndicatorSettings";
 import { WATCHLISTS, type IndicatorId, type RightUtilId, type WatchlistId } from "@/components/chart/chartTypes";
 import { ChartVisualStudio } from "@/components/chart/ChartVisualStudio";
+import { CHART_DARK_PANEL, CHART_DARK_PANEL_INSET } from "@/lib/uiClasses";
 import {
   backgroundPresetsFor,
   DEFAULT_CHART_THEME,
@@ -28,6 +29,7 @@ import type { ChartChromeFrameId } from "@/components/chart/chartChromeFrame";
 import { SectionLabel } from "@/components/chart/chartChrome";
 import { AssetRadarPanel } from "@/components/chart/AssetRadarPanel";
 import { Mt5Panel } from "@/components/chart/Mt5Panel";
+import { ChartExportPanel } from "@/components/chart/ChartExportPanel";
 import { NewsWorldTVContainer } from "@/components/news/NewsWorldTVContainer";
 
 function hexColor(value: string): string {
@@ -99,10 +101,10 @@ export function ChartDock({
         newsDesk
           ? "w-[min(44rem,46vw)] bg-transparent"
           : tab === "fundamentals"
-            ? "w-[min(32rem,42vw)] bg-[#3a3a5c]"
-            : tab === "editor" || tab === "settings" || tab === "alerts"
-              ? "w-80 bg-[#3a3a5c]"
-              : "w-72 bg-[#3a3a5c]"
+            ? `w-[min(32rem,42vw)] bg-[#3a3a5c] ${CHART_DARK_PANEL}`
+            : tab === "editor" || tab === "settings" || tab === "alerts" || tab === "export"
+              ? `w-80 bg-[#3a3a5c] ${CHART_DARK_PANEL}`
+              : `w-72 bg-[#3a3a5c] ${CHART_DARK_PANEL}`
       }`}
     >
       <header className={`flex h-10 shrink-0 items-center justify-between border-b border-[#38384a] pr-3 ${newsDesk ? "bg-black" : ""}`}>
@@ -151,6 +153,14 @@ export function ChartDock({
         ) : null}
         {tab === "mt5" ? (
           <Mt5Panel currentTicker={ticker} currentTimeframe={interval} />
+        ) : null}
+        {tab === "export" ? (
+          <ChartExportPanel
+            ticker={ticker}
+            interval={interval}
+            indicators={indicators}
+            indicatorSettings={indicatorSettings}
+          />
         ) : null}
       </div>
     </aside>
@@ -223,7 +233,7 @@ function ProfilesPane({
           value={name}
           onChange={(event) => setName(event.target.value)}
           placeholder="Scalping Crypto"
-          className="h-8 min-w-0 flex-1 rounded border border-[#38384a] bg-[#2e2e48] px-2 font-mono text-[11px] text-white outline-none focus:border-[#C8CCF0]/40"
+          className={`h-8 min-w-0 flex-1 rounded border border-[#38384a] bg-[#2e2e48] px-2 font-mono text-[11px] text-white outline-none focus:border-[#C8CCF0]/40 ${CHART_DARK_PANEL_INSET}`}
         />
         <button type="submit" className="shrink-0 font-mono text-[10px] text-[#C8CCF0]">
           Guardar
@@ -448,7 +458,7 @@ function EditorPane({
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="space-y-2 rounded-md border border-[#38384a] bg-[#2e2e48] py-1.5">
+    <div className={`space-y-2 rounded-md border border-[#38384a] bg-[#2e2e48] py-1.5 ${CHART_DARK_PANEL_INSET}`}>
       <SectionLabel>{title}</SectionLabel>
       <div className="px-2 pb-1">{children}</div>
     </div>

@@ -186,6 +186,12 @@ const INITIAL_CARDS: AssetCard[] = [
 
 type LogEntry = { time: string; type: "buy"|"sell"|"info"|"warn"; msg: string };
 
+const EXEC_MODE_OPTIONS = [
+  { value: "auto",   label: "Automático",      hint: "Ejecuta directo · la IA solo informa" },
+  { value: "semi",   label: "Semi-automático", hint: "La IA decide si ejecuta o pide confirmación" },
+  { value: "manual", label: "Manual",          hint: "La IA informa · tú confirmas siempre" },
+] as const;
+
 const PROP_FIRM_TEMPLATES = [
   { id: "custom", label: "Personalizada" },
   { id: "daily-pnl-cap", label: "Tope P&L diario" },
@@ -201,6 +207,7 @@ export function AvizorBotPanel() {
   const [scanPairs, setScanPairs] = useState(40);
   const [maxSig, setMaxSig]     = useState(5);
   const [firmTemplate, setFirmTemplate] = useState<string>(PROP_FIRM_TEMPLATES[0].id);
+  const [execMode, setExecMode] = useState<(typeof EXEC_MODE_OPTIONS)[number]["value"]>("semi");
   const [maxLoss, setMaxLoss]   = useState(3);
   const [maxGain, setMaxGain]   = useState(3);
   const [maxTotalDd, setMaxTotalDd] = useState(10);
@@ -932,6 +939,41 @@ export function AvizorBotPanel() {
             </div>
             <div className="mt-2 rounded-md border border-[var(--gold)]/25 bg-[var(--gold)]/8 px-2 py-1 font-mono text-[9px] text-[var(--foreground)]">
               Mínimo recomendado: H4
+            </div>
+          </EditorSection>
+
+          <EditorSection title="Modo de ejecución" icon={Zap} accent="text-[var(--accent)]" pendingEdit={editorHasPendingWork}>
+            <div className="flex flex-col gap-1.5">
+              {EXEC_MODE_OPTIONS.map((o) => (
+                <button
+                  key={o.value}
+                  type="button"
+                  onClick={() => {
+                    setExecMode(o.value);
+                    addLog("info", "Modo de ejecución → " + o.label);
+                  }}
+                  className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition ${
+                    execMode === o.value
+                      ? "border-[var(--accent)]/50 bg-[var(--accent)]/8"
+                      : "border-[var(--border)] bg-[var(--background)] hover:border-[var(--accent)]/30"
+                  }`}
+                >
+                  <span>
+                    <span className={`block font-mono text-xs font-bold ${execMode === o.value ? "text-[var(--accent)]" : "text-[var(--foreground)]"}`}>
+                      {o.label}
+                    </span>
+                    <span className="mt-0.5 block text-[10px] text-[var(--muted)]">{o.hint}</span>
+                  </span>
+                  <span
+                    className={`h-3.5 w-3.5 shrink-0 rounded-full border-2 ${
+                      execMode === o.value ? "border-[var(--accent)] bg-[var(--accent)]" : "border-[var(--border)]"
+                    }`}
+                  />
+                </button>
+              ))}
+            </div>
+            <div className="mt-2 rounded-md border border-[var(--gold)]/25 bg-[var(--gold)]/8 px-2 py-1 font-mono text-[9px] text-[var(--foreground)]">
+              La Mesa IA (Viktor/Arthur) siempre revisa cada señal fuerte; este modo decide qué hace el bot con su veredicto.
             </div>
           </EditorSection>
 

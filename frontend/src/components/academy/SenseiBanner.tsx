@@ -18,7 +18,7 @@ const TONE_RING: Record<SenseiTone, string> = {
 export function SenseiBanner({ headline, headlineTone = "advise" }: SenseiBannerProps) {
   return (
     <header
-      className={`avizor-sensei-banner relative grid min-h-[132px] shrink-0 grid-cols-[auto_minmax(0,1fr)] gap-4 overflow-hidden border-b border-[#ddd8c4]/45 px-4 py-3 ${CARD_GREY_METAL}`}
+      className={`avizor-sensei-banner avizor-card-light relative grid min-h-[132px] shrink-0 grid-cols-[auto_minmax(0,1fr)] gap-4 overflow-hidden border-b border-[#ddd8c4]/45 px-4 py-3 ${CARD_GREY_METAL}`}
     >
       <img
         src="/team/william-hartley.jpg"

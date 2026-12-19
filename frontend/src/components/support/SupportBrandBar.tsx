@@ -44,11 +44,11 @@ export function SupportBrandBar() {
         >
           <span className="flex h-40 items-center md:h-52">
             <Image
-              src="/brand/avizor-mark.png?v=3"
+              src="/brand/avizor-mark-gold.png?v=1"
               alt=""
               width={80}
               height={88}
-              className="avizor-mark-gold h-[72%] w-auto max-h-full object-contain opacity-95 transition group-hover:opacity-100"
+              className="h-[72%] w-auto max-h-full object-contain opacity-95 transition group-hover:opacity-100"
             />
           </span>
           <span className="text-center text-[13px] font-semibold leading-tight text-[#2a2418]">
@@ -65,11 +65,11 @@ export function SupportBrandBar() {
           title="Ir al inicio"
         >
           <Image
-            src="/brand/avizor-mark.png?v=3"
+            src="/brand/avizor-mark-gold.png?v=1"
             alt=""
             width={40}
             height={44}
-            className="avizor-mark-gold h-10 w-auto object-contain opacity-95"
+            className="h-10 w-auto object-contain opacity-95"
           />
           <span className="text-sm font-semibold text-[#2a2418]">
             AvizorChart<span className="text-[#2a2418]/75">.dev</span>

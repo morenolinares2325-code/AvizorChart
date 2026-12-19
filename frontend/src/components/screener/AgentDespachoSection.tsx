@@ -356,7 +356,7 @@ export function AgentDespachoSection({
   const rawAnalisis = iaLive?.dictamen ? mesaSanitizeUserCopy(iaLive.dictamen) : "";
   const { cuerpo: analisis, consejo } = splitMesaDeliberationConsejo(rawAnalisis);
   const telegramDraft = useMemo(
-    () => buildTelegramDraft(ticker, timeframe, tecnico, analisis, consejo, profile.name),
+    () => buildTelegramDraft(ticker, timeframe, tecnico, analisis, consejo ?? "", profile.name),
     [ticker, timeframe, tecnico, analisis, consejo, profile.name],
   );
 

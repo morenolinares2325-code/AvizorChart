@@ -807,7 +807,7 @@ function TradingProfilePane() {
   if (loading) return <div className="p-8 text-zinc-500 text-sm">Cargando…</div>;
 
   return (
-    <div className="mx-auto max-w-2xl space-y-8 rounded-2xl border border-[#ddd8c4]/60 bg-[var(--panel)] p-6 shadow-[0_4px_32px_rgba(0,0,0,0.6)] md:p-10">
+    <div className="mx-auto max-w-2xl space-y-8 rounded-2xl border border-[#ddd8c4]/60 bg-[var(--panel)] p-6 shadow-[0_4px_24px_rgba(0,0,0,0.08)] md:p-10">
       <div>
         <h2 className="text-lg font-bold text-[#2a2418]">Perfil de Trading</h2>
         <p className="mt-1 text-sm text-zinc-500">
@@ -818,7 +818,7 @@ function TradingProfilePane() {
 
       {/* Tipo de cuenta */}
       <section className="space-y-3">
-        <h3 className="text-[11px] font-bold uppercase tracking-widest text-amber-200/50">Tipo de cuenta</h3>
+        <h3 className="text-[11px] font-bold uppercase tracking-widest text-zinc-500">Tipo de cuenta</h3>
         <div className="flex gap-2 flex-wrap">
           {(["personal", "fondeada"] as const).map((v) => (
             <button
@@ -853,7 +853,7 @@ function TradingProfilePane() {
 
       {/* Gestión del riesgo */}
       <section className="space-y-4">
-        <h3 className="text-[11px] font-bold uppercase tracking-widest text-amber-200/50">Gestión del riesgo</h3>
+        <h3 className="text-[11px] font-bold uppercase tracking-widest text-zinc-500">Gestión del riesgo</h3>
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
           {field("Riesgo por trade (%)", "risk_pct", "number", "2")}
           {field("R:R mínimo (ej. 1.5)", "rr_min", "number", "1.5")}
@@ -865,7 +865,7 @@ function TradingProfilePane() {
 
       {/* Límites diarios */}
       <section className="space-y-4">
-        <h3 className="text-[11px] font-bold uppercase tracking-widest text-amber-200/50">Límites diarios</h3>
+        <h3 className="text-[11px] font-bold uppercase tracking-widest text-zinc-500">Límites diarios</h3>
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
           {field("Objetivo profit diario (%)", "daily_profit_target", "number", "3")}
           {field("Pérdida máx. diaria (%)", "max_daily_loss", "number", "5")}
@@ -875,7 +875,7 @@ function TradingProfilePane() {
 
       {/* Sesgo */}
       <section className="space-y-3">
-        <h3 className="text-[11px] font-bold uppercase tracking-widest text-amber-200/50">Sesgo operativo</h3>
+        <h3 className="text-[11px] font-bold uppercase tracking-widest text-zinc-500">Sesgo operativo</h3>
         <div className="flex gap-2 flex-wrap">
           {(["long", "short", "both"] as const).map((v) => (
             <button
@@ -978,7 +978,7 @@ function ConnectionPane({
           href="https://t.me/+2ZJ_VIkLgjAzN2Vk"
           target="_blank"
           rel="noopener noreferrer"
-          className="mt-1 flex items-center justify-center gap-2 rounded-xl border border-sky-500/40 bg-sky-950/30 py-3 font-semibold text-sky-300 transition hover:bg-sky-950/50 hover:border-sky-400/60"
+          className="mt-1 flex items-center justify-center gap-2 rounded-xl border border-sky-500/40 bg-sky-50 py-3 font-semibold text-sky-700 transition hover:bg-sky-100 hover:border-sky-400/60"
         >
           <TelegramBrandIcon className="h-5 w-5 shrink-0 text-[#26A5E4]" />
           <span className="text-sm">Unirse al canal de señales</span>
@@ -1015,7 +1015,7 @@ function ConnectionPane({
 
         <div
           className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 ${
-            bridgeLive ? "border-emerald-500/40 bg-emerald-950/20" : "border-[#ddd8c4]/50 bg-[var(--background)]"
+            bridgeLive ? "border-emerald-500/40 bg-emerald-50" : "border-[#ddd8c4]/50 bg-[var(--background)]"
           }`}
         >
           <span
@@ -1069,7 +1069,7 @@ function ConnectionPane({
             onClick={() => {
               getMt5Status().then((s) => setBridgeLive(s.connected)).catch(() => setBridgeLive(false));
             }}
-            className="rounded-md border border-slate-600 py-2 font-mono text-[10px] uppercase tracking-wide text-[#8a7a60] transition hover:border-violet-500/40 hover:text-violet-300"
+            className="rounded-md border border-[#ddd8c4] py-2 font-mono text-[10px] uppercase tracking-wide text-[#8a7a60] transition hover:border-[#1a56a0]/40 hover:text-[#1a56a0]"
           >
             Actualizar
           </button>
@@ -1092,7 +1092,7 @@ function ConnectionPane({
               }
               setTimeout(() => setTestMsg(null), 5000);
             }}
-            className="rounded-md border border-emerald-600/50 bg-emerald-900/20 py-2 font-mono text-[10px] uppercase tracking-wide text-emerald-400 transition hover:bg-emerald-900/40 disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded-md border border-emerald-600/50 bg-emerald-50 py-2 font-mono text-[10px] uppercase tracking-wide text-emerald-700 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-40"
           >
             Prueba
           </button>
@@ -1140,7 +1140,7 @@ function ConnectionPane({
                 }
                 setTimeout(() => setEmailSubMsg(null), 4000);
               }}
-              className="rounded-lg border border-blue-500/50 bg-blue-900/20 px-3 py-2 font-mono text-[11px] font-bold text-blue-300 transition hover:bg-blue-900/40 disabled:cursor-not-allowed disabled:opacity-40"
+              className="rounded-lg border border-blue-500/50 bg-blue-50 px-3 py-2 font-mono text-[11px] font-bold text-blue-700 transition hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-40"
             >
               Suscribir
             </button>
@@ -1241,15 +1241,15 @@ function ConnectionBlock({
   children: ReactNode;
 }) {
   const border = live
-    ? "border-emerald-400/50 shadow-[0_0_28px_rgba(16,185,129,0.14),inset_0_0_0_1px_rgba(52,211,153,0.12)]"
-    : "border-emerald-500/35";
+    ? "border-emerald-400/60 shadow-[0_0_20px_rgba(16,185,129,0.12),inset_0_0_0_1px_rgba(52,211,153,0.1)]"
+    : "border-[#ddd8c4]";
   return (
     <section
       aria-label={title}
-      className={`flex h-full flex-col rounded-2xl border-2 bg-gradient-to-b from-[#0D1322] to-[#090D18] p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] ${border} transition-colors duration-500`}
+      className={`flex h-full flex-col rounded-2xl border-2 bg-[var(--panel)] p-5 shadow-[0_2px_12px_rgba(0,0,0,0.06)] ${border} transition-colors duration-500`}
     >
       {hideHeader ? null : (
-        <div className="mb-4 border-b border-emerald-500/20 pb-3">
+        <div className="mb-4 border-b border-[#ddd8c4] pb-3">
           {icon ? (
             typeof icon === "string" ? (
               <span className="text-2xl leading-none">{icon}</span>
@@ -1257,8 +1257,8 @@ function ConnectionBlock({
               <span className="inline-flex">{icon}</span>
             )
           ) : null}
-          <h2 className="mt-2 text-base font-semibold tracking-tight text-white">{title}</h2>
-          <p className="mt-0.5 font-mono text-[9px] uppercase tracking-[0.18em] text-zinc-600">{subtitle}</p>
+          <h2 className="mt-2 text-base font-semibold tracking-tight text-[#2a2418]">{title}</h2>
+          <p className="mt-0.5 font-mono text-[9px] uppercase tracking-[0.18em] text-zinc-500">{subtitle}</p>
         </div>
       )}
       <div className="flex flex-1 flex-col gap-2">{children}</div>
@@ -1282,14 +1282,14 @@ function ConnField({
   placeholder?: string;
 }) {
   return (
-    <label className="mt-2 block text-xs text-zinc-500">
+    <label className="mt-2 block text-xs text-[#8a7a60]">
       {label}
       <input
         type={secret ? "password" : "text"}
         value={value}
         placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
-        className={`mt-1 w-full rounded-md border border-slate-700/70 bg-[var(--background)] px-3 py-2 text-sm text-[#2a2418] outline-none placeholder:text-[#8a7a60]/60 focus:border-accent-500/45 focus:ring-1 focus:ring-accent-500/20 ${
+        className={`mt-1 w-full rounded-md border border-[#ddd8c4]/70 bg-[var(--background)] px-3 py-2 text-sm text-[#2a2418] outline-none placeholder:text-[#8a7a60]/60 focus:border-[#1a56a0]/45 focus:ring-1 focus:ring-[#1a56a0]/20 ${
           mono ? "font-mono" : ""
         }`}
       />
@@ -1464,7 +1464,7 @@ function Panel({
   return (
     <section className={`rounded-2xl p-5 md:p-6 ${shell}`}>
       <div className="border-b border-emerald-500/25 pb-3">
-        <h2 className="flex items-center gap-2 text-lg font-semibold text-white">
+        <h2 className="flex items-center gap-2 text-lg font-semibold text-[#2a2418]">
           <span className="rounded-lg border border-emerald-400/40 bg-emerald-500/10 p-1.5 text-emerald-200">{icon}</span>
           {title}
         </h2>
@@ -1571,24 +1571,24 @@ function FieldInputWrap({ children }: { children: ReactNode }) {
 // ─────────────────────────────────────────────────────────────
 function AdminPane() {
   return (
-    <div className="mx-auto flex max-w-2xl flex-col items-center justify-center gap-6 py-16 text-center">
-      <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-amber-500/30 bg-amber-500/10">
-        <LayoutDashboard className="h-8 w-8 text-amber-400" />
+    <section className="avizor-account-emerald-frame mx-auto flex max-w-2xl flex-col items-center justify-center gap-6 rounded-2xl border border-[#ddd8c4] bg-gradient-to-br from-[#b8860b]/20 via-[var(--panel)] to-[var(--background)] p-8 text-center shadow-[0_2px_16px_rgba(0,0,0,0.06)] md:p-10">
+      <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-amber-500/40 bg-amber-500/10">
+        <LayoutDashboard className="h-8 w-8 text-amber-600" />
       </div>
       <div>
-        <h2 className="mb-1 text-lg font-bold text-white">Panel de Administración</h2>
+        <h2 className="mb-1 text-lg font-bold text-[#2a2418]">Panel de Administración</h2>
         <p className="text-sm text-[#8a7a60]">
           El panel completo incluye Motor IA, Cascada, Clientes, Finanzas, Embajadores, Datos externos, Visitantes, Sistema y más.
         </p>
       </div>
       <a
         href="/admin"
-        className="inline-flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-6 py-3 text-sm font-semibold text-amber-300 transition hover:bg-amber-500/20"
+        className="inline-flex items-center gap-2 rounded-xl border border-amber-500/50 bg-amber-500/10 px-6 py-3 text-sm font-semibold text-amber-700 transition hover:bg-amber-500/20"
       >
         <LayoutDashboard className="h-4 w-4" />
         Abrir panel completo
       </a>
-      <p className="text-[11px] text-zinc-600">También accesible desde <code className="text-[#8a7a60]">/admin</code></p>
-    </div>
+      <p className="text-[11px] text-zinc-500">También accesible desde <code className="text-[#8a7a60]">/admin</code></p>
+    </section>
   );
 }

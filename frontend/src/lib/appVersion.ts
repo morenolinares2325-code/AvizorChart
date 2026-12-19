@@ -17,5 +17,5 @@
  * del servidor (build time, no per-request), así que cambia aunque te
  * olvides de subir APP_VERSION.
  */
-export const APP_VERSION = "4.5";
+export const APP_VERSION = "6.8";
 export const APP_BUILD_TIME = new Date().toISOString().replace("T", " ").slice(0, 16) + " UTC";

@@ -6,12 +6,21 @@ Bot Autónomo — Mesa de Analistas como motor de decisión.
 ARQUITECTURA:
   Usuario activa un ticker en modo auto → tabla auto_bots
   Worker background → cada ciclo analiza tickers activos con procesar_analisis_ticker
-  Si señal fuerte (score ≥ 65 o ≥ 3/4 señales concordantes) → crea señal MT5 real
-  Si señal media (score ≥ 50) → crea señal visual_only (alerta sin ejecución)
-  Si posición abierta + señal inversa → señal de cierre automática
+  Si señal fuerte (score ≥ 65 o ≥ 3/4 señales concordantes):
+      1) se calcula el tamaño real de la posición (lotes/unidades) por riesgo% real
+         de cuenta + distancia al SL (ver calcular_tamano_posicion)
+      2) se consulta a la Mesa IA (Viktor = riesgo, Arthur = director) como filtro
+         extra antes de ejecutar (ver _consultar_ia_mesa):
+           APROBADA     → ejecuta a mercado
+           CONDICIONADA → se degrada a alerta visual (no ejecuta, pide confirmación)
+           RECHAZADA    → no se crea ninguna señal
+           error/IA caída → se degrada a alerta visual por precaución
+  Si señal media (score ≥ 50) → crea señal visual_only (alerta sin ejecución), sin pasar por la IA
+  Si posición abierta + señal inversa → señal de cierre automática, sin pasar por la IA
 
 REGLA FUNDAMENTAL:
-  La decisión la toma el análisis técnico de la Mesa (procesar_analisis_ticker).
+  La decisión base la toma el análisis técnico de la Mesa (procesar_analisis_ticker).
+  La Mesa IA es un filtro adicional de validación, no sustituye el análisis cuantitativo.
   El EA solo ejecuta mecánicamente lo que el sistema decide.
 ══════════════════════════════════════════════════════════════════════════════
 """
@@ -19,6 +28,7 @@ REGLA FUNDAMENTAL:
 from __future__ import annotations
 
 import logging
+import os
 import sqlite3
 import threading
 import time
@@ -52,6 +62,165 @@ TIMEFRAME_CYCLE: dict[str, int] = {
     "1D":  24 * 3600,
     "1W":  7 * 24 * 3600,
 }
+
+# ── Tamaño de posición por riesgo real de cuenta ─────────────────────────────
+# NOTA sobre precisión: no hay conversor de divisas en vivo en este backend, así
+# que el valor del pip para forex asume ~10 USD/pip en lote estándar (razonable
+# para majors cotizados en USD; en cruces no-USD puede desviarse algo). Para
+# materias primas se usa el tamaño de contrato real (oz/lote). Para acciones y
+# cripto se calcula en unidades directamente a partir del riesgo en USD.
+PIP_VALUE_STANDARD_LOT_USD = 10.0
+METAL_CONTRACT_SIZE = {"XAU": 100.0, "XAG": 5000.0}
+
+
+def _account_balance(conn: sqlite3.Connection) -> float | None:
+    """Balance real de la cuenta MT5 (tabla compartida con routers/mt5.py, mismo DB_PATH)."""
+    try:
+        row = conn.execute("SELECT balance, equity FROM account WHERE id = 1").fetchone()
+        if not row:
+            return None
+        bal = row["balance"] if row["balance"] is not None else row["equity"]
+        return float(bal) if bal else None
+    except Exception:
+        return None
+
+
+def _detectar_categoria(ticker: str) -> str:
+    """forex | metal_xau | metal_xag | crypto | equity."""
+    t = ticker.upper().replace("/", "").replace("-", "").replace("_", "")
+    if t.startswith("XAU") or t.endswith("XAU"):
+        return "metal_xau"
+    if t.startswith("XAG") or t.endswith("XAG"):
+        return "metal_xag"
+    try:
+        from routers.mt5 import detect_category
+        return detect_category(ticker)
+    except Exception:
+        return "equity"
+
+
+def calcular_tamano_posicion(
+    ticker: str,
+    entrada: float,
+    sl: float,
+    risk_pct: float,
+    balance: float | None,
+    lot_size_fijo: float | None = None,
+) -> dict:
+    """
+    Tamaño real de la posición (lotes para forex/metales, unidades para acciones/
+    cripto) a partir del % de riesgo configurado en el bot, el balance real de la
+    cuenta (heartbeat del EA) y la distancia al Stop-Loss. Si el bot tiene un lote
+    fijo configurado, ese valor manda siempre (comportamiento manual sin cambios).
+
+    Devuelve {"size": float, "unidad": "lotes"|"unidades", "categoria": str,
+              "riesgo_dinero": float|None, "nota": str}
+    """
+    categoria = _detectar_categoria(ticker)
+    unidad = "lotes" if categoria in ("forex", "metal_xau", "metal_xag") else "unidades"
+    distancia = abs(entrada - sl) if entrada is not None and sl is not None else 0.0
+
+    if lot_size_fijo:
+        return {"size": lot_size_fijo, "unidad": unidad, "categoria": categoria,
+                "riesgo_dinero": None, "nota": "lote fijo configurado por el usuario"}
+
+    if balance is None or balance <= 0:
+        return {"size": 0.01, "unidad": unidad, "categoria": categoria,
+                "riesgo_dinero": None,
+                "nota": "sin balance de cuenta (EA sin heartbeat aún) · fallback 0.01"}
+
+    riesgo_dinero = balance * (risk_pct / 100.0)
+
+    if distancia <= 0:
+        return {"size": 0.01, "unidad": unidad, "categoria": categoria,
+                "riesgo_dinero": round(riesgo_dinero, 2),
+                "nota": "distancia a SL inválida (0) · fallback 0.01"}
+
+    if categoria == "forex":
+        pip_size = 0.01 if ticker.upper().endswith("JPY") else 0.0001
+        distancia_pips = distancia / pip_size
+        valor_riesgo_por_lote = distancia_pips * PIP_VALUE_STANDARD_LOT_USD
+        lotes = riesgo_dinero / valor_riesgo_por_lote if valor_riesgo_por_lote > 0 else 0.01
+        lotes = max(0.01, min(50.0, round(lotes, 2)))
+        return {"size": lotes, "unidad": "lotes", "categoria": categoria,
+                "riesgo_dinero": round(riesgo_dinero, 2),
+                "nota": f"{distancia_pips:.1f} pips de riesgo · ~${PIP_VALUE_STANDARD_LOT_USD:.0f}/pip por lote (aprox. USD)"}
+
+    if categoria in ("metal_xau", "metal_xag"):
+        contract = METAL_CONTRACT_SIZE["XAU" if categoria == "metal_xau" else "XAG"]
+        lotes = riesgo_dinero / (distancia * contract)
+        lotes = max(0.01, min(50.0, round(lotes, 2)))
+        return {"size": lotes, "unidad": "lotes", "categoria": categoria,
+                "riesgo_dinero": round(riesgo_dinero, 2),
+                "nota": f"contrato {contract:.0f} oz/lote"}
+
+    if categoria == "crypto":
+        unidades = max(0.0001, round(riesgo_dinero / distancia, 4))
+        return {"size": unidades, "unidad": "unidades", "categoria": categoria,
+                "riesgo_dinero": round(riesgo_dinero, 2), "nota": "unidades fraccionarias"}
+
+    # equity / índice: acciones enteras
+    unidades = int(riesgo_dinero // distancia)
+    if unidades < 1:
+        unidades = 1
+        nota = "riesgo real > objetivo (1 acción ya supera el % configurado)"
+    else:
+        nota = "acciones enteras"
+    return {"size": float(unidades), "unidad": "unidades", "categoria": categoria,
+            "riesgo_dinero": round(riesgo_dinero, 2), "nota": nota}
+
+
+def _consultar_ia_mesa(ticker: str, tecnico: dict, tam: dict) -> dict:
+    """
+    Visto bueno de la Mesa IA (Viktor = riesgo, Arthur = director) antes de ejecutar
+    una señal FUERTE a mercado. Es una capa extra de validación sobre el filtro
+    cuantitativo (score/señales), que ya decidió disparar esta señal; no lo sustituye.
+
+    Devuelve {"veredicto": "aprobada"|"condicionada"|"rechazada"|"error",
+              "texto_viktor": str, "texto_arthur": str}
+    """
+    try:
+        from modulos.agentes import dictamen_viktor, dictamen_diana
+    except Exception as exc:
+        logger.warning("[BotAuto] Mesa IA no disponible: %s", exc)
+        return {"veredicto": "error", "texto_viktor": "", "texto_arthur": str(exc)}
+
+    ejec = tecnico.get("ejecucion", {}) or {}
+    datos = {
+        "accion":     tecnico.get("accion"),
+        "modalidad":  tecnico.get("modalidad", "market"),
+        "precio":     tecnico.get("precio"),
+        "entrada":    ejec.get("entrada"),
+        "sl":         ejec.get("sl"),
+        "tp1":        ejec.get("tp1"),
+        "tp2":        ejec.get("tp2"),
+        "ratio_rb":   ejec.get("ratio_rb"),
+        "riesgo_max_dinero": tam.get("riesgo_dinero"),
+        "acciones":   tam.get("size"),
+        "atr":        tecnico.get("atr"),
+        "beta":       "N/D",
+        "score":      tecnico.get("score"),
+    }
+    try:
+        texto_viktor = dictamen_viktor(ticker, datos)
+        texto_arthur = dictamen_diana(ticker, datos, {"viktor": texto_viktor})
+    except Exception as exc:
+        logger.warning("[BotAuto] Error consultando Mesa IA para %s: %s", ticker, exc)
+        return {"veredicto": "error", "texto_viktor": "", "texto_arthur": str(exc)}
+
+    texto = texto_arthur or ""
+    bloque = texto.split("Consejo de deliberación", 1)[1] if "Consejo de deliberación" in texto else texto
+    bloque_up = bloque.upper()
+    if "RECHAZADA" in bloque_up:
+        veredicto = "rechazada"
+    elif "CONDICIONADA" in bloque_up:
+        veredicto = "condicionada"
+    elif "APROBADA" in bloque_up:
+        veredicto = "aprobada"
+    else:
+        veredicto = "error"
+    return {"veredicto": veredicto, "texto_viktor": texto_viktor, "texto_arthur": texto_arthur}
+
 
 router = APIRouter(prefix="/api/bot", tags=["Bot Autónomo"])
 
@@ -89,6 +258,7 @@ def _init_db() -> None:
             last_analysis   TEXT,
             last_signal_id  TEXT,
             last_direction  TEXT,                             -- BUY | SELL | None (última dirección ejecutada)
+            exec_mode       TEXT NOT NULL DEFAULT 'semi',     -- auto | semi | manual (ver _run_bot_cycle)
             cycles          INTEGER NOT NULL DEFAULT 0,
             signals_sent    INTEGER NOT NULL DEFAULT 0,
             created_at      TEXT NOT NULL,
@@ -107,24 +277,37 @@ def _init_db() -> None:
             created_at  TEXT NOT NULL
         );
         """)
+        # Migración idempotente: añade exec_mode si la tabla ya existía de antes.
+        try:
+            conn.execute("ALTER TABLE auto_bots ADD COLUMN exec_mode TEXT NOT NULL DEFAULT 'semi'")
+        except sqlite3.OperationalError:
+            pass  # la columna ya existe
 
 
 _init_db()
 
 
 # ── Schemas ───────────────────────────────────────────────────────────────────
+EXEC_MODES = {"auto", "semi", "manual"}
+# auto   → la Mesa IA solo informa (se registra en el log), nunca bloquea ni degrada la ejecución.
+# semi   → la Mesa IA decide: APROBADA ejecuta, CONDICIONADA/fallo de IA se degrada a alerta, RECHAZADA bloquea.
+# manual → la Mesa IA solo informa, pero NUNCA se ejecuta sola: toda señal fuerte queda como alerta a confirmar.
+
+
 class BotCreate(BaseModel):
     ticker:     str
     timeframe:  str = Field("4H", description="3H | 4H | 1D | 1W")
     risk_pct:   float = Field(1.0, description="% de balance a arriesgar por operación")
     lot_size:   Optional[float] = Field(None, description="Lotes fijos (None = calculado por riesgo)")
+    exec_mode:  str = Field("semi", description="auto | semi | manual")
     magic:      int = 20250101
 
 
 class BotUpdate(BaseModel):
-    status:   Optional[str] = None   # active | paused | stopped
-    risk_pct: Optional[float] = None
-    lot_size: Optional[float] = None
+    status:     Optional[str] = None   # active | paused | stopped
+    risk_pct:   Optional[float] = None
+    lot_size:   Optional[float] = None
+    exec_mode:  Optional[str] = None   # auto | semi | manual
 
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
@@ -137,6 +320,9 @@ async def activar_bot(body: BotCreate) -> dict:
     timeframe = body.timeframe.upper().strip()
     if timeframe not in TIMEFRAME_CYCLE:
         raise HTTPException(400, f"timeframe debe ser uno de: {list(TIMEFRAME_CYCLE.keys())}")
+    exec_mode = (body.exec_mode or "semi").strip().lower()
+    if exec_mode not in EXEC_MODES:
+        raise HTTPException(400, f"exec_mode debe ser uno de: {sorted(EXEC_MODES)}")
 
     bot_id = str(uuid.uuid4())
     now    = _now()
@@ -149,16 +335,16 @@ async def activar_bot(body: BotCreate) -> dict:
         if existing:
             # Reactivar si estaba pausado
             conn.execute(
-                "UPDATE auto_bots SET status='active', timeframe=?, risk_pct=?, lot_size=?, updated_at=? WHERE id=?",
-                (timeframe, body.risk_pct, body.lot_size, now, existing["id"])
+                "UPDATE auto_bots SET status='active', timeframe=?, risk_pct=?, lot_size=?, exec_mode=?, updated_at=? WHERE id=?",
+                (timeframe, body.risk_pct, body.lot_size, exec_mode, now, existing["id"])
             )
             return {"ok": True, "bot_id": existing["id"], "action": "reactivated"}
 
         conn.execute(
             """INSERT INTO auto_bots
-               (id, ticker, timeframe, status, risk_pct, lot_size, magic, created_at, updated_at)
-               VALUES (?,?,?,?,?,?,?,?,?)""",
-            (bot_id, ticker, timeframe, "active", body.risk_pct, body.lot_size, body.magic, now, now)
+               (id, ticker, timeframe, status, risk_pct, lot_size, exec_mode, magic, created_at, updated_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?)""",
+            (bot_id, ticker, timeframe, "active", body.risk_pct, body.lot_size, exec_mode, body.magic, now, now)
         )
         _log(conn, bot_id, ticker, "analysis", f"Bot activado para {ticker} · {timeframe}")
 
@@ -188,6 +374,10 @@ async def actualizar_bot(bot_id: str, body: BotUpdate) -> dict:
             updates["risk_pct"] = body.risk_pct
         if body.lot_size is not None:
             updates["lot_size"] = body.lot_size
+        if body.exec_mode is not None:
+            if body.exec_mode not in EXEC_MODES:
+                raise HTTPException(400, f"exec_mode debe ser uno de: {sorted(EXEC_MODES)}")
+            updates["exec_mode"] = body.exec_mode
         set_clause = ", ".join(f"{k}=?" for k in updates)
         conn.execute(
             f"UPDATE auto_bots SET {set_clause} WHERE id=?",
@@ -346,6 +536,9 @@ def _run_bot_cycle(bot: dict) -> dict:
     risk_pct  = bot.get("risk_pct", 1.0)
     lot_size  = bot.get("lot_size")
     magic     = bot.get("magic", 20250101)
+    exec_mode = (bot.get("exec_mode") or "semi").strip().lower()
+    if exec_mode not in EXEC_MODES:
+        exec_mode = "semi"
     last_dir  = bot.get("last_direction")  # última dirección ejecutada (para detectar reversión)
 
     try:
@@ -385,21 +578,87 @@ def _run_bot_cycle(bot: dict) -> dict:
                 )
             return {"status": "signal_close", "signal_id": signal_id, "accion": accion, "score": score}
 
-        # ── Señal fuerte → ejecución automática real ──────────────────────────
+        # ── Señal fuerte → tamaño real por riesgo + visto bueno de la Mesa IA ──
         if score >= SCORE_FUERTE or concordantes >= SENALES_FUERTES:
-            tipo      = "market"
-            rationale = f"[Bot Auto] Señal FUERTE {accion} · score={score:.0f} · {concordantes}/4 señales concordantes"
-            signal_id = _create_mt5_signal(ticker, accion, tecnico, risk_pct, lot_size, magic, tipo, rationale)
-            result_event = "signal_auto"
-            new_dir = accion
+            ejec = tecnico.get("ejecucion", {}) or {}
+            with _db() as conn:
+                balance = _account_balance(conn)
+            tam = calcular_tamano_posicion(
+                ticker,
+                ejec.get("entrada", tecnico.get("precio")),
+                ejec.get("sl", tecnico.get("precio")),
+                risk_pct, balance, lot_size,
+            )
+            ia = _consultar_ia_mesa(ticker, tecnico, tam)
+            veredicto = ia["veredicto"]
+
+            # ── Modo AUTOMÁTICO: la IA solo informa/registra, nunca bloquea ni degrada ──
+            if exec_mode == "auto":
+                tipo = "market"
+                etiqueta_ia = {
+                    "aprobada":     "IA: APROBADA",
+                    "condicionada": "IA: CONDICIONADA (modo automático la ignora y ejecuta igualmente)",
+                    "rechazada":    "IA: RECHAZADA (modo automático la ignora y ejecuta igualmente)",
+                    "error":        "IA no disponible (modo automático ejecuta igualmente)",
+                }[veredicto]
+                rationale = (
+                    f"[Bot Auto · AUTOMÁTICO] Señal FUERTE {accion} · score={score:.0f} · {concordantes}/4 señales · "
+                    f"{etiqueta_ia} · tamaño {tam['size']} {tam['unidad']} ({tam['nota']})"
+                )
+
+            # ── Modo MANUAL: la IA informa, pero JAMÁS ejecuta sola ──────────────────
+            elif exec_mode == "manual":
+                tipo = "visual"
+                etiqueta_ia = {
+                    "aprobada":     "IA: APROBADA",
+                    "condicionada": "IA: CONDICIONADA",
+                    "rechazada":    "IA: RECHAZADA",
+                    "error":        "IA no disponible",
+                }[veredicto]
+                rationale = (
+                    f"[Bot Auto · MANUAL] Señal FUERTE {accion} · score={score:.0f} · {concordantes}/4 señales · "
+                    f"{etiqueta_ia} · requiere tu confirmación manual · tamaño propuesto {tam['size']} {tam['unidad']} ({tam['nota']})"
+                )
+
+            # ── Modo SEMI-AUTOMÁTICO (por defecto): la IA decide ────────────────────
+            else:
+                if veredicto == "rechazada":
+                    rationale = (
+                        f"[Bot Auto] Señal FUERTE {accion} RECHAZADA por la Mesa IA (Arthur) · "
+                        f"score={score:.0f} · {concordantes}/4 señales · tamaño propuesto {tam['size']} {tam['unidad']}"
+                    )
+                    with _db() as conn:
+                        _log(conn, bot_id, ticker, "ia_rechazo", (ia.get("texto_arthur") or "")[:500], score, accion)
+                        _log(conn, bot_id, ticker, "analysis", rationale, score, accion)
+                        conn.execute(
+                            "UPDATE auto_bots SET last_analysis=?, cycles=cycles+1, updated_at=? WHERE id=?",
+                            (_now(), _now(), bot_id)
+                        )
+                    return {"status": "ia_rechazada", "accion": accion, "score": score, "veredicto": veredicto}
+
+                # aprobada → ejecuta a mercado · condicionada / error de IA → se degrada a alerta visual
+                tipo = "market" if veredicto == "aprobada" else "visual"
+                etiqueta_ia = {
+                    "aprobada":     "APROBADA por la Mesa IA (Viktor/Arthur)",
+                    "condicionada": "CONDICIONADA por la Mesa IA · degradada a alerta visual, requiere confirmación manual",
+                    "error":        "Mesa IA no disponible · degradada a alerta visual por precaución",
+                }[veredicto]
+                rationale = (
+                    f"[Bot Auto] Señal FUERTE {accion} · score={score:.0f} · {concordantes}/4 señales · "
+                    f"{etiqueta_ia} · tamaño {tam['size']} {tam['unidad']} ({tam['nota']})"
+                )
+            signal_id = _create_mt5_signal(ticker, accion, tecnico, risk_pct, tam["size"], magic, tipo, rationale)
+            result_event = "signal_auto" if tipo == "market" else "signal_visual"
+            new_dir = accion if tipo == "market" else last_dir
             _notify_signal(ticker, accion, tecnico, rationale)
             with _db() as conn:
-                _log(conn, bot_id, ticker, "signal_auto", rationale, score, accion, signal_id)
+                _log(conn, bot_id, ticker, f"ia_{veredicto}", (ia.get("texto_arthur") or "")[:500], score, accion, signal_id)
+                _log(conn, bot_id, ticker, result_event, rationale, score, accion, signal_id)
                 conn.execute(
                     "UPDATE auto_bots SET last_analysis=?, last_direction=?, signals_sent=signals_sent+1, cycles=cycles+1, last_signal_id=?, updated_at=? WHERE id=?",
                     (_now(), new_dir, signal_id, _now(), bot_id)
                 )
-            return {"status": "signal_auto", "signal_id": signal_id, "accion": accion, "score": score}
+            return {"status": result_event, "signal_id": signal_id, "accion": accion, "score": score, "veredicto": veredicto, "tamano": tam}
 
         # ── Señal media → alerta visual (no ejecuta) ─────────────────────────
         if score >= SCORE_MEDIO:
@@ -470,7 +729,13 @@ def _worker_loop() -> None:
 
 # ── Arrancar worker al importar el módulo ────────────────────────────────────
 _worker_thread = threading.Thread(target=_worker_loop, daemon=True, name="BotAutoWorker")
-_worker_thread.start()
+# En despliegues con varios procesos worker (uvicorn/gunicorn -w N), pon
+# BOT_AUTO_WORKER=0 en el entorno de todos los procesos menos uno, para evitar
+# que el bot se ejecute N veces en paralelo (señales/operaciones duplicadas).
+if os.getenv("BOT_AUTO_WORKER", "1").strip() != "0":
+    _worker_thread.start()
+else:
+    logger.warning("[BotAuto] Worker NO iniciado en este proceso (BOT_AUTO_WORKER=0).")
 
 # ── Endpoint: señales activas del screener para app móvil ───────────────────
 

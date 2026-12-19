@@ -6,6 +6,7 @@ import {
   type FilterVariant,
   type SignalTiming,
   type SupertrendState,
+  type Timeframe,
   type UniverseAsset,
 } from "@/lib/mockScreenerData";
 import { ANY } from "@/lib/screenerFilterOptions";
@@ -723,7 +724,8 @@ export function createPattern(pattern: ChartPattern): PatternModule {
   };
 }
 
-const TIMEFRAME_RANK: Record<ScreenerScanTimeframe, number> = {
+const TIMEFRAME_RANK: Record<Timeframe | ScreenerScanTimeframe, number> = {
+  "1H": 1,
   "3H": 1.5,
   "4H": 2,
   "6H": 2.25,

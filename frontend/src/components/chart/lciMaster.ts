@@ -197,7 +197,7 @@ export const LCI_MENU_GROUPS: LciMenuGroup[] = [
   {
     id: "community",
     label: "Community",
-    family: "community",
+    family: "community" as LciFamily,
     items: indicatorRegistry.filter((entry) => entry.group === "community").map(menuItem),
   },
 ].filter((group) => group.items.length > 0);

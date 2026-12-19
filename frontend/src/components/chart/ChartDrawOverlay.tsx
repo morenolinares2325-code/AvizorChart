@@ -52,6 +52,10 @@ interface ChartDrawOverlayProps {
   values?: OhlcBar[];
   dates?: string[];
   scheme?: "dark" | "light";
+  /** 0 = sin límite (comportamiento previo), o un tope real de refrescos/seg para esta capa. */
+  fpsLimit?: 0 | 60 | 120;
+  /** Nitidez de los trazos de dibujo: "crispEdges" rinde más barato, "geometricPrecision" se ve más suave. */
+  shapeRendering?: "crispEdges" | "geometricPrecision";
 }
 
 interface PaintInputs {
@@ -160,6 +164,8 @@ export function ChartDrawOverlay({
   values,
   dates,
   scheme = "dark",
+  fpsLimit = 0,
+  shapeRendering = "geometricPrecision",
 }: ChartDrawOverlayProps) {
   const [draft, setDraft] = useState<UserDrawing | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -284,14 +290,19 @@ export function ChartDrawOverlay({
   // Cambios que no emiten evento (escala de precio, arrastre vertical): comprobar cada frame.
   useEffect(() => {
     let frame = 0;
-    const loop = () => {
-      paint();
+    const minInterval = fpsLimit ? 1000 / fpsLimit : 0;
+    let last = 0;
+    const loop = (now: number) => {
+      if (!minInterval || now - last >= minInterval) {
+        last = now;
+        paint();
+      }
       frame = window.requestAnimationFrame(loop);
     };
     frame = window.requestAnimationFrame(loop);
     return () => window.cancelAnimationFrame(frame);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [fpsLimit]);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -769,8 +780,9 @@ export function ChartDrawOverlay({
     }
     const boxMove = boxMoveRef.current;
     if (boxMove) {
+      if (!chart) return;
       // Delta en píxeles brutos respecto al inicio del drag (sin snap de imán)
-      const dragRect = chart?.getDom().getBoundingClientRect();
+      const dragRect = chart.getDom().getBoundingClientRect();
       if (!dragRect) return;
       const curX = event.clientX - dragRect.left;
       const curY = event.clientY - dragRect.top;
@@ -949,6 +961,7 @@ export function ChartDrawOverlay({
           pointerEvents: overlayCapturesPointer ? "auto" : "none",
           cursor:
             tool === "cursor" && priceScaleHover ? "ns-resize" : cursorForTool(tool, locked),
+          shapeRendering,
         }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}

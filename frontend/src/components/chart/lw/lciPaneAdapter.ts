@@ -7,7 +7,11 @@ import { DEFAULT_CHART_THEME } from "@/components/chart/chartVisualTheme";
 import type { IndicatorId } from "@/components/chart/chartTypes";
 import type { LwBar } from "@/components/chart/lw/engine";
 import { lciEntry } from "@/components/chart/lciMaster";
-import { isMaCrossIndicator, withMaCrossCircleMarkers } from "@/components/chart/lw/lciMaCrossMarkers";
+import {
+  isMaCrossIndicator,
+  withMaCrossCircleMarkers,
+  type LciCalcResultLike,
+} from "@/components/chart/lw/lciMaCrossMarkers";
 import { is24HourVolumeIndicator, with24HourVolumeBarColors } from "@/components/chart/lw/lci24HourVolume";
 
 export interface LciPaneView {
@@ -100,7 +104,18 @@ type PlotRenderOverride = {
   color?: string;
   lineWidth?: number;
   visible?: boolean;
-  style?: string;
+  style?:
+    | "area"
+    | "line"
+    | "cross"
+    | "histogram"
+    | "columns"
+    | "areabr"
+    | "stepline"
+    | "circles"
+    | "steplinebr"
+    | "linebr"
+    | "stepline_diamond";
 };
 
 function plotOverrides(entry: IndicatorRegistryEntry, id: IndicatorId, settings: IndicatorSettingsMap) {
@@ -220,7 +235,7 @@ export function syncLciIndicators(
       slot.pane = pane;
     }
     const inputs = inputsFor(entry, raw, settings);
-    let result: { plots?: Record<string, Array<{ value?: number }>>; markers?: unknown[] };
+    let result: LciCalcResultLike;
     try {
       result = entry.calculate(data, inputs) as typeof result;
     } catch {

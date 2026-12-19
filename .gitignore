@@ -21,3 +21,7 @@ _backup_*/
 # Otros
 .DS_Store
 *.log
+backend/backups/
+backend/logs/
+frontend/tsconfig.tsbuildinfo
+*.bak_v*

@@ -85,13 +85,22 @@ function volumeHistogramPriceFormat(
 }
 
 function volumeHistAutoscale(data: OverlaySpec["data"], sensitivity = 1) {
+  // Igual que TradingView: la escala del volumen se recalcula sobre el rango
+  // VISIBLE (no sobre todo el histórico), así los días normales no se ven
+  // aplastados por unos pocos picos lejanos fuera de pantalla.
   const nums = data.map((row) => row.value).filter((value): value is number => Number.isFinite(value));
-  const max = nums.length ? Math.max(...nums) : 1;
-  const headroom = Math.max(max * 0.05, 1);
+  const fallbackMax = nums.length ? Math.max(...nums) : 1;
   const gain = clampVolumeSensitivity(sensitivity);
-  return () => ({
-    priceRange: { minValue: 0, maxValue: (max + headroom) / gain },
-  });
+  return (original: () => { priceRange: { minValue: number; maxValue: number } } | null) => {
+    const base = original();
+    const visibleMax = base && Number.isFinite(base.priceRange.maxValue) && base.priceRange.maxValue > 0
+      ? base.priceRange.maxValue
+      : fallbackMax;
+    const headroom = Math.max(visibleMax * 0.05, 1);
+    return {
+      priceRange: { minValue: 0, maxValue: (visibleMax + headroom) / gain },
+    };
+  };
 }
 
 function evalPineBuilt(item: BuiltIndicator, ohlc: OhlcBar[], volumes: number[]): Array<number | null> {

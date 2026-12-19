@@ -55,3 +55,8 @@ export function applyLeagueIvoryChrome(base: ChartVisualTheme): ChartVisualTheme
     crosshairColor: "rgba(200, 151, 42, 0.5)",
   };
 }
+
+/** Alias genérico: el chroma marfil de applyLeagueIvoryChrome se reutiliza
+ * en cualquier pantalla de terminal (.avizor-terminal) que deba coincidir
+ * con el tema marfil del resto de la web (Academia, etc.). */
+export const applyIvoryChrome = applyLeagueIvoryChrome;

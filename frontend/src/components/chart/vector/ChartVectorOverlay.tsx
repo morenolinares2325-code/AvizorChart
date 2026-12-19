@@ -23,6 +23,10 @@ interface ChartVectorOverlayProps {
   patterns?: PatternOverlay[];
   vectors?: ChartVectorPrimitive[];
   viewTick?: number;
+  /** 0 = sin límite (comportamiento previo), o un tope real de refrescos/seg para esta capa. */
+  fpsLimit?: 0 | 60 | 120;
+  /** Nitidez de los trazos (soportes/resistencias, patrones): "crispEdges" rinde más barato. */
+  shapeRendering?: "crispEdges" | "geometricPrecision";
 }
 
 interface PaintState {
@@ -55,6 +59,8 @@ export function ChartVectorOverlay({
   patterns = [],
   vectors,
   viewTick = 0,
+  fpsLimit = 0,
+  shapeRendering = "geometricPrecision",
 }: ChartVectorOverlayProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const layerRef = useRef<SVGGElement>(null);
@@ -186,14 +192,19 @@ export function ChartVectorOverlay({
 
   useEffect(() => {
     let frame = 0;
-    const loop = () => {
-      paint();
+    const minInterval = fpsLimit ? 1000 / fpsLimit : 0;
+    let last = 0;
+    const loop = (now: number) => {
+      if (!minInterval || now - last >= minInterval) {
+        last = now;
+        paint();
+      }
       frame = window.requestAnimationFrame(loop);
     };
     frame = window.requestAnimationFrame(loop);
     return () => window.cancelAnimationFrame(frame);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [fpsLimit]);
 
   return (
     <div
@@ -202,7 +213,7 @@ export function ChartVectorOverlay({
       data-engine="vector-overlay"
       aria-hidden
     >
-      <svg className="absolute inset-0 h-full w-full">
+      <svg className="absolute inset-0 h-full w-full" style={{ shapeRendering }}>
         <g ref={layerRef} />
       </svg>
     </div>

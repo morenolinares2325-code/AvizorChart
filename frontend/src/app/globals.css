@@ -1504,6 +1504,43 @@ article.group.avizor-card-gold-metal:hover::after {
   opacity: 0.5;
 }
 
+/* Variante clara genérica de la galleta gris metal, para secciones ya
+ * migradas al marfil (Academia, etc.) sin tocar .avizor-card-grey-metal
+ * base, que otras pantallas (p.ej. el propio banner del Sensei sin esta
+ * clase) siguen usando oscura. */
+.avizor-card-grey-metal.avizor-card-light {
+  border: 1px solid #ddd8c4;
+  background: linear-gradient(158deg, #fdf9f3 0%, #f3f0e6 42%, #ede8dd 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    inset 0 -1px 0 rgba(138, 122, 96, 0.08),
+    0 10px 28px rgba(138, 122, 96, 0.12);
+}
+
+.avizor-card-grey-metal.avizor-card-light::after {
+  background: linear-gradient(
+    145deg,
+    rgba(196, 148, 48, 0.4) 0%,
+    rgba(221, 216, 196, 0.7) 18%,
+    rgba(253, 249, 243, 0.4) 38%,
+    rgba(221, 216, 196, 0.55) 55%,
+    rgba(180, 160, 110, 0.4) 78%,
+    rgba(150, 120, 60, 0.4) 100%
+  );
+  opacity: 0.5;
+}
+
+/* Banner del Sensei en claro: el texto blanco forzado (pensado para fondo
+ * oscuro) pasa a oscuro cuando el banner lleva la variante .avizor-card-light. */
+.avizor-sensei-banner.avizor-card-light .avizor-sensei-copy {
+  color: #2a2418 !important;
+  text-shadow: none;
+}
+
+.avizor-sensei-banner.avizor-card-light .avizor-sensei-copy--label {
+  color: #8a7a60 !important;
+}
+
 /* Academia — banner Profesor Agente (texto siempre legible) */
 .avizor-sensei-banner .avizor-sensei-copy {
   color: #ffffff !important;
@@ -2439,8 +2476,8 @@ body:has(.avizor-terminal[data-chrome-frame]) [data-avizor-immersive-mark]:hover
   min-width: 11.5rem;
   padding: 0.65rem 1.1rem;
   border-radius: 0.75rem;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  background: rgba(36, 36, 56, 0.65);
+  border: 1px solid rgba(221, 216, 196, 0.6);
+  background: rgba(243, 240, 230, 0.7);
   transition:
     color 0.2s ease,
     background 0.22s ease,
@@ -2507,74 +2544,68 @@ body:has(.avizor-terminal[data-chrome-frame]) [data-avizor-immersive-mark]:hover
 }
 
 .avizor-profile-nav-tab[data-profile-tab="cuenta"][data-active="true"] {
-  border-color: rgba(167, 139, 250, 0.75);
+  border-color: rgba(196, 148, 48, 0.6);
   background: linear-gradient(
     135deg,
-    rgba(91, 33, 182, 0.55) 0%,
-    rgba(139, 92, 246, 0.35) 45%,
-    rgba(59, 47, 120, 0.6) 100%
+    rgba(232, 184, 75, 0.3) 0%,
+    rgba(243, 240, 230, 0.92) 55%,
+    rgba(221, 216, 196, 0.5) 100%
   );
   box-shadow:
-    inset 0 1px 0 rgba(221, 214, 254, 0.22),
-    0 0 20px rgba(139, 92, 246, 0.45),
-    0 0 40px rgba(124, 58, 237, 0.2);
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    0 0 16px rgba(200, 151, 42, 0.18);
 }
 
 .avizor-profile-nav-tab[data-profile-tab="cuenta"][data-active="true"] .avizor-profile-nav-tab__icon {
-  color: rgb(216 180 254);
-  filter: drop-shadow(0 0 6px rgba(192, 132, 252, 0.85));
+  color: #a9790f;
 }
 
 .avizor-profile-nav-tab[data-profile-tab="cuenta"][data-active="true"] .avizor-profile-nav-tab__title {
-  color: rgb(250 245 255);
-  text-shadow: 0 0 14px rgba(192, 132, 252, 0.45);
+  color: #2a2418;
 }
 
 .avizor-profile-nav-tab[data-profile-tab="cuenta"][data-active="true"] .avizor-profile-nav-tab__hint {
-  color: rgba(221, 214, 254, 0.75);
+  color: #8a7a60;
 }
 
 .avizor-profile-nav-tab[data-profile-tab="cuenta"][data-active="false"] {
-  border-color: rgba(139, 92, 246, 0.22);
-  background: linear-gradient(145deg, rgba(76, 29, 149, 0.12), rgba(46, 46, 72, 0.85));
+  border-color: rgba(196, 148, 48, 0.2);
+  background: linear-gradient(145deg, rgba(232, 184, 75, 0.08), rgba(243, 240, 230, 0.6));
 }
 
 .avizor-profile-nav-tab[data-profile-tab="cuenta"][data-active="false"]:hover {
-  border-color: rgba(167, 139, 250, 0.5);
-  background: linear-gradient(145deg, rgba(124, 58, 237, 0.22), rgba(46, 46, 72, 0.9));
-  box-shadow: 0 0 16px rgba(139, 92, 246, 0.25);
+  border-color: rgba(196, 148, 48, 0.45);
+  background: linear-gradient(145deg, rgba(232, 184, 75, 0.16), rgba(243, 240, 230, 0.7));
+  box-shadow: 0 0 10px rgba(200, 151, 42, 0.12);
 }
 
 .avizor-profile-nav-tab[data-profile-tab="cuenta"][data-active="false"] .avizor-profile-nav-tab__icon {
-  color: rgb(167 139 250);
+  color: rgba(170, 130, 40, 0.75);
 }
 
 .avizor-profile-nav-tab[data-profile-tab="conexion"][data-active="true"] {
-  border-color: rgba(52, 211, 153, 0.8);
+  border-color: rgba(16, 185, 129, 0.55);
   background: linear-gradient(
     135deg,
-    rgba(4, 120, 87, 0.55) 0%,
-    rgba(16, 185, 129, 0.32) 48%,
-    rgba(6, 78, 59, 0.55) 100%
+    rgba(16, 185, 129, 0.2) 0%,
+    rgba(243, 240, 230, 0.92) 55%,
+    rgba(209, 250, 229, 0.45) 100%
   );
   box-shadow:
-    inset 0 1px 0 rgba(167, 243, 208, 0.22),
-    0 0 20px rgba(16, 185, 129, 0.45),
-    0 0 40px rgba(0, 255, 135, 0.15);
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    0 0 16px rgba(16, 185, 129, 0.18);
 }
 
 .avizor-profile-nav-tab[data-profile-tab="conexion"][data-active="true"] .avizor-profile-nav-tab__icon {
-  color: rgb(110 231 183);
-  filter: drop-shadow(0 0 6px rgba(52, 211, 153, 0.85));
+  color: #047857;
 }
 
 .avizor-profile-nav-tab[data-profile-tab="conexion"][data-active="true"] .avizor-profile-nav-tab__title {
-  color: rgb(236 253 245);
-  text-shadow: 0 0 14px rgba(52, 211, 153, 0.4);
+  color: #1f4d3d;
 }
 
 .avizor-profile-nav-tab[data-profile-tab="conexion"][data-active="true"] .avizor-profile-nav-tab__hint {
-  color: rgba(167, 243, 208, 0.8);
+  color: #4d8a6e;
 }
 
 .avizor-profile-nav-tab[data-profile-tab="conexion"] {
@@ -2582,69 +2613,107 @@ body:has(.avizor-terminal[data-chrome-frame]) [data-avizor-immersive-mark]:hover
 }
 
 .avizor-profile-nav-tab[data-profile-tab="conexion"][data-active="false"] {
-  border-color: rgba(16, 185, 129, 0.25);
-  background: linear-gradient(145deg, rgba(6, 95, 70, 0.14), rgba(46, 46, 72, 0.85));
+  border-color: rgba(16, 185, 129, 0.2);
+  background: linear-gradient(145deg, rgba(16, 185, 129, 0.07), rgba(243, 240, 230, 0.6));
 }
 
 .avizor-profile-nav-tab[data-profile-tab="conexion"][data-active="false"]:hover {
-  border-color: rgba(52, 211, 153, 0.55);
-  background: linear-gradient(145deg, rgba(5, 150, 105, 0.25), rgba(46, 46, 72, 0.9));
-  box-shadow: 0 0 16px rgba(16, 185, 129, 0.28);
+  border-color: rgba(16, 185, 129, 0.4);
+  background: linear-gradient(145deg, rgba(16, 185, 129, 0.14), rgba(243, 240, 230, 0.7));
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.12);
 }
 
 .avizor-profile-nav-tab[data-profile-tab="conexion"][data-active="false"] .avizor-profile-nav-tab__icon {
-  color: rgb(52 211 153);
+  color: rgba(5, 150, 105, 0.7);
 }
 
 .avizor-profile-nav-tab[data-profile-tab="admin"][data-active="true"] {
-  border-color: rgba(251, 191, 36, 0.85);
+  border-color: rgba(245, 158, 11, 0.6);
   background: linear-gradient(
     135deg,
-    rgba(146, 64, 14, 0.55) 0%,
-    rgba(217, 119, 6, 0.38) 48%,
-    rgba(92, 45, 8, 0.55) 100%
+    rgba(251, 191, 36, 0.24) 0%,
+    rgba(243, 240, 230, 0.92) 55%,
+    rgba(254, 243, 199, 0.5) 100%
   );
   box-shadow:
-    inset 0 1px 0 rgba(254, 243, 199, 0.22),
-    0 0 20px rgba(251, 191, 36, 0.45),
-    0 0 36px rgba(245, 158, 11, 0.22);
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    0 0 16px rgba(245, 158, 11, 0.2);
 }
 
 .avizor-profile-nav-tab[data-profile-tab="admin"][data-active="true"] .avizor-profile-nav-tab__icon {
-  color: rgb(253 224 71);
-  filter: drop-shadow(0 0 6px rgba(251, 191, 36, 0.85));
+  color: #92650e;
 }
 
 .avizor-profile-nav-tab[data-profile-tab="admin"][data-active="true"] .avizor-profile-nav-tab__title {
-  color: rgb(255 251 235);
-  text-shadow: 0 0 14px rgba(251, 191, 36, 0.4);
+  color: #2a2418;
 }
 
 .avizor-profile-nav-tab[data-profile-tab="admin"][data-active="true"] .avizor-profile-nav-tab__hint {
-  color: rgba(254, 243, 199, 0.8);
+  color: #8a7a60;
 }
 
 .avizor-profile-nav-tab[data-profile-tab="admin"][data-active="false"] {
-  border-color: rgba(245, 158, 11, 0.35);
-  background: linear-gradient(145deg, rgba(146, 64, 14, 0.18), rgba(46, 46, 72, 0.85));
+  border-color: rgba(245, 158, 11, 0.22);
+  background: linear-gradient(145deg, rgba(251, 191, 36, 0.09), rgba(243, 240, 230, 0.6));
 }
 
 .avizor-profile-nav-tab[data-profile-tab="admin"][data-active="false"]:hover {
-  border-color: rgba(251, 191, 36, 0.55);
-  background: linear-gradient(145deg, rgba(180, 83, 9, 0.28), rgba(46, 46, 72, 0.9));
-  box-shadow: 0 0 16px rgba(245, 158, 11, 0.28);
+  border-color: rgba(245, 158, 11, 0.45);
+  background: linear-gradient(145deg, rgba(251, 191, 36, 0.18), rgba(243, 240, 230, 0.7));
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.14);
 }
 
 .avizor-profile-nav-tab[data-profile-tab="admin"][data-active="false"] .avizor-profile-nav-tab__icon {
-  color: rgb(251 191 36);
+  color: rgba(180, 120, 10, 0.8);
 }
 
 .avizor-profile-nav-tab[data-active="false"] .avizor-profile-nav-tab__title {
-  color: rgb(228 228 236);
+  color: #4a4030;
 }
 
 .avizor-profile-nav-tab[data-active="false"] .avizor-profile-nav-tab__hint {
-  color: rgb(113 113 122);
+  color: #8a7a60;
+}
+
+/* Perfil — pestaña Cuenta Trading (variante dorada/azul, faltaba) */
+.avizor-profile-nav-tab[data-profile-tab="trading"][data-active="true"] {
+  border-color: rgba(26, 86, 160, 0.55);
+  background: linear-gradient(
+    135deg,
+    rgba(26, 86, 160, 0.2) 0%,
+    rgba(243, 240, 230, 0.92) 55%,
+    rgba(209, 228, 250, 0.45) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    0 0 16px rgba(26, 86, 160, 0.18);
+}
+
+.avizor-profile-nav-tab[data-profile-tab="trading"][data-active="true"] .avizor-profile-nav-tab__icon {
+  color: #1a56a0;
+}
+
+.avizor-profile-nav-tab[data-profile-tab="trading"][data-active="true"] .avizor-profile-nav-tab__title {
+  color: #15325a;
+}
+
+.avizor-profile-nav-tab[data-profile-tab="trading"][data-active="true"] .avizor-profile-nav-tab__hint {
+  color: #3d6a9c;
+}
+
+.avizor-profile-nav-tab[data-profile-tab="trading"][data-active="false"] {
+  border-color: rgba(26, 86, 160, 0.2);
+  background: linear-gradient(145deg, rgba(26, 86, 160, 0.07), rgba(243, 240, 230, 0.6));
+}
+
+.avizor-profile-nav-tab[data-profile-tab="trading"][data-active="false"]:hover {
+  border-color: rgba(26, 86, 160, 0.4);
+  background: linear-gradient(145deg, rgba(26, 86, 160, 0.14), rgba(243, 240, 230, 0.7));
+  box-shadow: 0 0 10px rgba(26, 86, 160, 0.12);
+}
+
+.avizor-profile-nav-tab[data-profile-tab="trading"][data-active="false"] .avizor-profile-nav-tab__icon {
+  color: rgba(26, 86, 160, 0.75);
 }
 
 @keyframes mk-fatality-pop {

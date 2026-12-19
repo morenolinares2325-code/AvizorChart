@@ -2,7 +2,7 @@
 Auth router: registro, login, logout, /me, subida de foto de perfil.
 JWT con python-jose. Tokens en cookies httpOnly.
 """
-import os, shutil
+import os, shutil, secrets, logging
 from pathlib import Path
 from datetime import datetime, timedelta
 from typing import Optional
@@ -22,9 +22,19 @@ from routers.db_users import (
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 # ── Configuración JWT ────────────────────────────────────────────────────────
-SECRET_KEY  = os.getenv("JWT_SECRET", "avizor-super-secret-change-in-production-2025")
+SECRET_KEY = os.getenv("JWT_SECRET")
+if not SECRET_KEY:
+    logging.getLogger(__name__).critical(
+        "[Seguridad] JWT_SECRET no definido en backend/.env: usando una clave "
+        "temporal generada al vuelo (las sesiones se invalidarán en cada reinicio). "
+        "Define JWT_SECRET en backend/.env con un valor aleatorio largo antes de "
+        "pasar a producción."
+    )
+    SECRET_KEY = secrets.token_hex(32)
 ALGORITHM   = "HS256"
 TOKEN_HOURS = 24 * 7   # 7 días
+# En producción (dominio con HTTPS) define COOKIE_SECURE=true en backend/.env
+_COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").strip().lower() == "true"
 
 UPLOAD_DIR = Path(__file__).resolve().parent.parent / "data" / "avatars"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
@@ -150,7 +160,7 @@ def verify_email(token: str, response: Response):
     jwt_token = _make_token(user["id"])
     response.set_cookie(
         "avizor_token", jwt_token,
-        httponly=True, samesite="lax", secure=False,
+        httponly=True, samesite="lax", secure=_COOKIE_SECURE,
         max_age=TOKEN_HOURS * 3600
     )
     return {
@@ -171,7 +181,7 @@ def login(body: LoginBody, response: Response):
     token = _make_token(user["id"])
     response.set_cookie(
         "avizor_token", token,
-        httponly=True, samesite="lax", secure=False,
+        httponly=True, samesite="lax", secure=_COOKIE_SECURE,
         max_age=TOKEN_HOURS * 3600
     )
     sub = get_subscription(user["id"])
@@ -271,7 +281,7 @@ def dev_autologin(response: Response):
     token = _make_token(user["id"])
     response.set_cookie(
         "avizor_token", token,
-        httponly=True, samesite="lax", secure=False,
+        httponly=True, samesite="lax", secure=_COOKIE_SECURE,
         max_age=TOKEN_HOURS * 3600
     )
     sub = get_subscription(user["id"])

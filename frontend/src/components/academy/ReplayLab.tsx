@@ -28,6 +28,7 @@ import {
   type ChartVisualTheme,
 } from "@/components/chart/chartVisualTheme";
 import type { TradeChartMarker } from "@/components/chart/lw/trade";
+import { applyIvoryChrome } from "@/lib/mkArenaVisualTheme";
 import { fetchCandles, type CandlePayload, type ChartInterval } from "@/lib/marketApi";
 import { findAsset } from "@/lib/mockScreenerData";
 import {
@@ -131,7 +132,7 @@ export function ReplayLab() {
   const [userDrawings, setUserDrawings] = useState<UserDrawing[]>([]);
   const [autoSR, setAutoSR] = useState<AutoSROptions>({ horizontal: false, diagonal: false });
   const [theme, setTheme] = useState<ChartVisualTheme>(() =>
-    normalizeChartTheme({ ...DEFAULT_CHART_THEME, scheme: "dark" }),
+    normalizeChartTheme(applyIvoryChrome({ ...DEFAULT_CHART_THEME, scheme: "dark" })),
   );
   const positionRef = useRef(position);
   positionRef.current = position;
@@ -667,14 +668,14 @@ export function ReplayLab() {
               onToggleFavorite={onToggleFavorite}
             />
           ) : (
-            <div className="flex h-full items-center justify-center font-mono text-xs text-zinc-500">
+            <div className="flex h-full items-center justify-center font-mono text-xs text-[#8a7a60]">
               {error ?? "Cargando histórico…"}
             </div>
           )}
         </div>
 
-        <aside className="flex w-[300px] shrink-0 flex-col gap-2 overflow-y-auto border-l border-[#ddd8c4]/40 bg-gradient-to-b from-[#2a2a42] to-[#222238] p-2">
-          <div className={`relative shrink-0 overflow-hidden rounded-2xl p-3.5 ${CARD_GREY_METAL}`}>
+        <aside className="flex w-[300px] shrink-0 flex-col gap-2 overflow-y-auto border-l border-[#ddd8c4]/40 bg-gradient-to-b from-[#fdf9f3] to-[#f3f0e6] p-2">
+          <div className={`avizor-card-light relative shrink-0 overflow-hidden rounded-2xl p-3.5 ${CARD_GREY_METAL}`}>
             <p className="relative z-[2] font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-[#2a2418]">
               Balance
             </p>
@@ -683,19 +684,19 @@ export function ReplayLab() {
             >
               {equity.toFixed(2)}
             </p>
-            <p className="relative z-[2] mt-1 font-mono text-[11px] font-semibold uppercase tracking-wide text-zinc-200">
+            <p className="relative z-[2] mt-1 font-mono text-[11px] font-semibold uppercase tracking-wide text-[#8a7a60]">
               Cuenta simulada
             </p>
             <div className="relative z-[2] mt-3 grid grid-cols-2 gap-2 font-mono text-[11px]">
-              <p className="text-zinc-300">
-                Realizado <span className="font-semibold text-zinc-50">{balance.toFixed(2)}</span>
+              <p className="text-[#8a7a60]">
+                Realizado <span className="font-semibold text-[#2a2418]">{balance.toFixed(2)}</span>
               </p>
               <p className={floating >= 0 ? "font-semibold text-emerald-300" : "font-semibold text-rose-300"}>
                 Flotante {floating >= 0 ? "+" : ""}
                 {floating.toFixed(2)}
               </p>
             </div>
-            <p className="relative z-[2] mt-2 font-mono text-[11px] font-medium text-zinc-100">
+            <p className="relative z-[2] mt-2 font-mono text-[11px] font-medium text-[#2a2418]">
               {ticker} · {interval}
               {position ? (
                 <span className="text-amber-200/95"> · {position.side.toUpperCase()} abierta</span>
@@ -703,13 +704,13 @@ export function ReplayLab() {
             </p>
           </div>
 
-          <div className={`relative min-h-0 flex-1 space-y-2 overflow-y-auto rounded-2xl p-3.5 ${CARD_GREY_METAL}`}>
-            <p className="relative z-[2] font-mono text-[10px] font-medium leading-relaxed text-zinc-100">
-              Pulsa <span className="text-amber-100/95">BUY/SELL</span> para SL/TP automáticos en el gráfico (arrástralos
+          <div className={`avizor-card-light relative min-h-0 flex-1 space-y-2 overflow-y-auto rounded-2xl p-3.5 ${CARD_GREY_METAL}`}>
+            <p className="relative z-[2] font-mono text-[10px] font-medium leading-relaxed text-[#2a2418]">
+              Pulsa <span className="text-[#8a5a10] font-semibold">BUY/SELL</span> para SL/TP automáticos en el gráfico (arrástralos
               con el ratón). El maestro reacciona a volumen, estructura y riesgo.
             </p>
             <div className="relative z-[2] grid grid-cols-2 gap-2">
-              <label className="block font-mono text-[10px] font-semibold uppercase tracking-wide text-zinc-300">
+              <label className="block font-mono text-[10px] font-semibold uppercase tracking-wide text-[#8a7a60]">
                 Tamaño
                 <input
                   type="number"
@@ -717,21 +718,21 @@ export function ReplayLab() {
                   step={1}
                   value={qty}
                   onChange={(event) => setQty(Number(event.target.value) || 1)}
-                  className="mt-1 h-8 w-full rounded-lg border border-[#ddd8c4]/45 bg-[#161622]/90 px-2 font-mono text-[12px] font-medium text-zinc-50 outline-none focus:border-amber-400/45"
+                  className="mt-1 h-8 w-full rounded-lg border border-[#ddd8c4]/45 bg-[var(--background)] px-2 font-mono text-[12px] font-medium text-[#2a2418] outline-none focus:border-amber-400/45"
                 />
               </label>
-              <label className="block font-mono text-[10px] font-semibold uppercase tracking-wide text-zinc-300">
+              <label className="block font-mono text-[10px] font-semibold uppercase tracking-wide text-[#8a7a60]">
                 Unidad
                 <select
                   value={unit}
                   onChange={(event) => setUnit(event.target.value as SizeUnit)}
-                  className="mt-1 h-8 w-full rounded-lg border border-[#ddd8c4]/45 bg-[#161622]/90 px-1 text-[11px] font-medium text-zinc-50 outline-none focus:border-amber-400/45"
+                  className="mt-1 h-8 w-full rounded-lg border border-[#ddd8c4]/45 bg-[var(--background)] px-1 text-[11px] font-medium text-[#2a2418] outline-none focus:border-amber-400/45"
                 >
                   <option value="shares">Acciones</option>
                   <option value="lots">Lotes (×100)</option>
                 </select>
               </label>
-              <label className="block font-mono text-[10px] font-semibold uppercase tracking-wide text-zinc-300">
+              <label className="block font-mono text-[10px] font-semibold uppercase tracking-wide text-[#8a7a60]">
                 <span className="mb-1 flex items-center justify-between gap-1">
                   Stop Loss
                   <LevelToggle label="SL" active={slEnabled} onToggle={() => setSlEnabled((v) => !v)} tone="sl" />
@@ -741,10 +742,10 @@ export function ReplayLab() {
                   onChange={(event) => handleSlInput(event.target.value)}
                   disabled={!slEnabled}
                   placeholder={slPlaceholder ?? (last ? fmtPx(last * 0.98) : "precio")}
-                  className="mt-1 h-8 w-full rounded-lg border border-rose-400/40 bg-[#161622]/90 px-2 font-mono text-[12px] font-medium text-zinc-50 outline-none placeholder:text-zinc-500 focus:border-rose-400/55 disabled:opacity-40"
+                  className="mt-1 h-8 w-full rounded-lg border border-rose-400/40 bg-[var(--background)] px-2 font-mono text-[12px] font-medium text-[#2a2418] outline-none placeholder:text-[#8a7a60] focus:border-rose-400/55 disabled:opacity-40"
                 />
               </label>
-              <label className="block font-mono text-[10px] font-semibold uppercase tracking-wide text-zinc-300">
+              <label className="block font-mono text-[10px] font-semibold uppercase tracking-wide text-[#8a7a60]">
                 <span className="mb-1 flex items-center justify-between gap-1">
                   Take Profit
                   <LevelToggle label="TP" active={tpEnabled} onToggle={() => setTpEnabled((v) => !v)} tone="tp" />
@@ -754,7 +755,7 @@ export function ReplayLab() {
                   onChange={(event) => handleTpInput(event.target.value)}
                   disabled={!tpEnabled}
                   placeholder={tpPlaceholder ?? (last ? fmtPx(last * 1.04) : "precio")}
-                  className="mt-1 h-8 w-full rounded-lg border border-emerald-400/40 bg-[#161622]/90 px-2 font-mono text-[12px] font-medium text-zinc-50 outline-none placeholder:text-zinc-500 focus:border-emerald-400/55 disabled:opacity-40"
+                  className="mt-1 h-8 w-full rounded-lg border border-emerald-400/40 bg-[var(--background)] px-2 font-mono text-[12px] font-medium text-[#2a2418] outline-none placeholder:text-[#8a7a60] focus:border-emerald-400/55 disabled:opacity-40"
                 />
               </label>
             </div>
@@ -762,7 +763,7 @@ export function ReplayLab() {
               <button
                 type="button"
                 onClick={presetSlTp}
-                className="relative z-[2] w-full rounded-lg border border-[#ddd8c4]/45 bg-black/20 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-zinc-200 hover:border-amber-400/40 hover:text-amber-100"
+                className="relative z-[2] w-full rounded-lg border border-[#ddd8c4]/45 bg-[var(--panel)] py-1.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-[#2a2418] hover:border-amber-400/40 hover:text-[#8a5a10]"
               >
                 Restaurar SL/TP sugeridos (−2% / +4%)
               </button>
@@ -771,14 +772,14 @@ export function ReplayLab() {
               <button
                 type="button"
                 onClick={applyBoxPlanToInputs}
-                className="relative z-[2] w-full rounded-lg border border-[#ddd8c4]/45 bg-black/20 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-zinc-200 hover:border-amber-400/40 hover:text-amber-100"
+                className="relative z-[2] w-full rounded-lg border border-[#ddd8c4]/45 bg-[var(--panel)] py-1.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-[#2a2418] hover:border-amber-400/40 hover:text-[#8a5a10]"
               >
                 Copiar SL/TP desde caja del gráfico
               </button>
             ) : null}
             {risk != null && last ? (
-              <p className="relative z-[2] font-mono text-[10px] text-zinc-200">
-                Riesgo ≈ <span className="font-semibold text-zinc-50">{risk.toFixed(2)}</span> (
+              <p className="relative z-[2] font-mono text-[10px] text-[#2a2418]">
+                Riesgo ≈ <span className="font-semibold text-[#2a2418]">{risk.toFixed(2)}</span> (
                 {((risk / START_BALANCE) * 100).toFixed(2)}%)
               </p>
             ) : (
@@ -821,7 +822,7 @@ export function ReplayLab() {
               Cerrar posición
             </button>
             {trades[0] ? (
-              <p className="relative z-[2] font-mono text-[10px] text-zinc-200">
+              <p className="relative z-[2] font-mono text-[10px] text-[#2a2418]">
                 Última: {trades[0].side.toUpperCase()}{" "}
                 <span className={trades[0].pnl >= 0 ? "text-emerald-300" : "text-rose-300"}>
                   {trades[0].pnl >= 0 ? "+" : ""}
@@ -834,11 +835,11 @@ export function ReplayLab() {
         </aside>
       </div>
 
-      <div className="shrink-0 border-t border-orange-500/40 bg-gradient-to-r from-[#1a1208] via-[#141008] to-[#1a1208]">
+      <div className="shrink-0 border-t border-orange-500/40 bg-gradient-to-r from-[#fdf9f3] via-[#f3f0e6] to-[#fdf9f3]">
         <button
           type="button"
           onClick={() => setBarOpen((value) => !value)}
-          className="flex h-8 w-full items-center justify-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-orange-400 hover:text-orange-300"
+          className="flex h-8 w-full items-center justify-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-orange-700 hover:text-orange-800"
         >
           Replay · avance de velas
           <ChevronDown className={`h-3.5 w-3.5 transition ${barOpen ? "rotate-180" : ""}`} />
@@ -858,26 +859,26 @@ export function ReplayLab() {
               type="button"
               onClick={step}
               disabled={!full || playing}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-orange-500/35 bg-black/30 text-orange-200 disabled:opacity-40"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-orange-500/35 bg-[var(--panel)] text-orange-700 disabled:opacity-40"
               title="Siguiente vela"
             >
               <SkipForward className="h-4 w-4" />
             </button>
-            <div className="flex rounded-md border border-orange-500/35 bg-black/25 p-0.5">
+            <div className="flex rounded-md border border-orange-500/35 bg-[var(--panel)] p-0.5">
               {REPLAY_SPEEDS.map((item) => (
                 <button
                   key={item}
                   type="button"
                   onClick={() => setSpeed(item)}
                   className={`h-8 px-2 font-mono text-[11px] ${
-                    speed === item ? "rounded bg-orange-500/25 text-orange-300" : "text-orange-200/55"
+                    speed === item ? "rounded bg-orange-500/20 text-orange-800" : "text-orange-700/55"
                   }`}
                 >
                   {item}x
                 </button>
               ))}
             </div>
-            <p className="hidden font-mono text-[11px] text-orange-200/70 sm:block">
+            <p className="hidden font-mono text-[11px] text-orange-700/80 sm:block">
               Vela {visible?.count ?? 0}/{full?.values.length ?? 0}
             </p>
             <button

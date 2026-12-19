@@ -71,12 +71,12 @@ export function ImmersiveMark() {
         title={logoTitle}
       >
         <Image
-          src="/brand/avizor-mark.png?v=3"
+          src="/brand/avizor-mark-gold.png?v=1"
           alt=""
           width={28}
           height={32}
           priority
-          className="avizor-mark-gold h-8 w-auto object-contain opacity-95 transition duration-200 group-hover:opacity-100"
+          className="h-8 w-auto object-contain opacity-95 transition duration-200 group-hover:opacity-100"
         />
       </button>
     </div>,

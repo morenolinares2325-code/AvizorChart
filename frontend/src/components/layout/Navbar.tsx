@@ -99,12 +99,12 @@ export function Navbar() {
               )}
               <span className="relative flex h-10 w-9 shrink-0 items-center justify-center">
                 <Image
-                  src="/brand/avizor-mark.png?v=3"
+                  src="/brand/avizor-mark-gold.png?v=1"
                   alt=""
                   width={36}
                   height={40}
                   priority
-                  className="avizor-mark-gold h-10 w-auto object-contain opacity-95 transition duration-300 group-hover:opacity-100"
+                  className="h-10 w-auto object-contain opacity-95 transition duration-300 group-hover:opacity-100"
                 />
               </span>
               <span className="leading-tight">

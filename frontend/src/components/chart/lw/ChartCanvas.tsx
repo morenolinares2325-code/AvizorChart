@@ -378,6 +378,7 @@ export const LwChartCanvas = memo(function LwChartCanvas({
   dataPayloadRef.current = data;
   const oscViewsRef = useRef<OscPaneView[]>([]);
   const [oscLegend, setOscLegend] = useState<OscLegendFrame[]>([]);
+  const [noVolumeData, setNoVolumeData] = useState(false);
   const visual = applyVisualTheme(theme);
   const amount = neonAmount(visual);
   const glow = visual.performanceMode ? 0 : neonGlowPx(visual);
@@ -617,6 +618,14 @@ export const LwChartCanvas = memo(function LwChartCanvas({
     const volumeSensitivity = indicators.has("vol_hist")
       ? volumeSensitivityFromSettings(indicatorSettings)
       : 1;
+    // Forex (y cualquier activo cuya fuente de datos no reporte volumen) llega con
+    // volume=0 en todas las barras. En ese caso el panel sigue mostrando barras
+    // (actividad estimada por rango de vela, ver indicatorEngine.ts), pero avisamos
+    // de que no es volumen negociado real para no confundir al usuario.
+    const volumeRequested = indicators.has("vol_hist");
+    const volumeHasData = bars.some((bar) => bar.volume > 0);
+    const usingSyntheticActivity = volumeRequested && bars.length > 0 && !volumeHasData;
+    setNoVolumeData(usingSyntheticActivity);
     const allocPane = makePaneAllocator();
     const lciViews = syncLciIndicators(chart, main, bars, indicators, indicatorSettings, allocPane);
     const oakViews = syncLwIndicators(
@@ -632,7 +641,7 @@ export const LwChartCanvas = memo(function LwChartCanvas({
       volumeSensitivity,
     );
     layoutChartPanes(chart, look, {
-      volumeOverlay: indicators.has("vol_hist"),
+      volumeOverlay: volumeRequested,
     });
     const oscViews = [...lciViews, ...oakViews];
     oscViewsRef.current = oscViews;
@@ -730,6 +739,13 @@ export const LwChartCanvas = memo(function LwChartCanvas({
       }}
     >
       <div ref={hostRef} className="absolute inset-0" />
+      {noVolumeData ? (
+        <div
+          className={`pointer-events-none absolute bottom-2 left-3 z-[4] rounded bg-[#2e2e48]/80 px-2 py-1 font-mono text-[10px] leading-tight text-zinc-200 ${CHART_DARK_PANEL}`}
+        >
+          Sin volumen real (forex/OTC): se muestra actividad estimada por rango de vela
+        </div>
+      ) : null}
       {oscLegend.map((frame) => (
         <div
           key={frame.pane}

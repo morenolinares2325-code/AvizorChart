@@ -4,6 +4,7 @@ import { Palette } from "lucide-react";
 import { ChartVisualStudio } from "@/components/chart/ChartVisualStudio";
 import type { ChartChromeFrameId } from "@/components/chart/chartChromeFrame";
 import { normalizeChartTheme, saveChartTheme, type ChartVisualTheme } from "@/components/chart/chartVisualTheme";
+import { CHART_DARK_PANEL } from "@/lib/uiClasses";
 
 interface ChartPaletteMenuProps {
   open: boolean;
@@ -32,7 +33,7 @@ export function ChartPaletteMenu({ open, onToggle, theme, onTheme, chromeFrame, 
       {open ? (
         <div
           data-chrome="menu"
-          className="absolute right-0 top-full z-[90] mt-1 w-[22rem] max-h-[min(78vh,40rem)] overflow-y-auto rounded-lg border border-[#38384a] bg-[#3a3a5c] p-3 shadow-[0_18px_48px_rgba(0,0,0,0.58)]"
+          className={`absolute right-0 top-full z-[90] mt-1 w-[22rem] max-h-[min(78vh,40rem)] overflow-y-auto rounded-lg border border-[#38384a] bg-[#3a3a5c] p-3 shadow-[0_18px_48px_rgba(0,0,0,0.58)] ${CHART_DARK_PANEL}`}
         >
           <ChartVisualStudio
             theme={theme}

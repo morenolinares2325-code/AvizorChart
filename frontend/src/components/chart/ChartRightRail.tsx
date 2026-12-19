@@ -4,6 +4,7 @@ import {
   Bell,
   Briefcase,
   Camera,
+  FileDown,
   Landmark,
   Layers,
   Maximize2,
@@ -30,6 +31,7 @@ const ICONS: Record<RightUtilId, typeof Briefcase> = {
   orders: ScrollText,
   settings: Settings,
   mt5: Bot,
+  export: FileDown,
 };
 
 interface ChartRightRailProps {

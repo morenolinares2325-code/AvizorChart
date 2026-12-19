@@ -79,6 +79,7 @@ export const RIGHT_UTIL_TOOLS = [
   { id: "orders", label: "Historial de órdenes" },
   { id: "settings", label: "Configuración" },
   { id: "mt5", label: "MT5 Bridge" },
+  { id: "export", label: "Descargar datos (CSV)" },
 ] as const;
 
 export type SplitMode = 1 | 2 | 4;

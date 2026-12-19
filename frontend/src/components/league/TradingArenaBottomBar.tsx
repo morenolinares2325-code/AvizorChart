@@ -124,7 +124,7 @@ export function TradingArenaBottomBar({
                   className={`h-8 min-w-[2rem] px-2 font-mono text-[11px] font-semibold ${
                     speed === item
                       ? "rounded bg-[#b8860b] text-white"
-                      : "text-zinc-300 hover:text-zinc-50"
+                      : "text-zinc-50/70 hover:text-zinc-50"
                   }`}
                 >
                   {item}x
@@ -135,7 +135,7 @@ export function TradingArenaBottomBar({
               <div className="ml-1 flex flex-col gap-0.5">
                 <p className={[
                   "font-mono text-[12px] font-bold tabular-nums",
-                  arenaFinished ? "text-amber-300" : candlesLeft <= 50 ? "text-rose-400" : candlesLeft <= 150 ? "text-orange-300" : "text-[#2a2418]"
+                  arenaFinished ? "text-amber-300" : candlesLeft <= 50 ? "text-rose-400" : candlesLeft <= 150 ? "text-orange-300" : "text-zinc-50"
                 ].join(" ")}>
                   {arenaFinished ? "⏹ FIN" : `⏳ ${candlesLeft} velas`}
                 </p>
@@ -150,9 +150,9 @@ export function TradingArenaBottomBar({
                 </div>
               </div>
             ) : (
-              <p className="ml-1 font-mono text-[12px] font-medium tabular-nums text-zinc-200">
+              <p className="ml-1 font-mono text-[12px] font-medium tabular-nums text-zinc-50/70">
                 Vela{" "}
-                <span className="text-[#2a2418]">
+                <span className="text-zinc-50">
                   {cursor}/{total}
                 </span>
               </p>

@@ -6,6 +6,7 @@ import {
   CHROME_FRAME_PRESETS,
   type ChartChromeFrameId,
 } from "@/components/chart/chartChromeFrame";
+import { CHART_DARK_PANEL_INSET } from "@/lib/uiClasses";
 import {
   applyVisualPalette,
   normalizeNeon,
@@ -50,8 +51,8 @@ export function ChartVisualStudio({ theme, onTheme, chromeFrame = "classic", onC
       >
         {onChromeFrame ? (
           <>
-            <p className="mb-1.5 font-mono text-[9px] uppercase tracking-wide text-zinc-600">Marco exterior</p>
-            <p className="mb-1.5 text-[10px] leading-snug text-zinc-500">
+            <p className="mb-1.5 font-mono text-[9px] uppercase tracking-wide text-zinc-300">Marco exterior</p>
+            <p className="mb-1.5 text-[10px] leading-snug text-zinc-300">
               Barra superior y laterales. No afecta al fondo del gráfico (velas).
             </p>
             <div className="mb-3 grid grid-cols-2 gap-1.5">
@@ -74,14 +75,14 @@ export function ChartVisualStudio({ theme, onTheme, chromeFrame = "classic", onC
                     <span className={`block font-mono text-[10px] ${active ? "text-[#C8CCF0]" : "text-zinc-200"}`}>
                       {item.label}
                     </span>
-                    <span className="font-mono text-[9px] text-zinc-600">{item.hint}</span>
+                    <span className="font-mono text-[9px] text-zinc-400">{item.hint}</span>
                   </button>
                 );
               })}
             </div>
           </>
         ) : null}
-        <p className="mb-1.5 font-mono text-[9px] uppercase tracking-wide text-zinc-600">Paleta</p>
+        <p className="mb-1.5 font-mono text-[9px] uppercase tracking-wide text-zinc-300">Paleta</p>
         <div className="grid grid-cols-2 gap-1.5">
           {VISUAL_PALETTES.map((item) => {
             const active = theme.paletteId === item.id;
@@ -102,7 +103,7 @@ export function ChartVisualStudio({ theme, onTheme, chromeFrame = "classic", onC
                 <span className={`block font-mono text-[10px] ${active ? "text-[#C8CCF0]" : "text-zinc-200"}`}>
                   {item.label}
                 </span>
-                <span className="font-mono text-[9px] text-zinc-600">{item.hint}</span>
+                <span className="font-mono text-[9px] text-zinc-400">{item.hint}</span>
               </button>
             );
           })}
@@ -115,7 +116,7 @@ export function ChartVisualStudio({ theme, onTheme, chromeFrame = "classic", onC
           step={0.1}
           onChange={(neon) => patch({ neon })}
         />
-        <p className="mb-1.5 mt-3 font-mono text-[9px] uppercase tracking-wide text-zinc-600">Marca de agua</p>
+        <p className="mb-1.5 mt-3 font-mono text-[9px] uppercase tracking-wide text-zinc-300">Marca de agua</p>
         <Toggle
           label="Logo AvizorChart en el fondo"
           checked={theme.logoWatermark}
@@ -147,7 +148,10 @@ export function ChartVisualStudio({ theme, onTheme, chromeFrame = "classic", onC
         open={open.performance}
         onToggle={() => setOpen((current) => ({ ...current, performance: !current.performance }))}
       >
-        <p className="mb-1 font-mono text-[9px] uppercase tracking-wide text-zinc-600">Límite FPS</p>
+        <p className="mb-1 font-mono text-[9px] uppercase tracking-wide text-zinc-300">Límite FPS (capas de dibujo)</p>
+        <p className="mb-1 text-[10px] leading-snug text-zinc-300">
+          Limita el refresco de las capas de dibujo/anotaciones sobre el gráfico. Las velas y el precio no usan este bucle.
+        </p>
         <div className="flex flex-wrap gap-1">
           {([60, 120, 0] as FpsLimit[]).map((fps) => (
             <Chip key={String(fps)} active={theme.fpsLimit === fps} onClick={() => patch({ fpsLimit: fps })}>
@@ -155,11 +159,15 @@ export function ChartVisualStudio({ theme, onTheme, chromeFrame = "classic", onC
             </Chip>
           ))}
         </div>
-        <p className="mb-1 mt-2 font-mono text-[9px] uppercase tracking-wide text-zinc-600">Densidad de píxeles</p>
+        <p className="mb-1 mt-2 font-mono text-[9px] uppercase tracking-wide text-zinc-300">Nitidez de trazos (dibujos y niveles)</p>
+        <p className="mb-1 text-[10px] leading-snug text-zinc-300">
+          Afecta a líneas de dibujo, soportes/resistencias y patrones. No cambia la resolución de las velas (el motor de
+          gráfico no lo permite).
+        </p>
         <div className="flex flex-wrap gap-1">
           {([1, 2] as PixelScale[]).map((scale) => (
             <Chip key={scale} active={theme.pixelRatio === scale} onClick={() => patch({ pixelRatio: scale })}>
-              {scale === 1 ? "1×" : "2× HiDPI / Retina"}
+              {scale === 1 ? "Rendimiento (nítido)" : "Calidad (suavizado)"}
             </Chip>
           ))}
         </div>
@@ -201,7 +209,7 @@ function Fold({
 }) {
   const shown = open;
   return (
-    <div className="rounded-md border border-[#38384a] bg-[#2e2e48]">
+    <div className={`rounded-md border border-[#38384a] bg-[#2e2e48] ${CHART_DARK_PANEL_INSET}`}>
       <button
         type="button"
         onClick={onToggle}
@@ -222,7 +230,7 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
       type="button"
       onClick={onClick}
       className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
-        active ? "bg-[#C8CCF0]/15 text-[#C8CCF0]" : "text-zinc-500 hover:text-white"
+        active ? "bg-[#C8CCF0]/15 text-[#C8CCF0]" : "text-zinc-300 hover:text-white"
       }`}
     >
       {children}
@@ -241,7 +249,7 @@ function Toggle({
 }) {
   return (
     <label className="flex cursor-pointer items-center justify-between gap-2">
-      <span className="font-mono text-[10px] uppercase tracking-wide text-zinc-500">{label}</span>
+      <span className="font-mono text-[10px] uppercase tracking-wide text-zinc-100">{label}</span>
       <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} className="accent-[#C8CCF0]" />
     </label>
   );
@@ -264,7 +272,7 @@ function Slider({
 }) {
   return (
     <label className="block">
-      <span className="mb-1 block font-mono text-[10px] uppercase tracking-wide text-zinc-500">{label}</span>
+      <span className="mb-1 block font-mono text-[10px] uppercase tracking-wide text-zinc-100">{label}</span>
       <input
         type="range"
         min={min}
@@ -289,7 +297,7 @@ function ColorRow({
 }) {
   return (
     <label className="flex items-center justify-between gap-2">
-      <span className="font-mono text-[10px] uppercase tracking-wide text-zinc-500">{label}</span>
+      <span className="font-mono text-[10px] uppercase tracking-wide text-zinc-100">{label}</span>
       <input
         type="color"
         value={toHex(value)}
