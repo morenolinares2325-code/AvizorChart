@@ -32,7 +32,12 @@ frontend/tsconfig.tsbuildinfo
 /Claude outputs/
 *.db-shm
 *.db-wal
-/src/
+/src/*
+!/src/lib/
+/src/lib/*
+!/src/lib/oakscript/
+/src/lib/oakscript/*
+!/src/lib/oakscript/src/
 backend/ai_usage.db
 backend/data/mt5_bridge.db
 backend/data/screener_cache.db
