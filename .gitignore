@@ -25,3 +25,11 @@ backend/backups/
 backend/logs/
 frontend/tsconfig.tsbuildinfo
 *.bak_v*
+
+# Archivos temporales / scratch (no versionar)
+*.bak_seo
+*.bak*
+/Claude outputs/
+*.db-shm
+*.db-wal
+/src/
