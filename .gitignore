@@ -36,3 +36,4 @@ frontend/tsconfig.tsbuildinfo
 backend/ai_usage.db
 backend/data/mt5_bridge.db
 backend/data/screener_cache.db
+.deploy_ssh/
