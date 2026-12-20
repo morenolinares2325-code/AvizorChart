@@ -3405,3 +3405,21 @@ body:has(.avizor-terminal[data-chrome-frame]) [data-avizor-immersive-mark]:hover
       0 0 32px rgba(251, 191, 36, 0.55);
   }
 }
+
+
+/* Transición suave al cambiar entre la vista inicial y los resultados
+   (Screener → Búsqueda directa), para evitar el salto/parpadeo al
+   sustituir todo el contenido de golpe. */
+@keyframes avizor-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.avizor-fade-in {
+  animation: avizor-fade-in 0.22s ease-out;
+}

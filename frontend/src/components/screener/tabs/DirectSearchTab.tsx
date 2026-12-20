@@ -276,7 +276,7 @@ export function DirectSearchTab({
   return (
     <div className="scrollbar-thin h-full overflow-y-auto pr-1">
       {phase === "idle" ? (
-        <div className="flex min-h-[min(720px,calc(100vh-10rem))] flex-col items-center justify-center px-4 py-10">
+        <div className="avizor-fade-in flex min-h-[min(720px,calc(100vh-10rem))] flex-col items-center justify-center px-4 py-10">
           <div
             className={`${CARD_GOLD_METAL} w-full max-w-6xl overflow-hidden rounded-2xl bg-[var(--panel)]`}
           >
@@ -315,7 +315,7 @@ export function DirectSearchTab({
           </div>
         </div>
       ) : (
-        <div className="space-y-4 px-1 py-3">
+        <div className="avizor-fade-in space-y-4 px-1 py-3">
           <div className="sticky top-0 z-10 rounded-xl border border-amber-500/20 bg-[var(--panel)]/95 px-4 py-3 shadow-[0_0_20px_rgba(251,191,36,0.08)] backdrop-blur-md">
             {searchBar}
           </div>
