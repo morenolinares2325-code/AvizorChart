@@ -21,6 +21,11 @@ const backendOrigin = process.env.AVIZOR_API_URL ?? "http://127.0.0.1:8000";
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   compress: true,
+  // Varias paginas (home, academia, screener, etc.) tardan mas de los 60s por
+  // defecto en generarse de forma estatica durante el build; sin esto, Next
+  // las mata con SIGTERM y las reintenta, alargando el build varios minutos
+  // en balde. Esto solo afecta a "npm run build", no al rendimiento en vivo.
+  staticPageGenerationTimeout: 180,
   eslint: {
     // El build de produccion no debe bloquearse por avisos de estilo (ESLint);
     // los errores reales de TypeScript se siguen comprobando aparte.

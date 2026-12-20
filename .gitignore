@@ -39,4 +39,8 @@ frontend/tsconfig.tsbuildinfo
 backend/ai_usage.db
 backend/data/mt5_bridge.db
 backend/data/screener_cache.db
+backend/data/avizor.db
+backend/data/users.db
+backend/screener_cache.db
+backend/support_tickets.db
 .deploy_ssh/
