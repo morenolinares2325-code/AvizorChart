@@ -5,20 +5,62 @@ import { ArrowLeft } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PortfolioDesk } from "@/components/cartera/PortfolioDesk";
 import { AlertasSeguimientoPanel } from "@/components/cartera/AlertasSeguimientoPanel";
-import { loadUserPortfolios, saveUserPortfolios, type UserPortfolio } from "@/lib/userPortfolios";
+import {
+  loadUserPortfolios,
+  saveUserPortfolios,
+  normalizePortfoliosArray,
+  type UserPortfolio,
+} from "@/lib/userPortfolios";
 import { CARD_GREY_METAL } from "@/lib/uiClasses";
+import { useAuth } from "@/context/AuthContext";
+import { apiUrl } from "@/lib/marketApi";
 
 export function CarteraWorkspace() {
+  const { user } = useAuth();
   const [portfolios, setPortfolios] = useState<UserPortfolio[]>([]);
   const [saved, setSaved] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
 
+  // Carga inicial: localStorage primero (instantáneo, sin esperar red),
+  // y si hay sesión iniciada, se sustituye por lo guardado en el servidor
+  // (que es la copia "oficial" ligada a la cuenta), si ya existe alguna.
   useEffect(() => {
     setPortfolios(loadUserPortfolios());
-  }, []);
+    if (!user) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(apiUrl("/api/cartera/portfolios"), { credentials: "include" });
+        if (!res.ok) return;
+        const data = (await res.json()) as { portfolios: unknown };
+        if (!cancelled && Array.isArray(data.portfolios)) {
+          setPortfolios(normalizePortfoliosArray(data.portfolios));
+        }
+      } catch {
+        // Sin conexión con el servidor: seguimos con lo que había en el navegador.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
 
-  function persist() {
+  async function persist() {
     saveUserPortfolios(portfolios);
     setSaved(true);
+    setSyncError(null);
+    if (!user) return;
+    try {
+      const res = await fetch(apiUrl("/api/cartera/portfolios"), {
+        method: "PUT",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ portfolios }),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+    } catch {
+      setSyncError("Guardado en este dispositivo, pero no se pudo sincronizar con tu cuenta.");
+    }
   }
 
   return (
@@ -38,6 +80,9 @@ export function CarteraWorkspace() {
           <h1 className="truncate font-mono text-[12px] font-semibold uppercase tracking-[0.18em] text-[#2a2418] sm:text-[13px]">
             Portafolio / listas · seguimiento
           </h1>
+          {syncError ? (
+            <p className="truncate text-[10px] text-amber-600">{syncError}</p>
+          ) : null}
         </div>
         <button
           type="button"

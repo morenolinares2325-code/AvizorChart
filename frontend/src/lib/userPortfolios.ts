@@ -76,15 +76,21 @@ export function loadUserPortfolios(): UserPortfolio[] {
       return DEFAULT_PORTFOLIOS;
     }
     const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed) || parsed.length === 0) {
-      return DEFAULT_PORTFOLIOS;
-    }
-    return parsed
-      .map((item) => normalizePortfolio(item))
-      .filter((item): item is UserPortfolio => item != null);
+    return normalizePortfoliosArray(parsed);
   } catch {
     return DEFAULT_PORTFOLIOS;
   }
+}
+
+/** Normaliza un array crudo (del servidor o de localStorage) a UserPortfolio[]. */
+export function normalizePortfoliosArray(parsed: unknown): UserPortfolio[] {
+  if (!Array.isArray(parsed) || parsed.length === 0) {
+    return DEFAULT_PORTFOLIOS;
+  }
+  const out = parsed
+    .map((item) => normalizePortfolio(item))
+    .filter((item): item is UserPortfolio => item != null);
+  return out.length > 0 ? out : DEFAULT_PORTFOLIOS;
 }
 
 export function saveUserPortfolios(portfolios: UserPortfolio[]): void {

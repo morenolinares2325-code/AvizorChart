@@ -59,6 +59,13 @@ def _migrate_db():
             created_at      TEXT DEFAULT (datetime('now')),
             FOREIGN KEY (ambassador_id) REFERENCES users(id)
         );
+
+        CREATE TABLE IF NOT EXISTS user_portfolios (
+            user_id     INTEGER PRIMARY KEY,
+            data_json   TEXT NOT NULL DEFAULT '[]',
+            updated_at  TEXT DEFAULT (datetime('now')),
+            FOREIGN KEY (user_id) REFERENCES users(id)
+        );
         """)
 
 
@@ -73,6 +80,31 @@ def _migrate_db():
                 conn.execute(f"ALTER TABLE users ADD COLUMN {col} {defval}")
             except Exception:
                 pass  # columna ya existe
+
+
+# ── Portafolios de usuario (Cartera / listas de seguimiento) ────────────────
+def get_user_portfolios_json(user_id: int):
+    """Devuelve el JSON guardado de listas del usuario, o None si nunca guardó."""
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT data_json FROM user_portfolios WHERE user_id=?", (user_id,)
+        ).fetchone()
+        return row["data_json"] if row else None
+
+
+def save_user_portfolios_json(user_id: int, data_json: str) -> None:
+    """Guarda (crea o sobrescribe) el JSON de listas del usuario."""
+    with get_conn() as conn:
+        conn.execute(
+            """
+            INSERT INTO user_portfolios (user_id, data_json, updated_at)
+            VALUES (?, ?, datetime('now'))
+            ON CONFLICT(user_id) DO UPDATE SET
+                data_json = excluded.data_json,
+                updated_at = excluded.updated_at
+            """,
+            (user_id, data_json),
+        )
 
 
 def hash_password(password: str) -> str:
