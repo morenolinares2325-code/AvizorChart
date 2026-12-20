@@ -30,10 +30,10 @@ export default function AdminIA() {
   const fetchAll = useCallback(async () => {
     try {
       const [e, r, u, a] = await Promise.all([
-        fetch(`${API}/api/admin/ai/estado`).then((x) => x.json()),
-        fetch(`${API}/api/admin/ai/resumen-hoy`).then((x) => x.json()),
-        fetch(`${API}/api/admin/ai/usuarios`).then((x) => x.json()),
-        fetch(`${API}/api/admin/ai/alertas`).then((x) => x.json()),
+        fetch(`${API}/api/admin/ai/estado`, { credentials: "include" }).then((x) => x.json()),
+        fetch(`${API}/api/admin/ai/resumen-hoy`, { credentials: "include" }).then((x) => x.json()),
+        fetch(`${API}/api/admin/ai/usuarios`, { credentials: "include" }).then((x) => x.json()),
+        fetch(`${API}/api/admin/ai/alertas`, { credentials: "include" }).then((x) => x.json()),
       ]);
       setEstado(e);
       setTotales(r.totales ?? null);

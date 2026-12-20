@@ -247,27 +247,32 @@ export default function AdminPanel() {
     try {
       setError(null);
       const [e, r, a, h] = await Promise.all([
-        fetch(`${API}/api/admin/ai/estado`).then(x => x.json()),
-        fetch(`${API}/api/admin/ai/resumen-hoy`).then(x => x.json()),
-        fetch(`${API}/api/admin/ai/alertas`).then(x => x.json()),
-        fetch(`${API}/api/admin/ia/health`).then(x => x.json()),
+        fetch(`${API}/api/admin/ai/estado`, { credentials: "include" }).then(x => x.json()),
+        fetch(`${API}/api/admin/ai/resumen-hoy`, { credentials: "include" }).then(x => x.json()),
+        fetch(`${API}/api/admin/ai/alertas`, { credentials: "include" }).then(x => x.json()),
+        fetch(`${API}/api/admin/ia/health`, { credentials: "include" }).then(x => x.json()),
       ]);
-      setEstado(e); setTotales(r.totales ?? null); setAlertas(a); setHealth(h);
-      setLastTime(new Date().toLocaleTimeString("es-ES"));
+      if (!Array.isArray(e)) {
+        setError((e && (e.detail || e.error)) || "No tienes acceso de administrador en esta sesión.");
+        setEstado([]);
+      } else {
+        setEstado(e); setTotales(r?.totales ?? null); setAlertas(Array.isArray(a) ? a : []); setHealth(h ?? null);
+        setLastTime(new Date().toLocaleTimeString("es-ES"));
+      }
     } catch { setError("No se puede conectar con el backend. ¿Está corriendo en localhost:8000?"); }
     finally { setLoading(false); }
   }, []);
 
-  const fetchDatos     = useCallback(async () => { setDatosLoad(true); try { setDatos(await fetch(`${API}/api/admin/datos`).then(x => x.json())); } catch {} finally { setDatosLoad(false); } }, []);
-  const fetchVisitors  = useCallback(async () => { setVisLoad(true);   try { setVisitors(await fetch(`${API}/api/admin/visitantes?dias=7`).then(x => x.json())); } catch {} finally { setVisLoad(false); } }, []);
-  const fetchSistema   = useCallback(async () => { setSysLoad(true);   try { setSistema(await fetch(`${API}/api/admin/sistema`).then(x => x.json())); } catch {} finally { setSysLoad(false); } }, []);
-  const fetchClientes  = useCallback(async () => { setCliLoad(true);   try { setClientes(await fetch(`${API}/api/admin/clientes`).then(x => x.json())); } catch {} finally { setCliLoad(false); } }, []);
+  const fetchDatos     = useCallback(async () => { setDatosLoad(true); try { setDatos(await fetch(`${API}/api/admin/datos`, { credentials: "include" }).then(x => x.json())); } catch {} finally { setDatosLoad(false); } }, []);
+  const fetchVisitors  = useCallback(async () => { setVisLoad(true);   try { setVisitors(await fetch(`${API}/api/admin/visitantes?dias=7`, { credentials: "include" }).then(x => x.json())); } catch {} finally { setVisLoad(false); } }, []);
+  const fetchSistema   = useCallback(async () => { setSysLoad(true);   try { setSistema(await fetch(`${API}/api/admin/sistema`, { credentials: "include" }).then(x => x.json())); } catch {} finally { setSysLoad(false); } }, []);
+  const fetchClientes  = useCallback(async () => { setCliLoad(true);   try { setClientes(await fetch(`${API}/api/admin/clientes`, { credentials: "include" }).then(x => x.json())); } catch {} finally { setCliLoad(false); } }, []);
 
   // Test IA rápido
   async function testIA() {
     setTestingAi(true); setTestResult(null);
     try {
-      const d = await fetch(`${API}/api/admin/health/ia-test`).then(x => x.json()) as { ok?: boolean; provider?: string; response?: string; error?: string };
+      const d = await fetch(`${API}/api/admin/health/ia-test`, { credentials: "include" }).then(x => x.json()) as { ok?: boolean; provider?: string; response?: string; error?: string };
       setTestResult(d.ok ? `✅ ${d.provider ?? "IA"}: "${String(d.response ?? "").slice(0, 80)}"` : `❌ ${d.error ?? "Sin respuesta"}`);
     } catch (e) { setTestResult(`❌ ${String(e).slice(0, 80)}`); }
     finally { setTestingAi(false); }
@@ -277,7 +282,7 @@ export default function AdminPanel() {
   async function testProv(nombre: string) {
     setProvTests(p => ({ ...p, [nombre]: { state: "testing", detail: "Probando…" } }));
     try {
-      const d = await fetch(`${API}/api/admin/health/ia-test/${nombre}`).then(x => x.json()) as { ok?: boolean; model?: string; response?: string; error?: string; ms?: number };
+      const d = await fetch(`${API}/api/admin/health/ia-test/${nombre}`, { credentials: "include" }).then(x => x.json()) as { ok?: boolean; model?: string; response?: string; error?: string; ms?: number };
       setProvTests(p => ({ ...p, [nombre]: d.ok
         ? { state: "ok",    detail: `[${d.model ?? "?"}] "${String(d.response ?? "").slice(0, 50)}" · ${d.ms ?? "?"}ms` }
         : { state: "error", detail: d.error ?? "Sin respuesta" } }));
@@ -286,7 +291,7 @@ export default function AdminPanel() {
 
   // Forzar health check
   async function forceHealthCheck() {
-    await fetch(`${API}/api/admin/ia/health/check-now`, { method: "POST" });
+    await fetch(`${API}/api/admin/ia/health/check-now`, { method: "POST", credentials: "include" });
     fetchIA();
   }
 
