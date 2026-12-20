@@ -64,9 +64,21 @@ export function WelcomeBanner() {
         {/* Info */}
         <div className="hidden sm:flex flex-col items-start leading-tight">
           <span className="text-xs font-semibold" style={{color:"#1a0f00",textShadow:"0 1px 0 rgba(255,220,80,0.4)"}}>{user.nombre}</span>
-          <span className="text-[10px] border rounded px-1.5 py-0.5 font-medium" style={{color:"#1a0f00", borderColor:"rgba(80,40,0,0.5)", background:"rgba(0,0,0,0.2)"}}>
-            {roleInfo.label}
-          </span>
+          {role === "admin" ? (
+            <span
+              role="button"
+              title="Ir al panel de administración"
+              onClick={(e) => { e.stopPropagation(); setMenuOpen(false); router.push("/admin"); }}
+              className="text-[10px] border rounded px-1.5 py-0.5 font-medium underline decoration-dotted underline-offset-2 hover:brightness-110"
+              style={{color:"#1a0f00", borderColor:"rgba(80,40,0,0.5)", background:"rgba(0,0,0,0.2)"}}
+            >
+              {roleInfo.label}
+            </span>
+          ) : (
+            <span className="text-[10px] border rounded px-1.5 py-0.5 font-medium" style={{color:"#1a0f00", borderColor:"rgba(80,40,0,0.5)", background:"rgba(0,0,0,0.2)"}}>
+              {roleInfo.label}
+            </span>
+          )}
         </div>
 
         {/* Chevron */}
@@ -95,9 +107,6 @@ export function WelcomeBanner() {
           {/* Items */}
           <div className="py-1">
             <MenuItem icon="👤" label="Mi perfil" onClick={() => { router.push("/perfil"); setMenuOpen(false); }} />
-            {role === "admin" && (
-              <MenuItem icon="⚙️" label="Admin" onClick={() => { router.push("/admin"); setMenuOpen(false); }} />
-            )}
             {(role === "admin" || role === "embajador") && (
               <MenuItem icon="🔗" label="Mis códigos" onClick={() => { router.push("/perfil?tab=codigos"); setMenuOpen(false); }} />
             )}

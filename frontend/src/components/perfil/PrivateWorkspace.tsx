@@ -202,7 +202,11 @@ export function PrivateWorkspace() {
       router.replace("/cartera");
       return;
     }
-    if (fromUrl === "conexion" || fromUrl === "cuenta" || fromUrl === "admin") {
+    if (fromUrl === "admin") {
+      router.replace("/admin");
+      return;
+    }
+    if (fromUrl === "conexion" || fromUrl === "cuenta") {
       setTab(fromUrl as PrivateTab);
     }
   }, [searchParams, router]);
@@ -321,14 +325,12 @@ export function PrivateWorkspace() {
           })}
         </nav>
 
-        {/* ── Tab Administrador (solo admins) ── */}
+        {/* ── Acceso directo a Administrador (solo admins) ── */}
         {userRole === "admin" && (
           <button
             type="button"
-            onClick={() => setTab("admin")}
+            onClick={() => router.push("/admin")}
             title="Panel de Administrador"
-            data-profile-tab="admin"
-            data-active={tab === "admin" ? "true" : "false"}
             className="avizor-profile-nav-tab inline-flex items-center gap-3 text-left"
           >
             <LayoutDashboard className="avizor-profile-nav-tab__icon shrink-0 transition" aria-hidden />
@@ -375,7 +377,6 @@ export function PrivateWorkspace() {
         {tab === "cuenta" ? <AccountPane state={state} patch={patch} /> : null}
         {tab === "trading" ? <TradingProfilePane /> : null}
         {tab === "conexion" ? <ConnectionPane state={state} patch={patch} /> : null}
-        {tab === "admin" ? <AdminPane /> : null}
       </div>
     </div>
   );
@@ -1571,29 +1572,3 @@ function FieldInputWrap({ children }: { children: ReactNode }) {
   return <div className="relative">{children}</div>;
 }
 
-// ─────────────────────────────────────────────────────────────
-// AdminPane — Acceso al panel de administración completo
-// ─────────────────────────────────────────────────────────────
-function AdminPane() {
-  return (
-    <section className="avizor-account-emerald-frame mx-auto flex max-w-2xl flex-col items-center justify-center gap-6 rounded-2xl border border-[#ddd8c4] bg-gradient-to-br from-[#b8860b]/20 via-[var(--panel)] to-[var(--background)] p-8 text-center shadow-[0_2px_16px_rgba(0,0,0,0.06)] md:p-10">
-      <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-amber-500/40 bg-amber-500/10">
-        <LayoutDashboard className="h-8 w-8 text-amber-600" />
-      </div>
-      <div>
-        <h2 className="mb-1 text-lg font-bold text-[#2a2418]">Panel de Administración</h2>
-        <p className="text-sm text-[#8a7a60]">
-          El panel completo incluye Motor IA, Cascada, Clientes, Finanzas, Embajadores, Datos externos, Visitantes, Sistema y más.
-        </p>
-      </div>
-      <a
-        href="/admin"
-        className="inline-flex items-center gap-2 rounded-xl border border-amber-500/50 bg-amber-500/10 px-6 py-3 text-sm font-semibold text-amber-700 transition hover:bg-amber-500/20"
-      >
-        <LayoutDashboard className="h-4 w-4" />
-        Abrir panel completo
-      </a>
-      <p className="text-[11px] text-zinc-500">También accesible desde <code className="text-[#8a7a60]">/admin</code></p>
-    </section>
-  );
-}
