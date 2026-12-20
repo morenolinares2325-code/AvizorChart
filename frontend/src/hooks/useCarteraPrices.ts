@@ -17,7 +17,7 @@ export type TickerQuote = {
 type QuotesMap = Record<string, TickerQuote>;
 
 const API_URL =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "http://localhost:8000";
+  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "";
 
 async function fetchQuotes(tickers: string[]): Promise<QuotesMap> {
   if (!tickers.length) return {};

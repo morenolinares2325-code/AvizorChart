@@ -5,7 +5,7 @@ import { useAuth } from "@/context/AuthContext";
 import { CheckCircle2, XCircle, Loader2, Mail } from "lucide-react";
 import { Suspense } from "react";
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const API = process.env.NEXT_PUBLIC_API_URL ?? "";
 
 type Status = "loading" | "ok" | "error" | "already";
 

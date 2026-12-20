@@ -49,7 +49,7 @@ export function MobileAppWidget({ embedded = false }: { embedded?: boolean }) {
   const [stats, setStats] = useState({ radar: "—", senales: "—", alertas: "—" });
 
   useEffect(() => {
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "";
     fetch(`${apiUrl}/api/usuario/acciones-seguidas`)
       .then(r => r.ok ? r.json() : null)
       .then(data => {

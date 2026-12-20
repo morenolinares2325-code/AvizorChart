@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { RefreshCw, AlertCircle } from "lucide-react";
 
 const API_URL =
-  (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
+  (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");
 
 type ImpactoLevel = "alto" | "medio";
 

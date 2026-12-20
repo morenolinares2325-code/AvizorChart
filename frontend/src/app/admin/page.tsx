@@ -70,7 +70,7 @@ interface ClientesData {
   suscripciones_recientes: { status: string; price_paid: number; discount_code_used: string | null; created_at: string; nombre: string; email: string }[];
 }
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const API = process.env.NEXT_PUBLIC_API_URL ?? "";
 
 // ─── Meta por proveedor ───────────────────────────────────────────────────
 const PROVIDER_META: Record<string, { color: string; bg: string; emoji: string }> = {

@@ -6,7 +6,7 @@ import { Loader2, AlertTriangle, CheckCircle2, Send } from "lucide-react";
 import { DESK_AGENTS } from "@/lib/mockScreenerData";
 import { hudPanelClass } from "@/components/screener/screenerUi";
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const API = process.env.NEXT_PUBLIC_API_URL ?? "";
 
 // ─── Tipos de respuesta del backend ──────────────────────────────────────────
 interface AgentResult {
