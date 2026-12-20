@@ -3,7 +3,7 @@ import localFont from "next/font/local";
 import { ChromeFrame } from "@/components/layout/ChromeFrame";
 import { LiveTvShell } from "@/components/news/LiveTvShell";
 import { AuthProvider } from "@/context/AuthContext";
-import { APP_VERSION, APP_BUILD_TIME } from "@/lib/appVersion";
+import { APP_VERSION } from "@/lib/appVersion";
 import { SITE_URL, SITE_NAME, SITE_DESCRIPTION, SITE_OG_IMAGE } from "@/lib/siteConfig";
 import "./globals.css";
 
@@ -121,7 +121,7 @@ export default function RootLayout({
           pointerEvents: "none",
           userSelect: "none",
         }}>
-          v{APP_VERSION} · {APP_BUILD_TIME}
+          v{APP_VERSION}
         </div>
       </body>
     </html>
