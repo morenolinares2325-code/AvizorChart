@@ -1,6 +1,9 @@
 """
 api/admin.py — Endpoints del Panel de Administrador
-Acceso: solo desde localhost o con header X-Admin-Token.
+Acceso: solo usuarios con sesión iniciada y role == "admin" (igual que el
+resto de la web). Antes usaba un guardia distinto (solo localhost o un
+header X-Admin-Token que nunca se llegó a configurar en el frontend), lo
+que dejaba el panel inaccesible en producción para el admin real.
 """
 from fastapi import APIRouter, Request, HTTPException, Depends
 import os, sys, platform, time, psutil
@@ -9,8 +12,10 @@ from pathlib import Path
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
 # ─── Seguridad básica ─────────────────────────────────────────────────────────
-# La lógica vive en security.py (IP real sin fiarse de X-Forwarded-For ajeno).
-from security import client_host as _client_host, require_admin as _require_admin  # noqa: E402,F401
+# Reutiliza el guardia real de sesión (cookie httpOnly + role == "admin"),
+# el mismo que usan /api/suscripcion, etc.
+from security import client_host as _client_host  # noqa: E402,F401
+from routers.auth import require_admin as _require_admin  # noqa: E402
 
 _guard = Depends(_require_admin)
 
