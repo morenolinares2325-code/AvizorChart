@@ -411,8 +411,8 @@ export const LwChartCanvas = memo(function LwChartCanvas({
         attributionLogo: false,
         panes: {
           enableResize: true,
-          separatorColor: look.grid,
-          separatorHoverColor: `${look.uiAccent}33`,
+          separatorColor: `${look.axis}55`,
+          separatorHoverColor: `${look.uiAccent}66`,
         },
       },
       grid: {
@@ -536,8 +536,8 @@ export const LwChartCanvas = memo(function LwChartCanvas({
         background: lwLayoutBackground(theme),
         panes: {
           enableResize: true,
-          separatorColor: look.grid,
-          separatorHoverColor: `${look.uiAccent}33`,
+          separatorColor: `${look.axis}55`,
+          separatorHoverColor: `${look.uiAccent}66`,
         },
       },
       grid: {
@@ -782,14 +782,14 @@ export const LwChartCanvas = memo(function LwChartCanvas({
             draggable={false}
             className="h-[42%] max-h-64 w-auto max-w-[42%] object-contain"
             style={{
-              opacity: visual.logoWatermarkOpacity,
+              opacity: Math.min(1, visual.logoWatermarkOpacity * 1.6),
               filter: visual.scheme === "light" ? "invert(1)" : "none",
             }}
           />
           <p
             className="font-mono text-[13px] font-semibold uppercase tracking-[0.22em]"
             style={{
-              opacity: Math.min(0.9, visual.logoWatermarkOpacity * 1.7),
+              opacity: Math.min(1, visual.logoWatermarkOpacity * 2.2),
               color: visual.scheme === "light" ? "#18181B" : "#FFFFFF",
             }}
           >

@@ -88,7 +88,7 @@ export const DEFAULT_CHART_THEME: ChartVisualTheme = {
   watermarkTicker: true,
   watermarkChange: true,
   logoWatermark: false,
-  logoWatermarkOpacity: 0.08,
+  logoWatermarkOpacity: 0.2,
   uiText: "#848e9c",
   uiMuted: "#848e9c",
   uiAccent: "#2962ff",

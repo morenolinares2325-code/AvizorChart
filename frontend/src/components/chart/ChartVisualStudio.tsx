@@ -127,7 +127,7 @@ export function ChartVisualStudio({ theme, onTheme, chromeFrame = "classic", onC
             label={`Opacidad del logo · ${Math.round(theme.logoWatermarkOpacity * 100)}%`}
             value={theme.logoWatermarkOpacity}
             min={0.02}
-            max={0.3}
+            max={0.55}
             step={0.01}
             onChange={(logoWatermarkOpacity) => patch({ logoWatermarkOpacity })}
           />
