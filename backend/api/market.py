@@ -418,12 +418,15 @@ def search_tickers(
 
 
 # ---------------------------------------------------------------------------
-# ENDPOINT: Cotizaciones en tiempo real con Supertrend para /cartera
+# ENDPOINT: Cotizaciones reales + análisis técnico (Score/RSI/Patrón/Timing)
+# para /cartera. Reutiliza el MISMO motor que /api/analizar (Screener y
+# Búsqueda directa), para que cualquier ticker válido de NASDAQ (o cualquier
+# otro mercado soportado) tenga datos reales — no solo un puñado de ejemplos.
 # ---------------------------------------------------------------------------
 from pydantic import BaseModel as _BaseModel
 from typing import List as _List
 from modulos.datos import descargar_ohlcv as _dl_ohlcv
-from modulos.analisis import calcular_supertrend as _st
+from api.screener import procesar_analisis_ticker as _analizar_ticker
 
 class QuotesRequest(_BaseModel):
     tickers: _List[str]
@@ -431,29 +434,40 @@ class QuotesRequest(_BaseModel):
 @router.post("/quotes")
 def get_quotes(body: QuotesRequest):
     """
-    Recibe una lista de tickers y devuelve precio, cambio % y señal Supertrend (1D).
-    Se usa en /cartera para mostrar precios reales en la watchlist.
+    Recibe una lista de tickers y devuelve precio, cambio %, Supertrend y el
+    análisis técnico completo (Score Avizor, RSI, Patrón, Timing) en 1D.
+    Se usa en /cartera para mostrar datos reales en la watchlist — antes,
+    cualquier ticker fuera de un pequeño listado de ejemplo se rellenaba con
+    un número inventado a partir del propio nombre del ticker.
     """
-    import numpy as np
     results = []
     for ticker in body.tickers[:50]:  # máximo 50
         try:
-            df = _dl_ohlcv(ticker, timeframe="1D")
-            if df is None or len(df) < 20:
+            analisis = _analizar_ticker(ticker, timeframe="1D", sesgo="any")
+            if analisis is None:
                 results.append({"ticker": ticker, "error": "sin datos"})
                 continue
-            last = float(df["Close"].iloc[-1])
-            prev = float(df["Close"].iloc[-2]) if len(df) > 1 else last
-            change_pct = round(((last - prev) / prev) * 100, 4) if prev else 0.0
-            dir_st, _, _ = _st(df, 14, 3.0)
-            st_last = int(dir_st.iloc[-1]) if not np.isnan(dir_st.iloc[-1]) else 1
-            # 1 = alcista (bullish), -1 = bajista (bearish)
-            st_signal = "bullish" if st_last == 1 else "bearish"
+
+            df = _dl_ohlcv(ticker, timeframe="1D")
+            prev = float(df["Close"].iloc[-2]) if df is not None and len(df) > 1 else analisis["precio"]
+            change_pct = (
+                round(((analisis["precio"] - prev) / prev) * 100, 4) if prev else 0.0
+            )
+            st_signal = "bullish" if analisis["direccion"].startswith("Alcista") else "bearish"
+
             results.append({
                 "ticker": ticker,
-                "last": round(last, 6),
+                "last": analisis["precio"],
                 "changePct": change_pct,
                 "supertrend": st_signal,
+                "score": analisis["score"],
+                "rsi": analisis["rsi"],
+                "pattern": analisis["patron"],
+                "patternReliability": analisis["fiabilidad"],
+                "timing": analisis["tipo_setup"],
+                "timingLabel": analisis["estado_visual"],
+                "setupRR": analisis["ejecucion"]["ratio_rb"],
+                "atrPct": round((analisis["atr"] / analisis["precio"]) * 100, 2) if analisis["precio"] else 0.0,
             })
         except Exception as exc:
             results.append({"ticker": ticker, "error": str(exc)})

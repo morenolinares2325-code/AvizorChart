@@ -11,6 +11,14 @@ export type TickerQuote = {
   last: number;
   changePct: number;
   supertrend: "bullish" | "bearish";
+  score?: number;
+  rsi?: number;
+  pattern?: string;
+  patternReliability?: string;
+  timing?: string;
+  timingLabel?: string;
+  setupRR?: number;
+  atrPct?: number;
   error?: string;
 };
 

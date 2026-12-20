@@ -46,7 +46,10 @@ export function universeAssetForTicker(ticker: string): UniverseAsset {
   return {
     ticker: ticker.toUpperCase(),
     name: ticker.toUpperCase(),
-    assetClass: h % 3 === 0 ? "forex" : h % 2 === 0 ? "equity" : "crypto",
+    // Por defecto se trata como acción (equity/USD): esta función solo se usa
+    // como último recurso, para tickers que no están en el listado curado
+    // de mockScreenerData.ts (antes asignaba forex/equity/cripto al azar).
+    assetClass: "equity",
     last,
     changePct: ((h % 200) - 100) / 50,
     volume: 1_000_000,

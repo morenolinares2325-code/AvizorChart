@@ -41,12 +41,22 @@ export function PortfolioDesk({ portfolios, onChange }: PortfolioDeskProps) {
       const base = buildCarteraRow(ticker);
       const q = quotes[ticker];
       if (!q || q.error) return base;
+      // Datos reales del motor de análisis (mismo que usan Screener y
+      // Búsqueda directa) — válido para cualquier ticker soportado, no solo
+      // los ejemplos precargados.
       return {
         ...base,
         price: q.last,
         changePct: q.changePct,
+        currency: "USD",
         supertrendLabel:
           q.supertrend === "bullish" ? "Alcista 🟢" : "Bajista 🔴",
+        score: q.score ?? base.score,
+        rsi: q.rsi ?? base.rsi,
+        patternLabel: q.pattern ?? base.patternLabel,
+        timingLabel: q.timingLabel ?? base.timingLabel,
+        setupRR: q.setupRR ?? base.setupRR,
+        atrPct: q.atrPct ?? base.atrPct,
       };
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
