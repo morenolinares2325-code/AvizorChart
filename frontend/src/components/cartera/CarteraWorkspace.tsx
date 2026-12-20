@@ -17,7 +17,6 @@ import { apiUrl } from "@/lib/marketApi";
 export function CarteraWorkspace() {
   const { user } = useAuth();
   const [portfolios, setPortfolios] = useState<UserPortfolio[]>([]);
-  const [saving, setSaving] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const portfoliosRef = useRef(portfolios);
   portfoliosRef.current = portfolios;
@@ -50,9 +49,8 @@ export function CarteraWorkspace() {
   async function persist() {
     const current = portfoliosRef.current;
     saveUserPortfolios(current);
-    setSaving(true);
     setSyncError(null);
-    if (!user) { setSaving(false); return; }
+    if (!user) return;
     try {
       const res = await fetch(apiUrl("/api/cartera/portfolios"), {
         method: "PUT",
@@ -63,8 +61,6 @@ export function CarteraWorkspace() {
       if (!res.ok) throw new Error(String(res.status));
     } catch {
       setSyncError("Guardado en este dispositivo, pero no se pudo sincronizar con tu cuenta.");
-    } finally {
-      setSaving(false);
     }
   }
 
@@ -99,14 +95,6 @@ export function CarteraWorkspace() {
             <p className="truncate text-[10px] text-amber-600">{syncError}</p>
           ) : null}
         </div>
-        <button
-          type="button"
-          onClick={persist}
-          title="El guardado es automático; este botón fuerza una sincronización inmediata."
-          className="h-9 shrink-0 rounded-md border border-[#ddd8c4]/80 bg-[var(--panel)]/90 px-4 font-mono text-[11px] font-semibold uppercase tracking-wide text-[#2a2418] transition hover:border-zinc-500 hover:bg-[var(--panel)]"
-        >
-          {saving ? "Guardando…" : "Guardado"}
-        </button>
       </header>
 
       <div className="min-h-0 flex-1 overflow-auto">
