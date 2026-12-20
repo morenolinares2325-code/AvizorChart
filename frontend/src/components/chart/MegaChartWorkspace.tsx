@@ -206,7 +206,7 @@ export function MegaChartWorkspace() {
   const [watchlist, setWatchlist] = useState<WatchlistId>("core");
   const [chartImmersive, setChartImmersive] = useState(false);
   const terminalRef = useRef<HTMLDivElement>(null);
-  const [chromeFrame, setChromeFrame] = useState<ChartChromeFrameId>("gold");
+  const [chromeFrame, setChromeFrame] = useState<ChartChromeFrameId>("classic");
   const chromeImmersive = useChartImmersiveMode(chartImmersive);
   // Ref para saber si algún menú del toolbar está abierto (evita que el chrome inmersivo se oculte)
   const anyToolbarMenuOpenRef = useRef(false);

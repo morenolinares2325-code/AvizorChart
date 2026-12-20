@@ -45,7 +45,6 @@ import {
   type BrokerVendorId,
   type TradingEnvironment,
 } from "@/lib/connectionBrokers";
-import { MobileAppWidget } from "@/components/widgets/MobileAppWidget";
 import {
   DEFAULT_USER_TIMEZONE,
   notifyPrivateProfileChanged,
@@ -924,7 +923,6 @@ function ConnectionPane({
   const [activeBotCount, setActiveBotCount] = useState(0);
   const [testMsg, setTestMsg] = useState<string | null>(null);
   const [telegramLive, setTelegramLive] = useState(false);
-  const [mobileLive, setMobileLive] = useState(false);
   const [emailLive, setEmailLive] = useState(false);
   const [emailSubCount, setEmailSubCount] = useState(0);
   const [emailInput, setEmailInput] = useState("");
@@ -936,8 +934,6 @@ function ConnectionPane({
       listBots().then(({ bots }) => setActiveBotCount(bots.filter(b => b.status === "active").length)).catch(() => {});
       fetchTelegramConfig().then(c => setTelegramLive(c.configured)).catch(() => setTelegramLive(false));
       fetchEmailConfig().then(c => { setEmailLive(c.configured); setEmailSubCount(c.subscribers_count); }).catch(() => setEmailLive(false));
-      // En VPS la app móvil es un companion separado; solo verificamos si el backend principal responde
-      fetch("/api/health").then(r => setMobileLive(r.ok)).catch(() => setMobileLive(false));
     };
     pollAll();
     const t = setInterval(pollAll, 15_000);
@@ -951,14 +947,18 @@ function ConnectionPane({
   return (
     <div className="mx-auto grid max-w-6xl gap-5 sm:grid-cols-2 xl:grid-cols-4">
       {/* ── App Móvil ── */}
-      <ConnectionBlock title="App Móvil" subtitle="Companion en el móvil" live={mobileLive} liveLabel="Servidor activo" icon="📲">
-        <StatusBadge live={mobileLive} onLabel="Servidor online" offLabel="Servidor offline" />
+      <ConnectionBlock title="App Móvil" subtitle="Companion en el móvil" icon="📲">
         <p className="mt-2 text-xs leading-5 text-[#8a7a60]">
-          Abre la app en tu móvil desde la misma red. Necesita{" "}
-          <span className="font-mono text-[#8a7a60]">npm run dev</span> en la carpeta{" "}
-          <span className="font-mono text-[#8a7a60]">mobile</span>.
+          Estamos preparando una app móvil complementaria para seguir tus señales y gráficos desde el
+          teléfono. Todavía no está disponible.
         </p>
-        <MobileAppWidget embedded />
+        <div className="mt-auto flex flex-col items-center gap-1 rounded-xl border border-dashed border-[#ddd8c4] bg-[var(--background)]/40 py-5 text-center">
+          <span className="text-2xl">🚧</span>
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#8a7a60]">
+            Próximamente
+          </span>
+          <span className="text-[10px] text-zinc-500">Aún sin fecha de lanzamiento</span>
+        </div>
       </ConnectionBlock>
 
       {/* ── Telegram ── */}
@@ -973,20 +973,22 @@ function ConnectionPane({
         <p className="mt-2 text-xs leading-5 text-[#8a7a60]">
           Recibe señales, alertas de mercado y avisos de ejecución en tiempo real.
         </p>
-        {/* Botón unirse al canal */}
-        <a
-          href="https://t.me/+2ZJ_VIkLgjAzN2Vk"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-1 flex items-center justify-center gap-2 rounded-xl border border-sky-500/40 bg-sky-50 py-3 font-semibold text-sky-700 transition hover:bg-sky-100 hover:border-sky-400/60"
-        >
-          <TelegramBrandIcon className="h-5 w-5 shrink-0 text-[#26A5E4]" />
-          <span className="text-sm">Unirse al canal de señales</span>
-          <span className="ml-auto font-mono text-[10px] text-sky-500/70">t.me/AvizorChart →</span>
-        </a>
-        <p className="mt-2 text-[11px] leading-5 text-zinc-600 text-center">
-          Canal privado · Solo miembros verificados
-        </p>
+        {/* Botón unirse al canal, anclado abajo para alinear con las demás tarjetas */}
+        <div className="mt-auto">
+          <a
+            href="https://t.me/+2ZJ_VIkLgjAzN2Vk"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center justify-center gap-2 rounded-xl border border-sky-500/40 bg-sky-50 py-3 font-semibold text-sky-700 transition hover:bg-sky-100 hover:border-sky-400/60"
+          >
+            <TelegramBrandIcon className="h-5 w-5 shrink-0 text-[#26A5E4]" />
+            <span className="text-sm">Unirse al canal de señales</span>
+            <span className="ml-auto font-mono text-[10px] text-sky-500/70">t.me/AvizorChart →</span>
+          </a>
+          <p className="mt-2 text-[11px] leading-5 text-zinc-600 text-center">
+            Canal privado · Solo miembros verificados
+          </p>
+        </div>
       </ConnectionBlock>
 
       {/* ── MT5 / MQL5 ── */}
@@ -1032,38 +1034,7 @@ function ConnectionPane({
           </span>
         </div>
 
-        <a
-          href={AVIZORBOT_DOWNLOAD}
-          download="AvizorBot.mq5"
-          className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#1a56a0]/50 bg-gradient-to-b from-[#1a56a0] to-[#1a56a0]/80 py-3 text-sm font-bold text-white shadow-[0_0_12px_rgba(26,86,160,0.2)] transition hover:from-[#1a56a0]/90 hover:border-[#1a56a0]"
-        >
-          <Download className="h-4 w-4 text-[#7EB2FF]" strokeWidth={2.25} />
-          Descargar AvizorBot.mq5
-        </a>
-        <p className="text-center font-mono text-[9px] text-[#4a7aaa]">v1.10 · SuperTrend + RSI + ATR</p>
-
-        <Link
-          href="/avizorbot"
-          className="text-center text-[11px] font-medium text-[#1a56a0]/80 underline-offset-2 hover:underline"
-        >
-          Abrir panel AvizorBOT →
-        </Link>
-
-        <details className="group rounded-lg border border-[#ddd8c4]/80 bg-[var(--background)]/30 px-3 py-2">
-          <summary className="cursor-pointer list-none text-[11px] font-medium text-zinc-500 marker:hidden group-open:text-[#8a7a60]">
-            Puente web opcional (AvizorBridge)
-          </summary>
-          <a
-            href={MQL5_SOURCE_DOWNLOAD}
-            download="AvizorBridge.mq5"
-            className="mt-2 flex items-center gap-2 text-[11px] text-zinc-500 hover:text-[#8a7a60]"
-          >
-            <Download className="h-3.5 w-3.5 shrink-0" />
-            Descargar AvizorBridge.mq5
-          </a>
-        </details>
-
-        <div className="mt-auto grid grid-cols-2 gap-2 pt-1">
+        <div className="grid grid-cols-2 gap-2 pt-1">
           <button
             type="button"
             onClick={() => {
@@ -1098,6 +1069,40 @@ function ConnectionPane({
           </button>
         </div>
         {testMsg ? <p className="text-center font-mono text-[10px] text-[#8a7a60]">{testMsg}</p> : null}
+
+        <Link
+          href="/avizorbot"
+          className="text-center text-[11px] font-medium text-[#1a56a0]/80 underline-offset-2 hover:underline"
+        >
+          Abrir panel AvizorBOT →
+        </Link>
+
+        <details className="group rounded-lg border border-[#ddd8c4]/80 bg-[var(--background)]/30 px-3 py-2">
+          <summary className="cursor-pointer list-none text-[11px] font-medium text-zinc-500 marker:hidden group-open:text-[#8a7a60]">
+            Puente web opcional (AvizorBridge)
+          </summary>
+          <a
+            href={MQL5_SOURCE_DOWNLOAD}
+            download="AvizorBridge.mq5"
+            className="mt-2 flex items-center gap-2 text-[11px] text-zinc-500 hover:text-[#8a7a60]"
+          >
+            <Download className="h-3.5 w-3.5 shrink-0" />
+            Descargar AvizorBridge.mq5
+          </a>
+        </details>
+
+        {/* Descarga principal, anclada abajo para alinear con las demás tarjetas */}
+        <div className="mt-auto">
+          <a
+            href={AVIZORBOT_DOWNLOAD}
+            download="AvizorBot.mq5"
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#1a56a0]/50 bg-gradient-to-b from-[#1a56a0] to-[#1a56a0]/80 py-3 text-sm font-bold text-white shadow-[0_0_12px_rgba(26,86,160,0.2)] transition hover:from-[#1a56a0]/90 hover:border-[#1a56a0]"
+          >
+            <Download className="h-4 w-4 text-[#7EB2FF]" strokeWidth={2.25} />
+            Descargar AvizorBot.mq5
+          </a>
+          <p className="mt-2 text-center font-mono text-[9px] text-[#4a7aaa]">v1.10 · SuperTrend + RSI + ATR</p>
+        </div>
       </ConnectionBlock>
 
       {/* ── Email ── */}
@@ -1113,50 +1118,8 @@ function ConnectionPane({
           Recibe señales de trading y alertas de mercado directamente en tu bandeja de entrada.
         </p>
 
-        {/* Suscripción al canal de señales */}
-        <div className="mt-3 rounded-xl border border-[#ddd8c4]/50 bg-[var(--panel)]/40 p-3">
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#8a7a60]">
-            Suscribirse a señales
-          </p>
-          <div className="flex gap-2">
-            <input
-              type="email"
-              placeholder="tu@email.com"
-              value={emailInput}
-              onChange={e => setEmailInput(e.target.value)}
-              className="min-w-0 flex-1 rounded-lg border border-[#ddd8c4]/60 bg-[#ddd8c4]/60 px-3 py-2 font-mono text-[11px] text-[#2a2418] placeholder-zinc-600 outline-none focus:border-[#1a56a0]/50 focus:ring-1 focus:ring-[#1a56a0]/20"
-            />
-            <button
-              type="button"
-              disabled={!emailInput.includes("@")}
-              onClick={async () => {
-                try {
-                  const r = await subscribeEmail(emailInput.trim().toLowerCase());
-                  setEmailSubMsg(r.already_subscribed ? "✓ Ya estás suscrito" : `✅ Suscrito · ${r.total} en lista`);
-                  setEmailInput("");
-                  setEmailSubCount(r.total);
-                } catch (e: unknown) {
-                  setEmailSubMsg("❌ " + (e instanceof Error ? e.message : String(e)));
-                }
-                setTimeout(() => setEmailSubMsg(null), 4000);
-              }}
-              className="rounded-lg border border-blue-500/50 bg-blue-50 px-3 py-2 font-mono text-[11px] font-bold text-blue-700 transition hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              Suscribir
-            </button>
-          </div>
-          {emailSubMsg && (
-            <p className="mt-1.5 font-mono text-[10px] text-[#8a7a60]">{emailSubMsg}</p>
-          )}
-          {emailSubCount > 0 && (
-            <p className="mt-1.5 font-mono text-[10px] text-zinc-500">
-              {emailSubCount} suscriptor{emailSubCount !== 1 ? "es" : ""} activo{emailSubCount !== 1 ? "s" : ""}
-            </p>
-          )}
-        </div>
-
         {/* Config SMTP (colapsable) */}
-        <details className="group mt-2 rounded-lg border border-[#ddd8c4]/80 bg-[var(--background)]/30 px-3 py-2">
+        <details className="group mt-3 rounded-lg border border-[#ddd8c4]/80 bg-[var(--background)]/30 px-3 py-2">
           <summary className="cursor-pointer list-none text-[11px] font-medium text-zinc-500 marker:hidden group-open:text-[#8a7a60]">
             ⚙️ Configuración SMTP {emailLive ? "(activo)" : "(sin configurar)"}
           </summary>
@@ -1205,6 +1168,48 @@ function ConnectionPane({
             )}
           </div>
         </details>
+        {/* Suscripción al canal de señales, anclada abajo para alinear con las demás tarjetas */}
+        <div className="mt-auto rounded-xl border border-[#ddd8c4]/50 bg-[var(--panel)]/40 p-3">
+          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#8a7a60]">
+            Suscribirse a señales
+          </p>
+          <div className="flex gap-2">
+            <input
+              type="email"
+              placeholder="tu@email.com"
+              value={emailInput}
+              onChange={e => setEmailInput(e.target.value)}
+              className="min-w-0 flex-1 rounded-lg border border-[#ddd8c4]/60 bg-[#ddd8c4]/60 px-3 py-2 font-mono text-[11px] text-[#2a2418] placeholder-zinc-600 outline-none focus:border-[#1a56a0]/50 focus:ring-1 focus:ring-[#1a56a0]/20"
+            />
+            <button
+              type="button"
+              disabled={!emailInput.includes("@")}
+              onClick={async () => {
+                try {
+                  const r = await subscribeEmail(emailInput.trim().toLowerCase());
+                  setEmailSubMsg(r.already_subscribed ? "✓ Ya estás suscrito" : `✅ Suscrito · ${r.total} en lista`);
+                  setEmailInput("");
+                  setEmailSubCount(r.total);
+                } catch (e: unknown) {
+                  setEmailSubMsg("❌ " + (e instanceof Error ? e.message : String(e)));
+                }
+                setTimeout(() => setEmailSubMsg(null), 4000);
+              }}
+              className="rounded-lg border border-blue-500/50 bg-blue-50 px-3 py-2 font-mono text-[11px] font-bold text-blue-700 transition hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Suscribir
+            </button>
+          </div>
+          {emailSubMsg && (
+            <p className="mt-1.5 font-mono text-[10px] text-[#8a7a60]">{emailSubMsg}</p>
+          )}
+          {emailSubCount > 0 && (
+            <p className="mt-1.5 font-mono text-[10px] text-zinc-500">
+              {emailSubCount} suscriptor{emailSubCount !== 1 ? "es" : ""} activo{emailSubCount !== 1 ? "s" : ""}
+            </p>
+          )}
+        </div>
+
       </ConnectionBlock>
     </div>
   );

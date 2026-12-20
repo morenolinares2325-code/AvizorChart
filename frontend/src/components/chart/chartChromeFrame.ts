@@ -42,7 +42,7 @@ export function isChartChromeFrameId(value: string): value is ChartChromeFrameId
 
 export function loadChartChromeFrame(): ChartChromeFrameId {
   if (typeof window === "undefined") {
-    return "gold";
+    return "classic";
   }
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -52,7 +52,7 @@ export function loadChartChromeFrame(): ChartChromeFrameId {
   } catch {
     /* ignore */
   }
-  return "gold";
+  return "classic";
 }
 
 export function saveChartChromeFrame(id: ChartChromeFrameId): void {
