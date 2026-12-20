@@ -11,7 +11,6 @@ import {
   normalizePortfoliosArray,
   type UserPortfolio,
 } from "@/lib/userPortfolios";
-import { CARD_GREY_METAL } from "@/lib/uiClasses";
 import { useAuth } from "@/context/AuthContext";
 import { apiUrl } from "@/lib/marketApi";
 
@@ -66,7 +65,7 @@ export function CarteraWorkspace() {
   return (
     <div className="flex min-h-screen w-full flex-col overflow-hidden bg-[var(--background)]">
       <header
-        className={`sticky top-0 z-50 flex h-14 shrink-0 items-center gap-3 border-b border-[#ddd8c4]/40 px-4 sm:px-6 ${CARD_GREY_METAL}`}
+        className="sticky top-0 z-50 flex h-14 shrink-0 items-center gap-3 border-b border-[#ddd8c4]/40 bg-[var(--background)]/90 px-4 backdrop-blur sm:px-6"
       >
         <Link
           href="/"
