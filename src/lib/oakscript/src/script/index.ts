@@ -1,0 +1,2708 @@
+/**
+ * @fileoverview PineScript-style script API — write an indicator as a flat
+ * script instead of the explicit calculate() convention.
+ *
+ * ```typescript
+ * import { indicator, input, plot, ta } from 'oakscriptjs/script';
+ *
+ * indicator('My SMA', { overlay: true });
+ * const length = input.int(20, 'Length', { minval: 1 });
+ * const src = input.source('close', 'Source');
+ * plot(ta.sma(src, length), 'SMA', { color: '#2962FF' });
+ * ```
+ *
+ * Execution model: the host calls {@link executeScript} with the script body,
+ * the bars and the current input values. Declaration calls (indicator, input.*,
+ * plot, hline, fill, alertcondition, alert) run as the body executes and are collected
+ * into a {@link ScriptRunResult}: the declarative configs (inputConfig,
+ * plotConfig, hlineConfig, fillConfig) plus an IndicatorResult with the plot
+ * data. Re-running the body with new bars or inputs is PineScript's
+ * recalculation model.
+ *
+ * `input.*` is idempotent like PineScript: it declares the input AND returns
+ * its current value (the host-supplied override, else the default).
+ *
+ * The OHLCV builtins (open/high/low/close/volume/hl2/hlc3/ohlc4/hlcc4) are
+ * Series bound to a module-level BarData that the host swaps per run, so
+ * derived Series memoize between identical runs and recompute when the bars
+ * version bumps.
+ *
+ * One script executes at a time (module-level context) — hosts that run many
+ * scripts must serialize executions, which a Web Worker does naturally.
+ *
+ * @module script
+ */
+
+import type { Bar } from '../types/index.js';
+import type {
+  ArrowData,
+  BarColorData,
+  BgColorData,
+  BoxData,
+  FillData,
+  FillGradient,
+  IndicatorResult,
+  LabelData,
+  LabelStyle,
+  LineDrawingData,
+  LinefillData,
+  MarkerData,
+  MarkerLocation,
+  MarkerPosition,
+  MarkerShape,
+  MarkerSize,
+  PineSize,
+  PlotBarData,
+  PlotCandleData,
+  PolylineData,
+  ShapeStyle,
+  TableCellData,
+  TableData,
+  TableMergeData,
+  TablePosition,
+  TimeValue,
+} from '../types/metadata.js';
+import type {
+  ArrowConfig,
+  BarColorConfig,
+  CandleConfig,
+  FillConfig,
+  HLineConfig,
+  InputConfig,
+  InputCondition,
+  PlotConfig,
+  ShapeConfig,
+} from '../runtime/types.js';
+import { BarData, Series, MAX_BARS_BACK, historyError } from '../runtime/series.js';
+import * as taSeries from '../ta-series.js';
+import * as colorCore from '../color/index.js';
+import { inputColorDefault } from '../color/parse.js';
+import { fixnan as fixnanValues, isNA, nz } from '../utils/index.js';
+import { externalSource } from '../utils/source-resolver.js';
+import * as lineCore from '../line/index.js';
+import * as labelCore from '../label/index.js';
+import * as boxCore from '../box/index.js';
+import * as linefillCore from '../linefill/index.js';
+import * as polylineCore from '../polyline/index.js';
+import * as tableCore from '../table/index.js';
+import * as chartPointCore from '../chartpoint/index.js';
+import * as textCore from '../text/index.js';
+import * as mathCore from '../math/index.js';
+import { createdDrawingKinds, resetDrawings, setDrawingBar, setDrawingLimits, type DrawingKind } from '../drawing/registry.js';
+export { holdDrawing, releaseDrawing, varDrawing, type DrawingVariable } from '../drawing/registry.js';
+import { drawingOutputs } from '../drawing/output.js';
+import * as timeframeCore from '../timeframe/index.js';
+import * as timeCore from '../time/index.js';
+import * as strCore from '../str/index.js';
+import { formatMessage } from '../str/messageformat.js';
+import { tickScale } from '../str/numberformat.js';
+import { TradingCalendar, type SessionSpec } from '../session/calendar.js';
+import { SessionBars, sessionFlags, strayPeriods, type SessionFlags } from '../session/bars.js';
+import { afterCompletion, heikinAshi, mapToChart, periodsOf, resample } from '../security/resample.js';
+import { securityLowerTf, securityOther, type OtherSymbolChart } from '../security/other.js';
+import { position } from '../types/index.js';
+import type { ChartPoint } from '../types/index.js';
+import {
+  STRATEGY_CONSTANTS,
+  STRATEGY_DEFAULTS,
+  STRATEGY_NUMBER_VARIABLES,
+  STRATEGY_TEXT_VARIABLES,
+  type StrategyCloseAllOptions,
+  type StrategyCloseOptions,
+  type StrategyDirection,
+  type StrategyEngine,
+  type StrategyEntryOptions,
+  type StrategyExitOptions,
+  type StrategyNumberVariable,
+  type StrategyOptions,
+  type StrategyProperties,
+  type StrategyRiskDirection,
+  type StrategyRiskRule,
+  type StrategyRiskValueType,
+  type StrategyTextVariable,
+  type StrategyTrade,
+  type StrategyVariable,
+} from '../strategy/index.js';
+import { sessionPeriods, type SessionPeriods } from '../session/context.js';
+
+/** Everything one run of a script produced. */
+export interface ScriptRunResult {
+  metadata: { title: string; shortTitle?: string; overlay: boolean; precision?: number; format?: string };
+  inputConfig: InputConfig[];
+  plotConfig: PlotConfig[];
+  hlineConfig: HLineConfig[];
+  fillConfig: FillConfig[];
+  shapeConfig: ShapeConfig[];
+  arrowConfig: ArrowConfig[];
+  barColorConfig: BarColorConfig[];
+  /** plotcandle() / plotbar() declarations */
+  candleConfig: CandleConfig[];
+  /**
+   * The kinds of drawing objects (label.new, line.new, box.new, linefill.new, polyline.new, table.new) the run
+   * created, even the ones deleted since: the drawing groups a user can show or hide.
+   */
+  drawingKinds: DrawingKind[];
+  /**
+   * The plot(), plotshape(), plotchar(), plotarrow(), plotcandle() and plotbar() declarations in the order the
+   * script made them (the id of each in its own config). PineScript numbers a script's outputs in this order.
+   */
+  outputs: ScriptOutput[];
+  defaultInputs: Record<string, unknown>;
+  alertConfig: AlertConditionConfig[];
+  /** Strategy properties (declared values, else the PineScript defaults) when the script declares strategy(). */
+  strategyConfig?: StrategyProperties;
+  /**
+   * The renderable output: plots keyed by plotConfig ids, plot-pair fills, markers, arrows, background and bar
+   * colours, candles and bars, and the drawings (labels, lines, boxes, linefills, polylines, tables) alive after the
+   * last bar. `outputValues`: per plotshape() / plotchar() / plotarrow() id, the value of its series on each bar where
+   * it is not na (a condition gives 1 or 0), at the bar it was computed on (the offset not applied).
+   */
+  result: IndicatorResult & { alerts?: AlertState[]; alertCalls?: AlertCall[]; outputValues?: Record<string, TimeValue[]> };
+  /** The script called alert() during the run (PineScript `hasAlertFunction` is known at compile time: a host that
+   *  needs it before any bar runs reads the source). */
+  hasAlertFunction: boolean;
+}
+
+export interface AlertConditionConfig {
+  id: string;
+  title: string;
+  message?: string;
+}
+
+/** Per-run alert evaluation: whether the condition is true on the last bar, and on which bars it is true. */
+export interface AlertState {
+  id: string;
+  title: string;
+  message?: string;
+  triggered: boolean;
+  /** Times of the bars (as given in the input bars) on which the condition is true (not na, not 0), oldest first. */
+  times: number[];
+}
+
+/** How often an alert() call may trigger the alert (PineScript `alert.freq_*`). */
+export type AlertFrequency = 'all' | 'once_per_bar' | 'once_per_bar_close';
+
+/** One alert() call: the time of the bar it ran on (as given in the input bars), its message and frequency. */
+export interface AlertCall {
+  time: number;
+  message: string;
+  freq: AlertFrequency;
+}
+
+/** One output declaration of a script: plot(), plotshape() ('shape'), plotchar() ('char'), plotarrow() ('arrow'),
+ *  plotcandle() ('candle') or plotbar() ('bar'), with its id in plotConfig / shapeConfig / arrowConfig / candleConfig. */
+export interface ScriptOutput {
+  kind: 'plot' | 'shape' | 'char' | 'arrow' | 'candle' | 'bar';
+  id: string;
+  title?: string;
+}
+
+/** Handle returned by plot()/hline() so fill() can reference them. */
+export interface PlotHandle {
+  id: string;
+  kind: 'plot' | 'hline';
+}
+
+interface Collector {
+  declaration?: 'indicator' | 'strategy';
+  title: string;
+  shortTitle?: string;
+  overlay: boolean;
+  precision?: number;
+  format?: string;
+  inputValues: Record<string, unknown>;
+  inputConfig: InputConfig[];
+  inputIds: Set<string>;
+  defaultInputs: Record<string, unknown>;
+  plotConfig: PlotConfig[];
+  plots: Record<string, TimeValue[]>;
+  hlineConfig: HLineConfig[];
+  fills: FillData[];
+  fillConfig: FillConfig[];
+  shapeConfig: ShapeConfig[];
+  markers: MarkerData[];
+  outputValues: Record<string, TimeValue[]>;
+  arrowConfig: ArrowConfig[];
+  arrows: ArrowData[];
+  barColorConfig: BarColorConfig[];
+  bgColors: BgColorData[];
+  barColors: BarColorData[];
+  candleConfig: CandleConfig[];
+  plotCandles: Record<string, PlotCandleData[]>;
+  plotBars: Record<string, PlotBarData[]>;
+  outputs: ScriptOutput[];
+  alertConfig: AlertConditionConfig[];
+  alerts: AlertState[];
+  alertCalls: AlertCall[];
+  hasAlertFunction: boolean;
+  strategy?: StrategyRun;
+}
+
+/** State of the strategy of the current run. */
+interface StrategyRun {
+  properties: StrategyProperties;
+  engine?: StrategyEngine;
+  /** strategy.eachBar() has run (it runs once per script run). */
+  looped: boolean;
+  /** Inside the strategy.eachBar() callback. */
+  inLoop: boolean;
+}
+
+/** Bars for the current run. Module-level and REUSED across runs so builtins
+ *  and every Series derived from them keep their version-keyed memoization. */
+const ctxBars = new BarData([]);
+
+let ctx: Collector | null = null;
+
+function collector(): Collector {
+  if (!ctx) {
+    throw new Error(
+      'oakscriptjs/script functions can only run inside executeScript() — ' +
+        'the host (chart/worker) drives script execution.'
+    );
+  }
+  return ctx;
+}
+
+function freshCollector(inputValues: Record<string, unknown>): Collector {
+  return {
+    title: 'Untitled',
+    overlay: true,
+    inputValues,
+    inputConfig: [],
+    inputIds: new Set(),
+    defaultInputs: {},
+    plotConfig: [],
+    plots: {},
+    hlineConfig: [],
+    fills: [],
+    fillConfig: [],
+    shapeConfig: [],
+    markers: [],
+    outputValues: {},
+    arrowConfig: [],
+    arrows: [],
+    barColorConfig: [],
+    bgColors: [],
+    barColors: [],
+    candleConfig: [],
+    plotCandles: {},
+    plotBars: {},
+    outputs: [],
+    alertConfig: [],
+    alerts: [],
+    alertCalls: [],
+    hasAlertFunction: false,
+  };
+}
+
+/** Stable input id from the title ("ATR / Range Period" → "atr_range_period"). */
+function slugId(title: string | undefined, fallback: string, taken: Set<string>): string {
+  const base =
+    (title ?? '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '') || fallback;
+  let id = base;
+  for (let n = 2; taken.has(id); n++) id = `${base}_${n}`;
+  taken.add(id);
+  return id;
+}
+
+// ── Host entry ───────────────────────────────────────────────────────────────
+
+/** What the host passes to its strategy engine factory when the script declares strategy(). */
+export interface StrategySetup {
+  properties: StrategyProperties;
+  bars: readonly Bar[];
+  chart: Readonly<ChartContext>;
+}
+
+export interface ScriptOptions {
+  /** Creates the order engine of a strategy script; called by strategy(). */
+  strategyEngine?: (setup: StrategySetup) => StrategyEngine;
+}
+
+let scriptOptions: ScriptOptions = {};
+
+/**
+ * Runs a script body against `bars` with the given input overrides and
+ * collects everything it declared. `chart` describes the bars (chart timeframe,
+ * exchange time zone, session type) for the PineScript values that depend on them. `options.strategyEngine`
+ * supplies the order engine of strategy scripts. This is the host-side entry — editor
+ * panels, workers and tests call it; scripts never do.
+ */
+export function executeScript(
+  body: () => void,
+  barsInput: Bar[],
+  inputs: Record<string, unknown> = {},
+  chart: ChartContext = {},
+  options: ScriptOptions = {}
+): ScriptRunResult {
+  ctxBars.setAll(barsInput);
+  chartCtx = { ...chart };
+  runNow = chart.now ?? Date.now();
+  scriptOptions = options;
+  ctx = freshCollector(inputs);
+  resetDrawings();
+  mathCore.resetRandom();
+  missingSymbols = [];
+  try {
+    body();
+    if (missingSymbols.length) throw new MissingSymbolDataError(missingSymbols);
+    const c = ctx;
+    return {
+      metadata: {
+        title: c.title,
+        shortTitle: c.shortTitle,
+        overlay: c.overlay,
+        precision: c.precision,
+        format: c.format,
+      },
+      inputConfig: c.inputConfig,
+      plotConfig: c.plotConfig,
+      hlineConfig: c.hlineConfig,
+      fillConfig: c.fillConfig,
+      shapeConfig: c.shapeConfig,
+      arrowConfig: c.arrowConfig,
+      barColorConfig: c.barColorConfig,
+      candleConfig: c.candleConfig,
+      drawingKinds: createdDrawingKinds(),
+      outputs: c.outputs,
+      defaultInputs: c.defaultInputs,
+      alertConfig: c.alertConfig,
+      strategyConfig: c.strategy?.properties,
+      result: {
+        metadata: { title: c.title, shorttitle: c.shortTitle, overlay: c.overlay, precision: c.precision },
+        plots: c.plots,
+        fills: c.fills.length ? c.fills : undefined,
+        markers: c.markers.length ? c.markers : undefined,
+        outputValues: Object.keys(c.outputValues).length ? c.outputValues : undefined,
+        arrows: c.arrows.length ? c.arrows : undefined,
+        bgColors: c.bgColors.length ? c.bgColors : undefined,
+        barColors: c.barColors.length ? c.barColors : undefined,
+        plotCandles: Object.keys(c.plotCandles).length ? c.plotCandles : undefined,
+        plotBars: Object.keys(c.plotBars).length ? c.plotBars : undefined,
+        ...drawingOutputs(ctxBars.bars, chartCtx.timeUnit),
+        alerts: c.alerts.length ? c.alerts : undefined,
+        alertCalls: c.alertCalls.length ? c.alertCalls : undefined,
+      },
+      hasAlertFunction: c.hasAlertFunction,
+    };
+  } finally {
+    ctx = null;
+  }
+}
+
+// ── Declarations ─────────────────────────────────────────────────────────────
+
+export interface IndicatorOptions {
+  shorttitle?: string;
+  overlay?: boolean;
+  precision?: number;
+  format?: string;
+  /** Lines kept before the oldest are deleted (default 50; PineScript keeps up to 5 more). */
+  max_lines_count?: number;
+  /** Labels kept before the oldest are deleted (default 50). */
+  max_labels_count?: number;
+  /** Boxes kept before the oldest are deleted (default 50). */
+  max_boxes_count?: number;
+  /** Polylines kept before the oldest are deleted (default 50). */
+  max_polylines_count?: number;
+}
+
+/** PineScript `indicator()` — declares the script's metadata. */
+export function indicator(title: string, options: IndicatorOptions = {}): void {
+  const c = collector();
+  declare(c, 'indicator');
+  c.title = title;
+  c.shortTitle = options.shorttitle;
+  c.overlay = options.overlay ?? true;
+  c.precision = options.precision;
+  c.format = options.format;
+  setDrawingLimits({
+    line: options.max_lines_count,
+    label: options.max_labels_count,
+    box: options.max_boxes_count,
+    polyline: options.max_polylines_count,
+  });
+}
+
+function declare(c: Collector, kind: 'indicator' | 'strategy'): void {
+  if (c.declaration) {
+    throw new Error(`${kind}(): the script already declared ${c.declaration}(); a script has one declaration.`);
+  }
+  c.declaration = kind;
+}
+
+/** Options of every `input.*` kind (PineScript `group`, `inline`, `tooltip`, `confirm`, `display`, `active`). */
+export interface InputOptions {
+  group?: string;
+  inline?: string;
+  tooltip?: string;
+  confirm?: boolean;
+  display?: InputConfig['display'];
+  /**
+   * PineScript `active`: false greys the input out in the settings (it keeps its value). A boolean as in
+   * PineScript (`active: showMa`), or a condition on input ids that a host can apply without running the script
+   * (`active: 'ma_1'`, `active: { input: 'type', ne: 'None' }`)
+   */
+  active?: boolean | InputCondition;
+}
+
+export interface NumericInputOptions extends InputOptions {
+  minval?: number;
+  maxval?: number;
+  step?: number;
+}
+
+export interface StringInputOptions extends InputOptions {
+  options?: string[];
+}
+
+/** The InputConfig fields of the common input options (unset options are left out). */
+function common(opts: InputOptions): Partial<InputConfig> {
+  const out: Partial<InputConfig> = {};
+  if (opts.group !== undefined) out.group = opts.group;
+  if (opts.inline !== undefined) out.inline = opts.inline;
+  if (opts.tooltip !== undefined) out.tooltip = opts.tooltip;
+  if (opts.confirm !== undefined) out.confirm = opts.confirm;
+  if (opts.display !== undefined) out.display = opts.display;
+  if (opts.active !== undefined) out.active = opts.active;
+  return out;
+}
+
+/** Declares the input in the collector and returns its current value (the
+ *  host-supplied override when present, else the default). */
+function registerInput<T>(config: Omit<InputConfig, 'id'>, fallbackId: string): T {
+  const c = collector();
+  const id = slugId(config.title, fallbackId, c.inputIds);
+  c.inputConfig.push({ id, ...config });
+  c.defaultInputs[id] = config.defval;
+  const value = c.inputValues[id];
+  return (value === undefined ? config.defval : value) as T;
+}
+
+function registerNumeric(type: 'int' | 'float', defval: number, title?: string, opts: NumericInputOptions = {}): number {
+  const v = registerInput<unknown>(
+    { type, defval, title, min: opts.minval, max: opts.maxval, step: opts.step, ...common(opts) },
+    `input_${type}`
+  );
+  return typeof v === 'number' ? v : defval;
+}
+
+/** PineScript `input.*` — declares an input AND returns its current value. */
+export const input = {
+  int(defval: number, title?: string, opts: NumericInputOptions = {}): number {
+    return Math.round(registerNumeric('int', defval, title, opts));
+  },
+  float(defval: number, title?: string, opts: NumericInputOptions = {}): number {
+    return registerNumeric('float', defval, title, opts);
+  },
+  bool(defval: boolean, title?: string, opts: InputOptions = {}): boolean {
+    return registerInput<boolean>({ type: 'bool', defval, title, ...common(opts) }, 'input_bool');
+  },
+  string(defval: string, title?: string, opts: StringInputOptions = {}): string {
+    return registerInput<string>({ type: 'string', defval, title, options: opts.options, ...common(opts) }, 'input_string');
+  },
+  /** Multi-line text ("
+" between the lines), e.g. a list a script parses (#184). */
+  text_area(defval: string, title?: string, opts: InputOptions = {}): string {
+    return registerInput<string>({ type: 'text_area', defval, title, ...common(opts) }, 'input_text_area');
+  },
+  /**
+   * Declares a colour input. As in PineScript, the default keeps an alpha of 2 decimals: an input default
+   * `color.new(c, 90)` has the alpha byte 26 (25 in the script). A value given by the host is not changed.
+   */
+  color(defval: string, title?: string, opts: InputOptions = {}): string {
+    return registerInput<string>({ type: 'color', defval: inputColorDefault(defval), title, ...common(opts) }, 'input_color');
+  },
+  /** Declares a source input and returns it as a Series. */
+  source(defval: string = 'close', title?: string, opts: InputOptions = {}): Series {
+    const name = registerInput<string>({ type: 'source', defval, title, ...common(opts) }, 'input_source');
+    return sourceSeries(name);
+  },
+  /** Timeframe string ("60", "1D", "W"). As in PineScript, "" means the chart timeframe. */
+  timeframe(defval: string, title?: string, opts: StringInputOptions = {}): string {
+    return registerInput<string>(
+      { type: 'timeframe', defval, title, options: opts.options, ...common(opts) },
+      'input_timeframe'
+    );
+  },
+  /** Session string ("0930-1600", "0930-1600:23456"). */
+  session(defval: string, title?: string, opts: StringInputOptions = {}): string {
+    return registerInput<string>(
+      { type: 'session', defval, title, options: opts.options, ...common(opts) },
+      'input_session'
+    );
+  },
+  /** Ticker id ("NASDAQ:MSFT"), for `request.security` of another symbol (#180). */
+  symbol(defval: string, title?: string, opts: StringInputOptions = {}): string {
+    return registerInput<string>({ type: 'symbol', defval, title, options: opts.options, ...common(opts) }, 'input_symbol');
+  },
+  /** Date and time as a UNIX time in milliseconds, e.g. `input.time(timestamp('2024-01-01'), 'Start')`. */
+  time(defval: number, title?: string, opts: InputOptions = {}): number {
+    const v = registerInput<unknown>({ type: 'time', defval, title, ...common(opts) }, 'input_time');
+    return typeof v === 'number' ? v : defval;
+  },
+};
+
+// ── OHLCV builtins ───────────────────────────────────────────────────────────
+
+export const open = Series.fromBars(ctxBars, 'open');
+export const high = Series.fromBars(ctxBars, 'high');
+export const low = Series.fromBars(ctxBars, 'low');
+export const close = Series.fromBars(ctxBars, 'close');
+export const volume = Series.fromBars(ctxBars, 'volume');
+export const hl2 = new Series(ctxBars, (b) => (b.high + b.low) / 2);
+export const hlc3 = new Series(ctxBars, (b) => (b.high + b.low + b.close) / 3);
+export const ohlc4 = new Series(ctxBars, (b) => (b.open + b.high + b.low + b.close) / 4);
+export const hlcc4 = new Series(ctxBars, (b) => (b.high + b.low + b.close + b.close) / 4);
+// built-in price variables keep the whole history (no 5000-bar limit)
+for (const s of [hl2, hlc3, ohlc4, hlcc4]) s.fullHistory = true;
+
+const SOURCES: Record<string, Series> = { open, high, low, close, volume, hl2, hlc3, ohlc4, hlcc4 };
+
+function sourceSeries(name: string): Series {
+  const builtin = SOURCES[name];
+  if (builtin) return builtin;
+  // Another source (study on study): its values as the host gives them now, aligned with the bars.
+  const ext = externalSource(name);
+  if (!ext) return close;
+  const values = Array.from(ext);
+  return new Series(ctxBars, (_bar, i) => values[i] ?? NaN);
+}
+
+// ── Bound ta namespace ───────────────────────────────────────────────────────
+
+const bars = (): Bar[] => ctxBars.bars;
+
+/** A Series bound to the context bars whose values come from one pass over all bars
+ *  (cumulative indicators), recomputed when the bars version changes. */
+function barsSeries(compute: (b: Bar[]) => Series): Series {
+  let version = -1;
+  let values: number[] = [];
+  return new Series(ctxBars, (_bar, i, data) => {
+    if (version !== ctxBars.version) {
+      values = compute(data).toArray();
+      version = ctxBars.version;
+    }
+    return values[i] ?? NaN;
+  });
+}
+
+/** ta.* with the chart-implicit (bars-first) functions bound to the context,
+ *  so scripts call them like PineScript: `ta.tr(true)`, `ta.atr(14)`. */
+export const ta = {
+  ...taSeries,
+  tr: (handleNa: boolean = false): Series => taSeries.tr(bars(), handleNa),
+  atr: (length: number): Series => taSeries.atr(bars(), length),
+  sar: (start?: number, inc?: number, max?: number): Series => taSeries.sar(bars(), start, inc, max),
+  wpr: (length?: number): Series => taSeries.wpr(bars(), length),
+  supertrend: (factor: number, atrLength: number): [Series, Series] =>
+    taSeries.supertrend(bars(), factor, atrLength),
+  dmi: (diLength: number, adxSmoothing: number): [Series, Series, Series] =>
+    taSeries.dmi(bars(), diLength, adxSmoothing),
+  kc: (source: Series, length: number, mult: number, useTrueRange?: boolean): [Series, Series, Series] =>
+    taSeries.kc(bars(), source, length, mult, useTrueRange),
+  kcw: (source: Series, length?: number, mult?: number, useTrueRange?: boolean): Series =>
+    taSeries.kcw(bars(), source, length, mult, useTrueRange),
+  ichimoku: (
+    conversionPeriods: number,
+    basePeriods: number,
+    laggingSpan2Periods: number,
+    displacement: number
+  ): [Series, Series, Series, Series, Series] =>
+    taSeries.ichimoku(bars(), conversionPeriods, basePeriods, laggingSpan2Periods, displacement),
+  /** `ta.highest(source, length)` or `ta.highest(length)` (source = high). */
+  highest: (sourceOrLength: Series | number, length?: number | Series): Series =>
+    typeof sourceOrLength === 'number' ? taSeries.highest(high, sourceOrLength) : taSeries.highest(sourceOrLength, length!),
+  /** `ta.lowest(source, length)` or `ta.lowest(length)` (source = low). */
+  lowest: (sourceOrLength: Series | number, length?: number | Series): Series =>
+    typeof sourceOrLength === 'number' ? taSeries.lowest(low, sourceOrLength) : taSeries.lowest(sourceOrLength, length!),
+  /** `ta.highestbars(source, length)` or `ta.highestbars(length)` (source = high); offsets are 0 or negative. */
+  highestbars: (sourceOrLength: Series | number, length?: number | Series): Series =>
+    typeof sourceOrLength === 'number'
+      ? taSeries.highestbars(high, sourceOrLength)
+      : taSeries.highestbars(sourceOrLength, length!),
+  /** `ta.lowestbars(source, length)` or `ta.lowestbars(length)` (source = low); offsets are 0 or negative. */
+  lowestbars: (sourceOrLength: Series | number, length?: number | Series): Series =>
+    typeof sourceOrLength === 'number'
+      ? taSeries.lowestbars(low, sourceOrLength)
+      : taSeries.lowestbars(sourceOrLength, length!),
+  /** `ta.vwap(source, anchor?, stdev_mult?)` with the chart volume; the default anchor is a new trading day
+   *  and the first bar: as in PineScript, the first loaded bars (a day in progress) have a value. On D / W / M
+   *  charts every bar is a new day (no time zone or session needed); on intraday charts it needs the chart context
+   *  (timeframe, time zone, session). */
+  vwap: ((source: Series, anchor?: Series, stdev_mult?: number): Series | [Series, Series, Series] => {
+    const a = anchor ?? vwapAnchor();
+    return stdev_mult === undefined ? taSeries.vwap(source, volume, a) : taSeries.vwapBands(source, volume, a, stdev_mult);
+  }) as {
+    (source: Series, anchor?: Series): Series;
+    (source: Series, anchor: Series | undefined, stdev_mult: number): [Series, Series, Series];
+  },
+  /** `ta.mfi(source, length)` with the chart volume (PineScript takes 2 arguments). */
+  mfi: (source: Series, length: number): Series => taSeries.mfi(source, length, volume),
+  /** `ta.pivothigh(source, leftbars, rightbars)` or `ta.pivothigh(leftbars, rightbars)` (source = high).
+   *  The value appears `rightbars` bars after the pivot bar, as in PineScript. */
+  pivothigh: (sourceOrLeft: Series | number, leftOrRight: number | Series, rightbars?: number | Series): Series =>
+    typeof sourceOrLeft === 'number'
+      ? taSeries.pivothigh(high, sourceOrLeft, leftOrRight)
+      : taSeries.pivothigh(sourceOrLeft, leftOrRight, rightbars!),
+  /** `ta.pivotlow(source, leftbars, rightbars)` or `ta.pivotlow(leftbars, rightbars)` (source = low). */
+  pivotlow: (sourceOrLeft: Series | number, leftOrRight: number | Series, rightbars?: number | Series): Series =>
+    typeof sourceOrLeft === 'number'
+      ? taSeries.pivotlow(low, sourceOrLeft, leftOrRight)
+      : taSeries.pivotlow(sourceOrLeft, leftOrRight, rightbars!),
+  inrange: taSeries.inrange,
+  inRange: taSeries.inrange,
+  in_range: taSeries.inrange,
+  // PineScript variables of the chart bars: `ta.obv`, not `ta.obv()`.
+  obv: barsSeries(taSeries.obv),
+  pvt: barsSeries(taSeries.pvt),
+  accdist: barsSeries(taSeries.accdist),
+  nvi: barsSeries(taSeries.nvi),
+  pvi: barsSeries(taSeries.pvi),
+  iii: barsSeries(taSeries.iii),
+  wad: barsSeries(taSeries.wad),
+  wvad: barsSeries(taSeries.wvad),
+};
+
+/** PineScript `fixnan(source)`: each `na` value becomes the previous non-`na` value.
+ *  Accepts a Series or a per-bar color array (`undefined` = `na`, as returned by `color.when`). */
+export function fixnan(source: Series): Series;
+export function fixnan(source: Array<string | undefined>): Array<string | undefined>;
+export function fixnan(source: Series | Array<string | undefined>): Series | Array<string | undefined> {
+  if (source instanceof Series) return Series.fromArray(ctxBars, fixnanValues(source.toArray()));
+  // the colours are the same set: the palette stays
+  return withPalette(fixnanValues(source), colorPalettes.get(source));
+}
+
+// ── Color helpers ────────────────────────────────────────────────────────────
+
+/**
+ * The palette of a per-bar colour array: the constant colours it chooses from (PineScript compiles the colours of a
+ * conditional colour expression into a palette, in their order in the expression). An array without one (colours
+ * computed per bar) has none: its colours cannot be changed one by one.
+ */
+const colorPalettes = new WeakMap<object, string[]>();
+
+function withPalette<T extends object>(colors: T, palette: string[] | undefined): T {
+  if (palette?.length) colorPalettes.set(colors, palette);
+  return colors;
+}
+
+/** The palette of a colour argument given as a per-bar array, if it has one. */
+function paletteOfColors(col: unknown): string[] | undefined {
+  return typeof col === 'object' && col !== null ? colorPalettes.get(col) : undefined;
+}
+
+/** Per-bar color selection: truthy → colorTrue, else colorFalse.
+ *  colorFalse may be omitted (PineScript `na`): those bars get no color,
+ *  which bgcolor()/barcolor() skip. */
+function colorWhen(cond: Series, colorTrue: string, colorFalse: string): string[];
+function colorWhen(cond: Series, colorTrue: string, colorFalse?: string): Array<string | undefined>;
+function colorWhen(cond: Series, colorTrue: string, colorFalse?: string): Array<string | undefined> {
+  const colors = cond.toArray().map((v) => (!isNA(v) && v !== 0 ? colorTrue : colorFalse));
+  const palette = [colorTrue, ...(colorFalse !== undefined && colorFalse !== colorTrue ? [colorFalse] : [])];
+  return withPalette(colors, palette);
+}
+
+/** color.* plus `when` — per-bar conditional colors for plot()/fill()/bgcolor()/barcolor(). */
+export const color = {
+  ...colorCore,
+  new: colorCore.new_color,
+  when: colorWhen,
+};
+
+// ── Drawing declarations ─────────────────────────────────────────────────────
+
+export interface ScriptPlotOptions {
+  /** Static color, or a per-bar color array from color.when(). */
+  color?: string | string[];
+  linewidth?: number;
+  style?: PlotConfig['style'];
+  /** Line style (PineScript `linestyle`); default solid. A constant or an input value, not per bar. */
+  linestyle?: PlotConfig['linestyle'];
+  display?: PlotConfig['display'];
+  histbase?: number;
+  /** Draw on the main chart pane even when the script is not an overlay (PineScript `force_overlay`); default false. */
+  force_overlay?: boolean;
+  /** False: not listed in the Style settings of the study (PineScript `editable`); default true. */
+  editable?: boolean;
+}
+
+/**
+ * Titles of untitled outputs, as the PineScript compiler names them (reference metadata of a script whose outputs have
+ * no title): the Style settings and the alert output lists show them.
+ */
+export const DEFAULT_OUTPUT_TITLES = {
+  plot: 'Plot',
+  hline: 'Level',
+  plotFill: 'Plots Background',
+  hlineFill: 'Hlines Background',
+  shape: 'Shapes',
+  char: 'Chars',
+  arrow: 'Arrows',
+  bgcolor: 'Background Color',
+  barcolor: 'Bar Color',
+  candle: 'PlotCandle',
+  bar: 'PlotBar',
+} as const;
+
+/** PineScript `plot()` — declares the plot and supplies its data in one call. */
+function plotImpl(series: Series, title: string = DEFAULT_OUTPUT_TITLES.plot, options: ScriptPlotOptions = {}): PlotHandle {
+  const c = collector();
+  const id = `plot${c.plotConfig.length}`;
+  const perBar = Array.isArray(options.color) ? options.color : undefined;
+  const staticColor = typeof options.color === 'string' ? options.color : (perBar?.[perBar.length - 1] ?? '#2962FF');
+  c.plotConfig.push({
+    id,
+    title,
+    color: staticColor,
+    lineWidth: options.linewidth,
+    style: options.style,
+    linestyle: options.linestyle,
+    display: options.display,
+    histbase: options.histbase,
+    forceOverlay: options.force_overlay,
+    ...(options.editable === false ? { editable: false } : {}),
+    ...(paletteOfColors(perBar) ? { palette: paletteOfColors(perBar) } : {}),
+  });
+  c.outputs.push({ kind: 'plot', id, title });
+  const values = series.toArray();
+  const b = bars();
+  const data: TimeValue[] = [];
+  for (let i = 0; i < b.length; i++) {
+    const value = values[i];
+    if (value === undefined || !Number.isFinite(value)) continue; // PineScript plots +/-Infinity as na
+    data.push(perBar ? { time: b[i]!.time, value, color: perBar[i] } : { time: b[i]!.time, value });
+  }
+  c.plots[id] = data;
+  return { id, kind: 'plot' };
+}
+
+/**
+ * PineScript `plot()`, with the `plot.style_*` and `plot.linestyle_*` constants:
+ * `plot(src, 'Level', { style: plot.style_stepline, linestyle: plot.linestyle_dashed })`.
+ */
+export const plot = Object.assign(plotImpl, {
+  style_line: 'line',
+  style_linebr: 'linebr',
+  style_stepline: 'stepline',
+  style_steplinebr: 'steplinebr',
+  style_stepline_diamond: 'stepline_diamond',
+  style_histogram: 'histogram',
+  style_columns: 'columns',
+  style_area: 'area',
+  style_areabr: 'areabr',
+  style_circles: 'circles',
+  style_cross: 'cross',
+  linestyle_solid: 'solid',
+  linestyle_dotted: 'dotted',
+  linestyle_dashed: 'dashed',
+} as const);
+
+export interface ScriptHLineOptions {
+  color?: string;
+  /** Line style; default dashed (PineScript). */
+  linestyle?: HLineConfig['linestyle'];
+  linewidth?: number;
+  /** False: not listed in the Style settings of the study (PineScript `editable`); default true. */
+  editable?: boolean;
+}
+
+/** PineScript `hline()` — a static horizontal level. Default line style: dashed (PineScript). */
+function hlineImpl(price: number, title: string = DEFAULT_OUTPUT_TITLES.hline, options: ScriptHLineOptions = {}): PlotHandle {
+  const c = collector();
+  const id = `hline${c.hlineConfig.length}`;
+  c.hlineConfig.push({
+    id,
+    price,
+    title,
+    color: options.color,
+    linestyle: options.linestyle ?? 'dashed',
+    linewidth: options.linewidth,
+    ...(options.editable === false ? { editable: false } : {}),
+  });
+  return { id, kind: 'hline' };
+}
+
+/** PineScript `hline()`, with the `hline.style_*` constants: `hline(0, 'Zero', { linestyle: hline.style_dotted })`. */
+export const hline = Object.assign(hlineImpl, {
+  style_solid: 'solid',
+  style_dotted: 'dotted',
+  style_dashed: 'dashed',
+} as const);
+
+export interface ScriptFillOptions {
+  /** Static color, or a per-bar color array from color.when(). */
+  color?: string | string[];
+  title?: string;
+  /** False: not listed in the Style settings of the study (PineScript `editable`); default true. */
+  editable?: boolean;
+}
+
+/** A fill colour argument: a colour, na (null / undefined), or a per-bar array from color.when(). */
+export type ScriptFillColor = string | null | undefined | Array<string | null | undefined>;
+
+/** A gradient value argument: a number or a Series. */
+export type ScriptFillValue = number | Series;
+
+function perBarValues(v: ScriptFillValue, n: number): number[] {
+  return v instanceof Series ? v.toArray().slice(0, n) : new Array<number>(n).fill(v);
+}
+
+function perBarColors(c: ScriptFillColor, n: number): Array<string | null> {
+  if (Array.isArray(c)) return Array.from({ length: n }, (_, i) => c[i] ?? null);
+  return new Array<string | null>(n).fill(c ?? null);
+}
+
+/** The colour of every bar when it is the same on all of them (and not na). */
+function sameColor(colors: Array<string | null>): string | undefined {
+  const first = colors[0];
+  return first && colors.every((x) => x === first) ? first : undefined;
+}
+
+/**
+ * PineScript `fill()`, with the three PineScript overloads (positional arguments), for two plots or two hlines:
+ * - `fill(p1, p2, color?, title?, ...)`
+ * - `fill(p1, p2, top_value, bottom_value, top_color, bottom_color, title?, ...)`: gradient fill; values and colours
+ *   can change per bar (a Series / a color.when() array)
+ * - `fill(p1, p2, { color, title })`: options object (oakscriptjs form, kept for existing scripts)
+ * `editable = false` keeps the fill out of the Style settings; `show_last`, `fillgaps` and `display` are accepted
+ * and not used. Every fill has an id in `fillConfig` (the fills between plots also list it on their data).
+ */
+export function fill(a: PlotHandle, b: PlotHandle, options?: ScriptFillOptions): void;
+export function fill(a: PlotHandle, b: PlotHandle, color: ScriptFillColor, title?: string, ...rest: unknown[]): void;
+export function fill(
+  a: PlotHandle,
+  b: PlotHandle,
+  top_value: ScriptFillValue,
+  bottom_value: ScriptFillValue,
+  top_color: ScriptFillColor,
+  bottom_color: ScriptFillColor,
+  title?: string,
+  ...rest: unknown[]
+): void;
+export function fill(a: PlotHandle, b: PlotHandle, ...args: unknown[]): void {
+  const c = collector();
+  const third = args[0];
+  let perBar: string[] | undefined;
+  let staticColor: string | undefined;
+  let title: string | undefined;
+  let gradient: FillGradient | undefined;
+  let editable: unknown;
+  /** The per-bar colour argument as given (its palette) */
+  let perBarArg: unknown;
+  if (typeof third === 'number' || third instanceof Series) {
+    const n = ctxBars.bars.length;
+    gradient = {
+      topValue: perBarValues(third, n),
+      bottomValue: perBarValues(args[1] as ScriptFillValue, n),
+      topColor: perBarColors(args[2] as ScriptFillColor, n),
+      bottomColor: perBarColors(args[3] as ScriptFillColor, n),
+    };
+    title = args[4] as string | undefined;
+    editable = args[5];
+  } else if (third !== null && typeof third === 'object' && !Array.isArray(third)) {
+    const options = third as ScriptFillOptions;
+    perBar = Array.isArray(options.color) ? options.color : undefined;
+    perBarArg = perBar;
+    staticColor = typeof options.color === 'string' ? options.color : undefined;
+    title = options.title;
+    editable = options.editable;
+  } else {
+    const color = third as ScriptFillColor;
+    perBar = Array.isArray(color) ? color.map((x) => x ?? '') : undefined;
+    perBarArg = Array.isArray(color) ? color : undefined;
+    staticColor = typeof color === 'string' ? color : undefined;
+    title = args[1] as string | undefined;
+    editable = args[2];
+  }
+  const id = `fill${c.fillConfig.length}`;
+  title ??= a.kind === 'hline' && b.kind === 'hline' ? DEFAULT_OUTPUT_TITLES.hlineFill : DEFAULT_OUTPUT_TITLES.plotFill;
+  const topColor = gradient && sameColor(gradient.topColor);
+  const bottomColor = gradient && sameColor(gradient.bottomColor);
+  const hlines = a.kind === 'hline' && b.kind === 'hline';
+  c.fillConfig.push({
+    id,
+    plot1: a.id,
+    plot2: b.id,
+    color: staticColor,
+    // the per-bar data of a fill between plots is in the result
+    ...(hlines ? { colors: perBar, gradient } : {}),
+    title,
+    ...(topColor ? { topColor } : {}),
+    ...(bottomColor ? { bottomColor } : {}),
+    ...(editable === false ? { editable: false } : {}),
+    ...(paletteOfColors(perBarArg) ? { palette: paletteOfColors(perBarArg) } : {}),
+  });
+  if (hlines) return;
+  c.fills.push({
+    id,
+    plot1: a.id,
+    plot2: b.id,
+    options: { color: staticColor, title },
+    colors: perBar,
+    gradient,
+  });
+}
+
+export interface PlotShapeOptions {
+  style?: ShapeStyle;
+  location?: MarkerLocation;
+  color?: string;
+  text?: string;
+  textcolor?: string;
+  size?: MarkerSize;
+  /** Display offset in bars (marker shown at bar i + offset). */
+  offset?: number;
+  /** Hover tooltip (extension over PineScript, for label.new-style ports). */
+  tooltip?: string;
+  /** Draw on the main chart pane even when the script is not an overlay (PineScript `force_overlay`); default false. */
+  force_overlay?: boolean;
+  /** False: not listed in the Style settings of the study (PineScript `editable`); default true. */
+  editable?: boolean;
+}
+
+export interface PlotCharOptions extends Omit<PlotShapeOptions, 'style'> {
+  char?: string;
+}
+
+/** PineScript shape.* style -> marker shape. */
+const MARKER_SHAPES: Record<ShapeStyle, MarkerShape> = {
+  xcross: 'xcross',
+  cross: 'cross',
+  triangleup: 'triangleUp',
+  triangledown: 'triangleDown',
+  flag: 'flag',
+  circle: 'circle',
+  arrowup: 'arrowUp',
+  arrowdown: 'arrowDown',
+  labelup: 'labelUp',
+  labeldown: 'labelDown',
+  square: 'square',
+  diamond: 'diamond',
+};
+
+/**
+ * Marker position of a PineScript location. With location.absolute the shape sits on the price: a label pointing
+ * down above it, a label pointing up below it, the other shapes (and the characters) centred on it.
+ */
+function markerPosition(location: MarkerLocation, shape: ShapeStyle | undefined): MarkerPosition {
+  switch (location) {
+    case 'abovebar':
+      return 'aboveBar';
+    case 'belowbar':
+      return 'belowBar';
+    case 'top':
+      return 'top';
+    case 'bottom':
+      return 'bottom';
+    case 'absolute':
+      return shape === 'labeldown' ? 'atPriceTop' : shape === 'labelup' ? 'atPriceBottom' : 'atPriceMiddle';
+  }
+}
+
+/** Default colour of plotshape / plotchar markers. */
+const MARKER_COLOR = '#2962FF';
+
+/** The value of an output's series on each bar where it is not na (a condition: 1 or 0), at the bar it was computed
+ *  on: what PineScript gives for the output in an alert message. */
+function outputSeries(values: ArrayLike<unknown>, b: readonly Bar[]): TimeValue[] {
+  const series: TimeValue[] = [];
+  for (let i = 0; i < b.length; i++) {
+    const v = values[i];
+    if (typeof v === 'number' && Number.isFinite(v)) series.push({ time: b[i]!.time, value: v });
+    else if (typeof v === 'boolean') series.push({ time: b[i]!.time, value: v ? 1 : 0 });
+  }
+  return series;
+}
+
+/** Shared emitter for plotshape()/plotchar(). Emits one marker per bar where
+ *  the condition is truthy (not na, not 0). A plotchar marker has the shape 'circle' and its character in `char`. */
+function emitMarkers(
+  kind: 'shape' | 'char',
+  condition: Series,
+  title: string | undefined,
+  options: PlotShapeOptions & PlotCharOptions
+): void {
+  const c = collector();
+  const id = `${kind}${c.shapeConfig.filter((s) => s.kind === kind).length}`;
+  title ??= DEFAULT_OUTPUT_TITLES[kind];
+  const style: ShapeStyle | 'char' = kind === 'shape' ? (options.style ?? 'xcross') : 'char';
+  const char = kind === 'char' ? (options.char ?? '*') : undefined;
+  const location = options.location ?? 'abovebar';
+  c.shapeConfig.push({
+    id,
+    kind,
+    title,
+    style: kind === 'shape' ? (style as ShapeStyle) : undefined,
+    char,
+    location,
+    color: options.color,
+    text: options.text,
+    textcolor: options.textcolor,
+    size: options.size,
+    offset: options.offset,
+    forceOverlay: options.force_overlay,
+    ...(options.editable === false ? { editable: false } : {}),
+  });
+  c.outputs.push({ kind, id, title });
+  const shapeStyle = kind === 'shape' ? (style as ShapeStyle) : undefined;
+  const template: Omit<MarkerData, 'time'> = {
+    position: markerPosition(location, shapeStyle),
+    shape: shapeStyle ? MARKER_SHAPES[shapeStyle] : 'circle',
+    color: options.color ?? MARKER_COLOR,
+    id,
+  };
+  if (char !== undefined) template.char = char;
+  if (options.text !== undefined) template.text = options.text;
+  if (options.textcolor !== undefined) template.textColor = options.textcolor;
+  if (options.size !== undefined) template.size = options.size;
+  if (options.tooltip !== undefined) template.tooltip = options.tooltip;
+  if (options.force_overlay) template.forceOverlay = true;
+  const values = condition.toArray();
+  const b = bars();
+  const off = options.offset ?? 0;
+  c.outputValues[id] = outputSeries(values, b);
+  for (let i = 0; i < b.length; i++) {
+    const v = values[i];
+    if (v === undefined || Number.isNaN(v) || v === 0) continue;
+    const j = i + off;
+    if (j < 0 || j >= b.length) continue;
+    const time = b[j]!.time;
+    c.markers.push(location === 'absolute' ? { time, ...template, price: v } : { time, ...template });
+  }
+}
+
+/** PineScript `plotshape()` — a marker on each bar where the condition holds. */
+export function plotshape(condition: Series, title?: string, options: PlotShapeOptions = {}): void {
+  emitMarkers('shape', condition, title, options);
+}
+
+/** PineScript `plotchar()` — a character marker on each bar where the condition holds. */
+export function plotchar(condition: Series, title?: string, options: PlotCharOptions = {}): void {
+  emitMarkers('char', condition, title, options);
+}
+
+export interface PlotArrowOptions {
+  /** Color of the up arrows: a color or a per-bar array (default #00FF00, PineScript). */
+  colorup?: string | Array<string | undefined>;
+  /** Color of the down arrows: a color or a per-bar array (default #FF0000, PineScript). */
+  colordown?: string | Array<string | undefined>;
+  /** Display offset in bars (arrow shown at bar i + offset). */
+  offset?: number;
+  /** Minimal arrow height in pixels (default 5). */
+  minheight?: number;
+  /** Maximal arrow height in pixels (default 100). */
+  maxheight?: number;
+  display?: ArrowConfig['display'];
+  /** Draw on the main chart pane even when the script is not an overlay (PineScript `force_overlay`); default false. */
+  force_overlay?: boolean;
+  /** False: not listed in the Style settings of the study (PineScript `editable`); default true. */
+  editable?: boolean;
+}
+
+/**
+ * PineScript `plotarrow()` — an up arrow below the bar for a positive value, a down arrow above the bar for a
+ * negative value, nothing for 0 / na. The arrows go to `result.arrows` (value and color per bar), the declaration to
+ * `arrowConfig`; the renderer scales the height with the absolute value between minheight and maxheight.
+ */
+export function plotarrow(series: Series, title?: string, options: PlotArrowOptions = {}): void {
+  const c = collector();
+  const id = `arrow${c.arrowConfig.length}`;
+  title ??= DEFAULT_OUTPUT_TITLES.arrow;
+  const pick = (col: string | Array<string | undefined> | undefined, fallback: string, i: number): string | undefined =>
+    col === undefined ? fallback : typeof col === 'string' ? col : col[i];
+  const colorup = typeof options.colorup === 'string' ? options.colorup : '#00FF00';
+  const colordown = typeof options.colordown === 'string' ? options.colordown : '#FF0000';
+  c.arrowConfig.push({
+    id,
+    title,
+    colorup,
+    colordown,
+    minheight: options.minheight ?? 5,
+    maxheight: options.maxheight ?? 100,
+    offset: options.offset,
+    display: options.display,
+    forceOverlay: options.force_overlay,
+    ...(options.editable === false ? { editable: false } : {}),
+  });
+  c.outputs.push({ kind: 'arrow', id, title });
+  const values = series.toArray();
+  const b = bars();
+  const off = options.offset ?? 0;
+  c.outputValues[id] = outputSeries(values, b);
+  for (let i = 0; i < b.length; i++) {
+    const v = values[i];
+    if (v === undefined || Number.isNaN(v) || v === 0) continue;
+    const j = i + off;
+    if (j < 0 || j >= b.length) continue;
+    const color = v > 0 ? pick(options.colorup, '#00FF00', i) : pick(options.colordown, '#FF0000', i);
+    if (color === undefined) continue; // na color: no arrow
+    c.arrows.push({ time: b[j]!.time, id, value: v, color });
+  }
+}
+
+/** Shared emitter for bgcolor()/barcolor(). A static color applies to every
+ *  bar; a per-bar array (from color.when) skips undefined entries. The offset
+ *  is baked in: the color computed at bar i lands on bar i + offset. */
+function emitBarColors(
+  kind: 'bgcolor' | 'barcolor',
+  colors: string | Array<string | undefined>,
+  options: { offset?: number; title?: string; force_overlay?: boolean; editable?: boolean }
+): void {
+  const c = collector();
+  const id = `${kind}${c.barColorConfig.filter((x) => x.kind === kind).length}`;
+  c.barColorConfig.push({
+    id,
+    kind,
+    title: options.title ?? DEFAULT_OUTPUT_TITLES[kind],
+    offset: options.offset,
+    forceOverlay: options.force_overlay,
+    // a constant colour is a palette of one colour (PineScript); per-bar colours from constants keep theirs
+    ...(typeof colors === 'string' ? { palette: [colors] } : paletteOfColors(colors) ? { palette: paletteOfColors(colors) } : {}),
+    ...(options.editable === false ? { editable: false } : {}),
+    outputIndex: c.outputs.length,
+  });
+  const b = bars();
+  const off = options.offset ?? 0;
+  const target: BgColorData[] = kind === 'bgcolor' ? c.bgColors : c.barColors;
+  const forceOverlay = kind === 'bgcolor' && options.force_overlay === true;
+  for (let i = 0; i < b.length; i++) {
+    const col = typeof colors === 'string' ? colors : colors[i];
+    if (!col) continue;
+    const j = i + off;
+    if (j < 0 || j >= b.length) continue;
+    target.push(forceOverlay ? { time: b[j]!.time, color: col, id, forceOverlay } : { time: b[j]!.time, color: col, id });
+  }
+}
+
+/**
+ * PineScript `bgcolor()` — per-bar background color. `force_overlay: true` colors the main chart pane even when the
+ * script is not an overlay.
+ */
+export function bgcolor(
+  colors: string | Array<string | undefined>,
+  options: { offset?: number; title?: string; force_overlay?: boolean; editable?: boolean } = {}
+): void {
+  emitBarColors('bgcolor', colors, options);
+}
+
+/** PineScript `barcolor()` — per-bar candle color override. */
+export function barcolor(
+  colors: string | Array<string | undefined>,
+  options: { title?: string; editable?: boolean } = {}
+): void {
+  emitBarColors('barcolor', colors, options);
+}
+
+/** A colour argument of plotcandle() / plotbar(): a colour, or per-bar colours (null / undefined entries are na). */
+export type ScriptCandleColor = string | Array<string | null | undefined>;
+
+export interface PlotCandleOptions {
+  /** Body colour: a colour or a per-bar array (color.when); an na entry gives a transparent body */
+  color?: ScriptCandleColor;
+  /** Wick colour: a colour or a per-bar array */
+  wickcolor?: ScriptCandleColor;
+  /** Border colour: a colour or a per-bar array */
+  bordercolor?: ScriptCandleColor;
+  display?: CandleConfig['display'];
+  /** Draw on the main chart pane even when the script is not an overlay (PineScript `force_overlay`); default false. */
+  force_overlay?: boolean;
+  /** False: not listed in the Style settings of the study (PineScript `editable`); default true. */
+  editable?: boolean;
+}
+
+export interface PlotBarOptions {
+  /** Bar colour: a colour or a per-bar array (color.when); an na entry gives a transparent bar */
+  color?: ScriptCandleColor;
+  display?: CandleConfig['display'];
+  /** Draw on the main chart pane even when the script is not an overlay (PineScript `force_overlay`); default false. */
+  force_overlay?: boolean;
+  /** False: not listed in the Style settings of the study (PineScript `editable`); default true. */
+  editable?: boolean;
+}
+
+/** Colour of bar i: undefined when the argument is not given, 'transparent' for an na entry. */
+function candleColor(col: ScriptCandleColor | undefined, i: number): string | undefined {
+  if (col === undefined) return undefined;
+  if (typeof col === 'string') return col;
+  return col[i] ?? 'transparent';
+}
+
+interface OhlcRow {
+  i: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+}
+
+/** The bars where open, high, low and close are all not na (PineScript draws no candle / bar otherwise). */
+function ohlcRows(o: Series, h: Series, l: Series, cl: Series): OhlcRow[] {
+  const [ov, hv, lv, cv] = [o.toArray(), h.toArray(), l.toArray(), cl.toArray()];
+  const rows: OhlcRow[] = [];
+  for (let i = 0; i < bars().length; i++) {
+    const [open, high, low, close] = [ov[i]!, hv[i]!, lv[i]!, cv[i]!];
+    if (Number.isFinite(open) && Number.isFinite(high) && Number.isFinite(low) && Number.isFinite(close)) {
+      rows.push({ i, open, high, low, close });
+    }
+  }
+  return rows;
+}
+
+const staticColor = (col: ScriptCandleColor | undefined): string | undefined => (typeof col === 'string' ? col : undefined);
+
+/**
+ * Colours of a plotcandle / plotbar argument left out, as the PineScript compiler declares them and the chart draws
+ * them (reference: body / bar #2962FF, wick #737375, border #000000; the wick and border do not follow the body).
+ */
+export const DEFAULT_CANDLE_COLORS = { color: '#2962FF', wickColor: '#737375', borderColor: '#000000' } as const;
+
+/** The palettes of the per-bar colour arguments of a plotcandle / plotbar that have one. */
+function candlePalettes(cols: { color?: ScriptCandleColor; wickColor?: ScriptCandleColor; borderColor?: ScriptCandleColor }): { palettes?: CandleConfig['palettes'] } {
+  const palettes: NonNullable<CandleConfig['palettes']> = {};
+  for (const k of ['color', 'wickColor', 'borderColor'] as const) {
+    const pal = paletteOfColors(cols[k]);
+    if (pal) palettes[k] = pal;
+  }
+  return Object.keys(palettes).length ? { palettes } : {};
+}
+
+/** A colour argument, or the default when it is left out. */
+const orDefault = (col: ScriptCandleColor | undefined, fallback: string): ScriptCandleColor => (col === undefined ? fallback : col);
+
+/**
+ * PineScript `plotcandle(open, high, low, close, title?, { color, wickcolor, bordercolor, display, force_overlay })`:
+ * candles in `result.plotCandles[id]`, the declaration in `candleConfig`. A bar with an na value has no candle.
+ */
+export function plotcandle(
+  open: Series,
+  high: Series,
+  low: Series,
+  close: Series,
+  title?: string,
+  options: PlotCandleOptions = {}
+): void {
+  const c = collector();
+  const color = orDefault(options.color, DEFAULT_CANDLE_COLORS.color);
+  const wickcolor = orDefault(options.wickcolor, DEFAULT_CANDLE_COLORS.wickColor);
+  const bordercolor = orDefault(options.bordercolor, DEFAULT_CANDLE_COLORS.borderColor);
+  const id = `plotcandle${c.candleConfig.filter((x) => x.kind === 'candle').length}`;
+  title ??= DEFAULT_OUTPUT_TITLES.candle;
+  c.candleConfig.push({
+    id,
+    kind: 'candle',
+    title,
+    color: staticColor(color),
+    wickColor: staticColor(wickcolor),
+    borderColor: staticColor(bordercolor),
+    ...candlePalettes({ color, wickColor: wickcolor, borderColor: bordercolor }),
+    display: options.display,
+    forceOverlay: options.force_overlay,
+    ...(options.editable === false ? { editable: false } : {}),
+  });
+  c.outputs.push({ kind: 'candle', id, title });
+  const b = bars();
+  c.plotCandles[id] = ohlcRows(open, high, low, close).map(({ i, ...ohlc }) => {
+    const candle: PlotCandleData = { time: b[i]!.time, ...ohlc };
+    const body = candleColor(color, i);
+    const wickColor = candleColor(wickcolor, i);
+    const borderColor = candleColor(bordercolor, i);
+    if (body !== undefined) candle.color = body;
+    if (wickColor !== undefined) candle.wickColor = wickColor;
+    if (borderColor !== undefined) candle.borderColor = borderColor;
+    if (options.force_overlay) candle.forceOverlay = true;
+    return candle;
+  });
+}
+
+/**
+ * PineScript `plotbar(open, high, low, close, title?, { color, display, force_overlay })`: OHLC bars in
+ * `result.plotBars[id]`, the declaration in `candleConfig`. A bar with an na value is not drawn.
+ */
+export function plotbar(
+  open: Series,
+  high: Series,
+  low: Series,
+  close: Series,
+  title?: string,
+  options: PlotBarOptions = {}
+): void {
+  const c = collector();
+  const barColor = orDefault(options.color, DEFAULT_CANDLE_COLORS.color);
+  const id = `plotbar${c.candleConfig.filter((x) => x.kind === 'bar').length}`;
+  title ??= DEFAULT_OUTPUT_TITLES.bar;
+  c.candleConfig.push({
+    id,
+    kind: 'bar',
+    title,
+    color: staticColor(barColor),
+    ...candlePalettes({ color: barColor }),
+    display: options.display,
+    forceOverlay: options.force_overlay,
+    ...(options.editable === false ? { editable: false } : {}),
+  });
+  c.outputs.push({ kind: 'bar', id, title });
+  const b = bars();
+  c.plotBars[id] = ohlcRows(open, high, low, close).map(({ i, ...ohlc }) => {
+    const bar: PlotBarData = { time: b[i]!.time, ...ohlc };
+    const color = candleColor(barColor, i);
+    if (color !== undefined) bar.color = color;
+    if (options.force_overlay) bar.forceOverlay = true;
+    return bar;
+  });
+}
+
+// ── Per-bar execution (eachBar) ──────────────────────────────────────────────
+
+/**
+ * The scalar view of one bar handed to an {@link eachBar} callback.
+ * All fields are plain numbers, so native JS operators work.
+ */
+export interface BarContext {
+  /** Bar index (PineScript bar_index). */
+  readonly i: number;
+  /** Total number of bars. */
+  readonly n: number;
+  /** Time of the current bar. */
+  readonly time: number;
+  readonly open: number;
+  readonly high: number;
+  readonly low: number;
+  readonly close: number;
+  readonly volume: number;
+  /** Value of any Series at the current bar minus `offset` (PineScript src[offset]). */
+  get(src: Series, offset?: number): number;
+  /** This block's own previous output (PineScript self-reference, offset >= 1). */
+  prev(offset?: number): number;
+}
+
+/**
+ * Runs the callback once per bar, in order, and collects the returned values
+ * into a Series. This is the escape hatch for PineScript logic the vectorized
+ * model cannot express:
+ *
+ * - `var x = 0` / `x := ...` → a plain `let` variable captured by the closure
+ * - per-bar `if` / `for` / `while` → native JS statements
+ * - `src[k]` → `c.get(src, k)`; self-reference → `c.prev()`
+ *
+ * Returning a boolean collects 1/0; returning nothing collects na (NaN).
+ *
+ * ```typescript
+ * let dir = 0;                          // var dir = 0
+ * const trend = eachBar((c) => {
+ *   if (c.close > c.get(close, 1)) dir = 1;   // dir := 1
+ *   else if (c.close < c.get(close, 1)) dir = -1;
+ *   return dir;
+ * });
+ * ```
+ */
+/** Initial history buffer of a script series and its growth factor (measured, issue #149). */
+const HISTORY_START = 242;
+const HISTORY_GROWTH = 1.618034;
+
+/**
+ * History buffer of one script series in eachBar(), as PineScript grows it (measured on PineScript, issue #149):
+ * the buffer starts with 242 bars; when the largest reference of a bar goes past it, a jump (the reference grew by
+ * more than 1 since the previous bar) sets the buffer to the reference, and a step of 1 grows it to
+ * round(size * 1.618034); a buffer above 5000 stops the script on the next bar (RE10008), with that size as
+ * "bars back". A reference above 5000 stops it at once.
+ */
+interface HistoryBuffer {
+  size: number;
+  previous: number;
+  barMax: number;
+}
+
+export function eachBar(fn: (c: BarContext) => number | boolean | void): Series {
+  collector(); // same lifecycle guard (and error message) as the declaration calls
+  const b = bars();
+  const out: number[] = new Array(b.length).fill(NaN);
+  const cache = new Map<Series, number[]>();
+  const buffers = new Map<Series, HistoryBuffer>();
+  let pendingError: { bar: number; barsBack: number } | null = null;
+  let idx = 0;
+  const ctx: BarContext = {
+    get i() {
+      return idx;
+    },
+    n: b.length,
+    get time() {
+      return b[idx]!.time as number;
+    },
+    get open() {
+      return b[idx]!.open;
+    },
+    get high() {
+      return b[idx]!.high;
+    },
+    get low() {
+      return b[idx]!.low;
+    },
+    get close() {
+      return b[idx]!.close;
+    },
+    get volume() {
+      return b[idx]!.volume ?? NaN;
+    },
+    get(src: Series, offset: number = 0): number {
+      if (offset < 0) throw new RangeError(`c.get(): the offset cannot be negative (${offset} would read a future bar).`);
+      if (!src.fullHistory && offset > 0) {
+        const k = Math.floor(offset);
+        if (k > MAX_BARS_BACK) throw new Error(historyError(idx, k));
+        let buffer = buffers.get(src);
+        if (!buffer) buffers.set(src, (buffer = { size: HISTORY_START, previous: 0, barMax: 0 }));
+        if (k > buffer.barMax) buffer.barMax = k;
+      }
+      let vals = cache.get(src);
+      if (!vals) {
+        vals = src.toArray();
+        cache.set(src, vals);
+      }
+      const j = idx - offset;
+      return j >= 0 && j < vals.length ? (vals[j] ?? NaN) : NaN;
+    },
+    prev(offset: number = 1): number {
+      const j = idx - Math.max(1, offset);
+      return j >= 0 ? out[j]! : NaN;
+    },
+  };
+  try {
+    for (idx = 0; idx < b.length; idx++) {
+      if (pendingError && pendingError.bar === idx) throw new Error(historyError(idx, pendingError.barsBack));
+      currentBar = idx;
+      setDrawingBar(idx, idx === b.length - 1, b.length - 1);
+      const r = fn(ctx);
+      out[idx] = typeof r === 'number' ? r : typeof r === 'boolean' ? (r ? 1 : 0) : NaN;
+      // grow the history buffers from the largest reference of this bar
+      for (const buffer of buffers.values()) {
+        const k = buffer.barMax;
+        if (k > buffer.size) {
+          const next = k - buffer.previous > 1 ? k : Math.round(buffer.size * HISTORY_GROWTH);
+          if (next > MAX_BARS_BACK && !pendingError) pendingError = { bar: idx + 1, barsBack: next };
+          buffer.size = next;
+        }
+        buffer.previous = k;
+        buffer.barMax = 0;
+      }
+    }
+  } finally {
+    currentBar = -1;
+    setDrawingBar(null);
+  }
+  return Series.fromArray(ctxBars, out);
+}
+
+/** Bar index of the running eachBar() callback, -1 outside eachBar(). */
+let currentBar = -1;
+
+// ── Strategy (declaration and strategy.* API; the host supplies the order engine) ──
+
+/** The strategy of the current run; throws when the script did not declare strategy(). */
+function strategyRun(caller: string): StrategyRun {
+  const run = collector().strategy;
+  if (!run) throw new Error(`${caller}: declare the script with strategy() first.`);
+  return run;
+}
+
+function strategyEngine(caller: string): StrategyEngine {
+  const run = strategyRun(caller);
+  if (!run.engine) {
+    throw new Error(
+      `${caller}: no strategy engine; pass it as executeScript(body, bars, inputs, chart, { strategyEngine }).`
+    );
+  }
+  return run.engine;
+}
+
+/** The engine for an order call: order calls run inside strategy.eachBar(), at a bar close. */
+function orderEngine(caller: string): StrategyEngine {
+  const engine = strategyEngine(caller);
+  if (!strategyRun(caller).inLoop) throw new Error(`${caller} must be called inside strategy.eachBar().`);
+  return engine;
+}
+
+/** Options without na (NaN) numbers and undefined values: in PineScript an na argument means "not given". */
+function given<T extends object>(options: T): T {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(options)) {
+    if (value === undefined || (typeof value === 'number' && Number.isNaN(value))) continue;
+    out[key] = value;
+  }
+  return out as T;
+}
+
+/** The engine for a `strategy.*` read: the values are per bar, so they are read inside strategy.eachBar(). */
+function readEngine(caller: string): StrategyEngine {
+  const engine = strategyEngine(caller);
+  if (!strategyRun(caller).inLoop) throw new Error(`${caller} must be read inside strategy.eachBar().`);
+  return engine;
+}
+
+/** `strategy.*` variables that do not change from bar to bar, readable anywhere in the script. */
+const STRATEGY_CONSTANT_VARIABLES: ReadonlySet<StrategyVariable> = new Set(['initial_capital', 'account_currency']);
+
+function strategyVariable(name: StrategyVariable): number | string {
+  const caller = `strategy.${name}`;
+  const engine = STRATEGY_CONSTANT_VARIABLES.has(name) ? strategyEngine(caller) : readEngine(caller);
+  const value = engine.get(name);
+  if (value === undefined) throw new Error(`strategy.${name} is not provided by the strategy engine.`);
+  return value;
+}
+
+function riskRule(rule: StrategyRiskRule): void {
+  const engine = strategyEngine(`strategy.risk.${rule.rule}()`);
+  if (!engine.risk) throw new Error(`strategy.risk.${rule.rule}() is not provided by the strategy engine.`);
+  engine.risk(rule);
+}
+
+/** PineScript `strategy()` declaration: script metadata and strategy properties. */
+function declareStrategy(title: string, options: StrategyOptions = {}): void {
+  const c = collector();
+  declare(c, 'strategy');
+  c.title = title;
+  c.shortTitle = options.shorttitle;
+  c.overlay = options.overlay ?? false;
+  c.precision = options.precision;
+  c.format = options.format;
+  setDrawingLimits({
+    line: options.max_lines_count,
+    label: options.max_labels_count,
+    box: options.max_boxes_count,
+    polyline: options.max_polylines_count,
+  });
+  const properties: StrategyProperties = { ...STRATEGY_DEFAULTS };
+  const target = properties as unknown as Record<string, unknown>;
+  for (const key of [...Object.keys(STRATEGY_DEFAULTS), 'currency']) {
+    const value = (options as Record<string, unknown>)[key];
+    if (value !== undefined) target[key] = value;
+  }
+  const factory = scriptOptions.strategyEngine;
+  c.strategy = {
+    properties,
+    engine: factory?.({ properties, bars: ctxBars.bars, chart: chartCtx }),
+    looped: false,
+    inLoop: false,
+  };
+}
+
+/**
+ * Runs the strategy logic once per bar, in order, like {@link eachBar}. On each bar the engine first
+ * fills the pending orders (`processBar`), then the callback runs at the bar close (order calls,
+ * `strategy.*` variables), then `processClose` runs. A script has one strategy.eachBar() per run.
+ * The callback's return values are collected into a Series, as with eachBar().
+ */
+function strategyEachBar(fn: (c: BarContext) => number | boolean | void): Series {
+  const run = strategyRun('strategy.eachBar()');
+  const engine = strategyEngine('strategy.eachBar()');
+  if (run.looped) throw new Error('strategy.eachBar() runs once per script run.');
+  run.looped = true;
+  return eachBar((c) => {
+    engine.processBar(c.i);
+    run.inLoop = true;
+    try {
+      return fn(c);
+    } finally {
+      run.inLoop = false;
+      engine.processClose(c.i);
+    }
+  });
+}
+
+/** Numeric `strategy.*` variables, read from the engine (current bar inside strategy.eachBar()). */
+export type StrategyNumberVariables = { readonly [K in StrategyNumberVariable]: number };
+/** Text `strategy.*` variables, read from the engine. */
+export type StrategyTextVariables = { readonly [K in StrategyTextVariable]: string };
+
+/** PineScript `strategy`: the `strategy()` declaration and the `strategy.*` namespace. */
+export type StrategyApi = ((title: string, options?: StrategyOptions) => void) &
+  typeof STRATEGY_CONSTANTS &
+  StrategyNumberVariables &
+  StrategyTextVariables & {
+    eachBar: typeof strategyEachBar;
+    entry(id: string, direction: StrategyDirection, options?: StrategyEntryOptions): void;
+    order(id: string, direction: StrategyDirection, options?: StrategyEntryOptions): void;
+    exit(id: string, options?: StrategyExitOptions): void;
+    close(id: string, options?: StrategyCloseOptions): void;
+    close_all(options?: StrategyCloseAllOptions): void;
+    cancel(id: string): void;
+    cancel_all(): void;
+    /** PineScript `strategy.opentrades.*(index)`: open trade `index` (0 = oldest), undefined when it does not exist. */
+    opentrade(index: number): StrategyTrade | undefined;
+    /** PineScript `strategy.closedtrades.*(index)`: closed trade `index` (0 = oldest), undefined when it does not exist. */
+    closedtrade(index: number): StrategyTrade | undefined;
+    default_entry_qty(fill_price: number): number;
+    risk: {
+      allow_entry_in(direction: StrategyRiskDirection): void;
+      max_cons_loss_days(count: number, alert_message?: string): void;
+      max_drawdown(value: number, type: StrategyRiskValueType, alert_message?: string): void;
+      max_intraday_filled_orders(count: number, alert_message?: string): void;
+      max_intraday_loss(value: number, type: StrategyRiskValueType, alert_message?: string): void;
+      max_position_size(contracts: number): void;
+    };
+  };
+
+const strategyMembers = {
+  ...STRATEGY_CONSTANTS,
+  eachBar: strategyEachBar,
+  entry(id: string, direction: StrategyDirection, options: StrategyEntryOptions = {}): void {
+    orderEngine('strategy.entry()').entry(id, direction, given(options));
+  },
+  order(id: string, direction: StrategyDirection, options: StrategyEntryOptions = {}): void {
+    orderEngine('strategy.order()').order(id, direction, given(options));
+  },
+  exit(id: string, options: StrategyExitOptions = {}): void {
+    orderEngine('strategy.exit()').exit(id, given(options));
+  },
+  close(id: string, options: StrategyCloseOptions = {}): void {
+    orderEngine('strategy.close()').close(id, given(options));
+  },
+  close_all(options: StrategyCloseAllOptions = {}): void {
+    orderEngine('strategy.close_all()').close_all(given(options));
+  },
+  cancel(id: string): void {
+    orderEngine('strategy.cancel()').cancel(id);
+  },
+  cancel_all(): void {
+    orderEngine('strategy.cancel_all()').cancel_all();
+  },
+  opentrade(index: number): StrategyTrade | undefined {
+    return readEngine('strategy.opentrade()').openTrade(index);
+  },
+  closedtrade(index: number): StrategyTrade | undefined {
+    return readEngine('strategy.closedtrade()').closedTrade(index);
+  },
+  default_entry_qty(fill_price: number): number {
+    const engine = readEngine('strategy.default_entry_qty()');
+    if (!engine.defaultEntryQty) throw new Error('strategy.default_entry_qty() is not provided by the strategy engine.');
+    return engine.defaultEntryQty(fill_price);
+  },
+  risk: {
+    allow_entry_in: (direction: StrategyRiskDirection) => riskRule({ rule: 'allow_entry_in', direction }),
+    max_cons_loss_days: (count: number, alert_message?: string) =>
+      riskRule(given({ rule: 'max_cons_loss_days' as const, count, alert_message })),
+    max_drawdown: (value: number, type: StrategyRiskValueType, alert_message?: string) =>
+      riskRule(given({ rule: 'max_drawdown' as const, value, type, alert_message })),
+    max_intraday_filled_orders: (count: number, alert_message?: string) =>
+      riskRule(given({ rule: 'max_intraday_filled_orders' as const, count, alert_message })),
+    max_intraday_loss: (value: number, type: StrategyRiskValueType, alert_message?: string) =>
+      riskRule(given({ rule: 'max_intraday_loss' as const, value, type, alert_message })),
+    max_position_size: (contracts: number) => riskRule({ rule: 'max_position_size', contracts }),
+  },
+};
+
+const variableGetters: PropertyDescriptorMap = {};
+for (const name of [...STRATEGY_NUMBER_VARIABLES, ...STRATEGY_TEXT_VARIABLES]) {
+  variableGetters[name] = { get: () => strategyVariable(name), enumerable: true };
+}
+
+/**
+ * PineScript `strategy`: call it to declare a strategy, and use its members as the `strategy.*` namespace.
+ * OakScriptJS does not fill orders: the host passes an engine in `executeScript(..., { strategyEngine })`,
+ * and the order calls and `strategy.*` variables are forwarded to it.
+ *
+ * ```typescript
+ * strategy('MA Cross', { initial_capital: 10000, default_qty_type: strategy.percent_of_equity, default_qty_value: 100 });
+ * const up = ta.crossover(ta.sma(close, 9), ta.sma(close, 21));
+ * strategy.eachBar((c) => {
+ *   if (c.get(up) && strategy.position_size === 0) {
+ *     strategy.entry('L', strategy.long);
+ *     strategy.exit('X', { from_entry: 'L', stop: c.close * 0.95, limit: c.close * 1.15 });
+ *   }
+ * });
+ * ```
+ */
+export const strategy = Object.defineProperties(
+  Object.assign((title: string, options?: StrategyOptions) => declareStrategy(title, options), strategyMembers),
+  variableGetters
+) as StrategyApi;
+
+// ── Chart context (issue #100) ───────────────────────────────────────────────
+
+/**
+ * What the caller knows about the loaded bars. PineScript reads these values from the chart and
+ * the symbol; nothing is fetched here. A script that needs a value the caller did not give throws.
+ */
+export interface ChartContext {
+  /** Chart timeframe: "5", "60", "1D", "1W"... (PineScript `timeframe.period`) */
+  timeframe?: string;
+  /** Exchange time zone: "America/New_York", "Etc/UTC"... (PineScript `syminfo.timezone`) */
+  timezone?: string;
+  /** Session type of the bars (PineScript `syminfo.session`); default "regular" */
+  sessionType?: 'regular' | 'extended';
+  /**
+   * Session of the loaded bars in the symbol session format: hours ("0930-1600", "1700-1600", "24x7"),
+   * corrections (early closes, days off) and holidays. Needed by `time(tf)`, `time_close`,
+   * `timeframe.change`, `time_tradingday`, `session.*` and the default anchor of `ta.vwap`.
+   */
+  session?: SessionSpec | string;
+  /** Regular trading hours when the bars include extended hours (default: `session`); holidays default to `session`'s */
+  regularSession?: SessionSpec | string;
+  /** Chart symbol as PineScript `syminfo.tickerid` (e.g. "NASDAQ:AAPL"); needed by `request.security(syminfo.tickerid, ...)` */
+  tickerid?: string;
+  /** Unit of `Bar.time`: 's' (default, as lightweight-charts) or 'ms'. PineScript times are in ms. */
+  timeUnit?: 's' | 'ms';
+  /**
+   * Minimum price move of the symbol (PineScript `syminfo.mintick`), e.g. 0.01; used by `math.round_to_mintick` and
+   * `format.mintick`. Default: `minmove / pricescale` when both are given
+   */
+  mintick?: number;
+  /**
+   * PineScript `syminfo.minmove` and `syminfo.pricescale` (mintick = minmove / pricescale). Default: from `mintick`,
+   * with pricescale 10^(its decimals) (0.25 is 25 / 100). Pass them for a symbol priced in fractions (1 / 32):
+   * `format.mintick` shows floor(log10(pricescale)) decimals
+   */
+  minmove?: number;
+  pricescale?: number;
+  /** Currency value of one point of price move for one contract (PineScript `syminfo.pointvalue`); 1 for stocks */
+  pointvalue?: number;
+  /** Smallest tradable quantity (PineScript `syminfo.mincontract`); 1 for whole shares */
+  mincontract?: number;
+  /** Symbol type (PineScript `syminfo.type`): "stock", "crypto", "forex", "futures", "index", "fund"... */
+  symbolType?: string;
+  /** Currency of the symbol (PineScript `syminfo.currency`), e.g. "USD" */
+  currency?: string;
+  /**
+   * Base currency of the symbol (PineScript `syminfo.basecurrency`): "BTC" for BITSTAMP:BTCUSD, BINANCE:BTCUSDT.P and
+   * CME:BTC1!, "EUR" for FX:EURUSD, "" for a stock, an index or CME_MINI:ES1! (#180)
+   */
+  basecurrency?: string;
+  /** Root of the symbol (PineScript `syminfo.root`): "BTC" for CME:BTC1!, "ES" for CME_MINI:ES1!, "AAPL" for NASDAQ:AAPL (#180) */
+  root?: string;
+  /** Description of the symbol (PineScript `syminfo.description`): "Apple Inc." for NASDAQ:AAPL, "Bitcoin / U.S. dollar" for BITSTAMP:BTCUSD (#184) */
+  description?: string;
+  /** Chart foreground colour (PineScript `chart.fg_color`), e.g. "#DBDBDB" on a dark chart */
+  foregroundColor?: string;
+  /** Chart background colour (PineScript `chart.bg_color`), e.g. "#0F0F0F" on a dark chart */
+  backgroundColor?: string;
+  /** Current time in ms (PineScript `timenow`); default: the clock of the computer at the start of the run */
+  now?: number;
+  /**
+   * The last bar is closed (`barstate.isconfirmed` on the last bar). Default false: PineScript treats the last bar
+   * of the data as not confirmed until the data feed closes it.
+   */
+  lastBarConfirmed?: boolean;
+  /** The last bar receives live updates (`barstate.isrealtime`); default false (a calculation on history). */
+  realtime?: boolean;
+  /** On a realtime last bar: this run is the first update of the bar (`barstate.isnew`); default true. */
+  lastBarNew?: boolean;
+  /**
+   * Bars of another symbol for `request.security(symbol, timeframe, ...)` (#179): the bars of `symbol` (the ticker id
+   * as written in the script, e.g. "NASDAQ:MSFT") on `timeframe` (the chart timeframe for ""), oldest first, times in
+   * `timeUnit`. Return undefined when they are not loaded: the run then ends with a {@link MissingSymbolDataError}
+   * that lists every request, so the host can load them and run again. Return [] for a symbol that does not exist.
+   */
+  bars?: (symbol: string, timeframe: string) => Bar[] | undefined;
+  /**
+   * Calendar and properties of another symbol: its time zone and session give the close times and trading days that
+   * `request.security` merges on (#179), and the other fields its `syminfo.*` inside the expression.
+   */
+  symbolInfo?: (symbol: string) => SymbolInfo | undefined;
+}
+
+/** Calendar and properties of a symbol, as in {@link ChartContext}. */
+export type SymbolInfo = Pick<
+  ChartContext,
+  | 'timezone'
+  | 'session'
+  | 'regularSession'
+  | 'mintick'
+  | 'minmove'
+  | 'pricescale'
+  | 'pointvalue'
+  | 'mincontract'
+  | 'symbolType'
+  | 'currency'
+  | 'basecurrency'
+  | 'root'
+  | 'description'
+>;
+
+/** A request of `request.security` for another symbol whose bars the host has not given. */
+export interface SymbolDataRequest {
+  symbol: string;
+  timeframe: string;
+}
+
+/**
+ * Thrown by `executeScript` when `request.security` asked for bars of another symbol that `ChartContext.bars` did not
+ * give (#179). `requests` lists them all, once each: load them, then run the script again.
+ */
+export class MissingSymbolDataError extends Error {
+  constructor(readonly requests: SymbolDataRequest[]) {
+    super(
+      `request.security needs the bars of ${requests.map((r) => `${r.symbol} (${r.timeframe})`).join(', ')}: ` +
+        'pass them with ChartContext.bars.'
+    );
+    this.name = 'MissingSymbolDataError';
+  }
+}
+
+/** Requests of other symbols without bars in the current run. */
+let missingSymbols: SymbolDataRequest[] = [];
+
+let chartCtx: ChartContext = {};
+
+function chartTimeframe(): timeframeCore.TimeframeInfo {
+  collector();
+  if (!chartCtx.timeframe) {
+    throw new Error('The chart timeframe is not known: pass it as executeScript(body, bars, inputs, { timeframe }).');
+  }
+  return timeframeCore.info(chartCtx.timeframe);
+}
+
+function exchangeTimezone(): string {
+  collector();
+  if (!chartCtx.timezone) {
+    throw new Error('The exchange time zone is not known: pass it as executeScript(body, bars, inputs, { timezone }).');
+  }
+  return chartCtx.timezone;
+}
+
+/**
+ * PineScript `timeframe.*`: the chart timeframe variables (from the chart context), and
+ * `in_seconds(timeframe?)`, `from_seconds(seconds)`.
+ */
+export const timeframe = {
+  ...timeframeCore,
+  get period(): string {
+    return chartTimeframe().period;
+  },
+  get main_period(): string {
+    return chartTimeframe().period;
+  },
+  get multiplier(): number {
+    return chartTimeframe().multiplier;
+  },
+  get isintraday(): boolean {
+    return chartTimeframe().isintraday;
+  },
+  get isdaily(): boolean {
+    return chartTimeframe().isdaily;
+  },
+  get isweekly(): boolean {
+    return chartTimeframe().isweekly;
+  },
+  get ismonthly(): boolean {
+    return chartTimeframe().ismonthly;
+  },
+  get isminutes(): boolean {
+    return chartTimeframe().isminutes;
+  },
+  get isseconds(): boolean {
+    return chartTimeframe().isseconds;
+  },
+  get isticks(): boolean {
+    return chartTimeframe().isticks;
+  },
+  get isdwm(): boolean {
+    return chartTimeframe().isdwm;
+  },
+  /** PineScript `timeframe.change(tf)`: 1 on bars that open a new `tf` period (0 on the first bar). */
+  change(tf: string): Series {
+    return changeOf(tf || chartTimeframe().period);
+  },
+  /** Seconds in `timeframe`; without it (or with "") the chart timeframe, as in PineScript. */
+  in_seconds(tf?: string): number {
+    return timeframeCore.in_seconds(tf === undefined || tf === '' ? chartTimeframe().period : tf);
+  },
+};
+
+/** A symbol property that the host passes in the chart context. */
+function symbolProperty(key: 'mintick' | 'pointvalue' | 'mincontract'): number {
+  collector();
+  const value = chartCtx[key];
+  if (value === undefined) {
+    if (key === 'mintick' && chartCtx.minmove !== undefined && chartCtx.pricescale !== undefined) {
+      return chartCtx.minmove / chartCtx.pricescale;
+    }
+    throw new Error(`syminfo.${key} is not known: pass it as executeScript(body, bars, inputs, { ${key} }).`);
+  }
+  return value;
+}
+
+/** A text value of the chart or the symbol that the host passes in the chart context. */
+function chartText(
+  key: 'symbolType' | 'currency' | 'basecurrency' | 'root' | 'description' | 'foregroundColor' | 'backgroundColor',
+  name: string
+): string {
+  collector();
+  const value = chartCtx[key];
+  if (value === undefined) {
+    throw new Error(`${name} is not known: pass it as executeScript(body, bars, inputs, { ${key} }).`);
+  }
+  return value;
+}
+
+/** `[minmove, pricescale]` of the chart symbol: from the chart context, else from its mintick. */
+function symbolScale(): [number, number] {
+  collector();
+  const { minmove, pricescale } = chartCtx;
+  if (minmove !== undefined && pricescale !== undefined) return [minmove, pricescale];
+  const [move, scale] = tickScale(symbolProperty('mintick'), pricescale);
+  return [minmove ?? move, scale];
+}
+
+/**
+ * PineScript `syminfo.timezone`, `syminfo.tickerid`, `syminfo.session` (session type), `syminfo.mintick`,
+ * `syminfo.minmove`, `syminfo.pricescale`, `syminfo.pointvalue`, `syminfo.mincontract`, `syminfo.type`,
+ * `syminfo.currency`, `syminfo.basecurrency`, `syminfo.root` and `syminfo.description`, from the chart context.
+ */
+export const syminfo = {
+  get mintick(): number {
+    return symbolProperty('mintick');
+  },
+  get minmove(): number {
+    return symbolScale()[0];
+  },
+  get pricescale(): number {
+    return symbolScale()[1];
+  },
+  get pointvalue(): number {
+    return symbolProperty('pointvalue');
+  },
+  get mincontract(): number {
+    return symbolProperty('mincontract');
+  },
+  get timezone(): string {
+    return exchangeTimezone();
+  },
+  get tickerid(): string {
+    collector();
+    if (!chartCtx.tickerid) {
+      throw new Error('The chart symbol is not known: pass it as executeScript(body, bars, inputs, { tickerid }).');
+    }
+    return chartCtx.tickerid;
+  },
+  get session(): string {
+    collector();
+    return chartCtx.sessionType ?? 'regular';
+  },
+  get type(): string {
+    return chartText('symbolType', 'syminfo.type');
+  },
+  get currency(): string {
+    return chartText('currency', 'syminfo.currency');
+  },
+  get basecurrency(): string {
+    return chartText('basecurrency', 'syminfo.basecurrency');
+  },
+  get root(): string {
+    return chartText('root', 'syminfo.root');
+  },
+  get description(): string {
+    return chartText('description', 'syminfo.description');
+  },
+};
+
+/** A calendar function: `(time, timezone?)` on a UNIX time or on a Series of times. */
+interface CalendarFunction {
+  (time: number, timezone?: string): number;
+  (time: Series, timezone?: string): Series;
+}
+
+function calendar(fn: (time: number, timezone: string) => number): CalendarFunction {
+  return ((time: number | Series, timezone?: string) => {
+    const tz = timezone ?? exchangeTimezone();
+    return time instanceof Series ? Series.fromArray(ctxBars, time.toArray().map((t) => fn(t, tz))) : fn(time, tz);
+  }) as CalendarFunction;
+}
+
+/** PineScript `year(time, timezone?)`; the default time zone is the exchange time zone. */
+export const year = calendar(timeCore.year);
+/** PineScript `month(time, timezone?)`; the default time zone is the exchange time zone. */
+export const month = calendar(timeCore.month);
+/** PineScript `weekofyear(time, timezone?)`; the default time zone is the exchange time zone. */
+export const weekofyear = calendar(timeCore.weekofyear);
+/** PineScript `dayofmonth(time, timezone?)`; the default time zone is the exchange time zone. */
+export const dayofmonth = calendar(timeCore.dayofmonth);
+/** PineScript `dayofweek(time, timezone?)`; the default time zone is the exchange time zone. */
+export const dayofweek = calendar(timeCore.dayofweek);
+/** PineScript `hour(time, timezone?)`; the default time zone is the exchange time zone. */
+export const hour = calendar(timeCore.hour);
+/** PineScript `minute(time, timezone?)`; the default time zone is the exchange time zone. */
+export const minute = calendar(timeCore.minute);
+/** PineScript `second(time, timezone?)`; the default time zone is the exchange time zone. */
+export const second = calendar(timeCore.second);
+
+/**
+ * PineScript `timestamp`: date string (GMT+0 by default), `(timezone, year, month, day, ...)`, or
+ * `(year, month, day, ...)` in the exchange time zone.
+ */
+export function timestamp(dateString: string): number;
+export function timestamp(
+  timezone: string,
+  year: number,
+  month: number,
+  day: number,
+  hour?: number,
+  minute?: number,
+  second?: number
+): number;
+export function timestamp(year: number, month: number, day: number, hour?: number, minute?: number, second?: number): number;
+export function timestamp(first: string | number, ...rest: Array<number | undefined>): number {
+  if (typeof first === 'number') {
+    const [m, d, h, mi, s] = rest as [number, number, number?, number?, number?];
+    return timeCore.timestamp(exchangeTimezone(), first, m, d, h, mi, s);
+  }
+  if (rest.length === 0) return timeCore.timestamp(first);
+  const [y, m, d, h, mi, s] = rest as [number, number, number, number?, number?, number?];
+  return timeCore.timestamp(first, y, m, d, h, mi, s);
+}
+
+/** Session test of PineScript `time(timeframe, session, timezone)`; the default time zone is the exchange time zone. */
+export function inSession(time: number, session: string, timezone?: string): boolean {
+  return timeCore.inSession(time, session, timezone ?? exchangeTimezone());
+}
+
+/** PineScript `str.*`; `format_time` and the dates of `format` use the exchange time zone by default. */
+export const str = {
+  ...strCore,
+  // format.mintick uses the chart symbol's tick and price scale (syminfo.mintick, syminfo.pricescale)
+  tostring: ((value: unknown, format?: string, mintick?: number, pricescale?: number) =>
+    format === 'mintick' && mintick === undefined
+      ? strCore.tostring(value as never, format, syminfo.mintick, pricescale ?? syminfo.pricescale)
+      : strCore.tostring(value as never, format, mintick, pricescale)) as typeof strCore.tostring,
+  format_time(time: number, format: string = "yyyy-MM-dd'T'HH:mm:ssZ", timezone?: string): string {
+    return strCore.format_time(time, format, timezone ?? exchangeTimezone());
+  },
+  format(pattern: string, ...args: unknown[]): string {
+    return formatMessage(pattern, args, exchangeTimezone);
+  },
+};
+
+// ── Session values (issue #100) ──────────────────────────────────────────────
+
+/** Bar time in ms (PineScript `time`). */
+function barTime(bar: Bar): number {
+  return (bar.time as number) * (chartCtx.timeUnit === 'ms' ? 1 : 1000);
+}
+
+const toSpec = (s: SessionSpec | string): SessionSpec => (typeof s === 'string' ? { session: s } : s);
+
+let sessionCache: { ctx: ChartContext; bars: SessionBars; regular: SessionBars } | null = null;
+
+/** Session calendars of the run (loaded bars and regular hours), built from the chart context. */
+function sessionBars(): { bars: SessionBars; regular: SessionBars } {
+  const tz = exchangeTimezone();
+  const tf = chartTimeframe().period;
+  if (!chartCtx.session) {
+    throw new Error('The session is not known: pass it as executeScript(body, bars, inputs, { session }).');
+  }
+  if (sessionCache?.ctx !== chartCtx) {
+    const loaded = toSpec(chartCtx.session);
+    const regular = chartCtx.regularSession ? toSpec(chartCtx.regularSession) : loaded;
+    sessionCache = {
+      ctx: chartCtx,
+      bars: new SessionBars(new TradingCalendar(tz, loaded), tf),
+      regular: new SessionBars(new TradingCalendar(tz, { holidays: loaded.holidays, ...regular }), tf),
+    };
+  }
+  return sessionCache;
+}
+
+function perBar(fn: (t: number, i: number, times: number[]) => number): Series {
+  const times = ctxBars.bars.map(barTime);
+  return Series.fromArray(ctxBars, times.map((t, i) => fn(t, i, times)));
+}
+
+/** A Series that can also be called, like PineScript's `time` (variable) and `time(...)` (function). */
+function callableSeries<F extends (...args: never[]) => Series>(series: Series, fn: F): Series & F {
+  Object.setPrototypeOf(fn, Series.prototype);
+  Object.assign(fn, series);
+  return fn as Series & F;
+}
+
+/** `time(tf, session, timezone)` / `time_close(...)` periods of the run's chart (see session/context `sessionPeriods`). */
+function chartSessionPeriods(timeframeString: string, session?: string, timezone?: string): SessionPeriods {
+  const { bars } = sessionBars();
+  return sessionPeriods(bars, { ...chartCtx, timezone: exchangeTimezone() }, timeframeString, session, timezone);
+}
+
+function timeFunction(tf?: string, session?: string, timezone?: string): Series {
+  collector();
+  const { open } = chartSessionPeriods(tf || chartTimeframe().period, session, timezone);
+  return perBar((t) => open(t));
+}
+
+function timeCloseFunction(tf?: string, session?: string, timezone?: string): Series {
+  collector();
+  const { close } = chartSessionPeriods(tf || chartTimeframe().period, session, timezone);
+  return perBar((t) => close(t));
+}
+
+/**
+ * PineScript `time`: the bar open time in ms (a Series), and `time(timeframe?, session?, timezone?)`:
+ * the open time of the `timeframe` period that contains the bar, `na` outside `session`.
+ */
+/** Current time of the run in ms, see `ChartContext.now`. */
+let runNow = NaN;
+
+/** PineScript `timenow`: the current time in ms, the same on every bar of a run (`ChartContext.now`). */
+export const timenow = new Series(ctxBars, () => runNow);
+
+export const time = callableSeries(new Series(ctxBars, (b) => barTime(b)), timeFunction);
+
+/**
+ * PineScript `time_close`: the bar close time in ms (a Series), and `time_close(timeframe?, session?, timezone?)`.
+ * Needs the chart timeframe and session.
+ */
+export const time_close = callableSeries(
+  new Series(ctxBars, (_b, i) => sessionBars().bars.closeOf(barTime(ctxBars.bars[i]!), chartTimeframe().period)),
+  timeCloseFunction
+);
+
+/** PineScript `time_tradingday`: 00:00 UTC of the trading day of each bar, in ms. */
+export const time_tradingday = new Series(ctxBars, (b) => sessionBars().bars.tradingDayTime(barTime(b)));
+
+function changeOf(tf: string, firstBar = false): Series {
+  const { bars } = sessionBars();
+  // a bar without a period (after an early close) is no change, and neither is the bar after it
+  const changed = (a: number, b: number): boolean => !Number.isNaN(a) && !Number.isNaN(b) && a !== b;
+  return perBar((t, i, times) => ((i > 0 ? changed(bars.timeOf(t, tf), bars.timeOf(times[i - 1]!, tf)) : firstBar) ? 1 : 0));
+}
+
+/**
+ * Default anchor of `ta.vwap` (#173, #178): the first bar and each bar whose trading day differs from the last bar
+ * that has one. Bars after an early close have no day: the first of them continues the day before it, each further
+ * one starts a new sum, and the next day starts on its first bar (where `timeframe.change("D")` is false). On
+ * D / W / M charts every bar.
+ */
+function vwapAnchor(): Series {
+  if (chartTimeframe().isdwm) return barFlag(() => true);
+  const { bars } = sessionBars();
+  let last = NaN;
+  let previous = NaN;
+  return perBar((t, i) => {
+    const day = bars.timeOf(t, '1D');
+    const isNew = i === 0 || (Number.isNaN(day) ? Number.isNaN(previous) : day !== last);
+    if (!Number.isNaN(day)) last = day;
+    previous = day;
+    return isNew ? 1 : 0;
+  });
+}
+
+function flag(key: keyof SessionFlags): Series {
+  const { bars, regular } = sessionBars();
+  const values = sessionFlags(ctxBars.bars.map(barTime), bars, regular)[key];
+  return Series.fromArray(ctxBars, values.map((v) => (v ? 1 : 0)));
+}
+
+/** A 1 / 0 Series from a per-bar test on the bar index and the number of bars. */
+function barFlag(test: (i: number, n: number) => boolean): Series {
+  const n = ctxBars.bars.length;
+  return Series.fromArray(ctxBars, Array.from({ length: n }, (_, i) => (test(i, n) ? 1 : 0)));
+}
+
+const lastRealtime = (i: number, n: number): boolean => i === n - 1 && chartCtx.realtime === true;
+
+/**
+ * PineScript `barstate.*` (1 / 0 per bar). All bars but the last are confirmed history bars. The last bar is
+ * confirmed only when the host says so (`ChartContext.lastBarConfirmed`, e.g. the closing update of a realtime
+ * bar), and is a realtime bar only when it receives live updates (`ChartContext.realtime`); without live updates
+ * it is a history bar, as in PineScript.
+ * `islastconfirmedhistory` is the last bar when it is confirmed and not realtime, else the bar before it.
+ */
+export const barstate = {
+  get isfirst(): Series { return barFlag((i) => i === 0); },
+  get islast(): Series { return barFlag((i, n) => i === n - 1); },
+  get isconfirmed(): Series { return barFlag((i, n) => i < n - 1 || chartCtx.lastBarConfirmed === true); },
+  get isrealtime(): Series { return barFlag(lastRealtime); },
+  get ishistory(): Series { return barFlag((i, n) => !lastRealtime(i, n)); },
+  get isnew(): Series { return barFlag((i, n) => !lastRealtime(i, n) || chartCtx.lastBarNew !== false); },
+  get islastconfirmedhistory(): Series {
+    return barFlag((i, n) => {
+      const lastConfirmed = chartCtx.lastBarConfirmed === true && chartCtx.realtime !== true;
+      return i === (lastConfirmed ? n - 1 : n - 2);
+    });
+  },
+};
+
+/**
+ * PineScript `session.*` (1 / 0 per bar) and the constants `session.regular` / `session.extended`.
+ * First and last bars are per session period; market / pre / post market use the regular hours.
+ */
+export const session = {
+  regular: 'regular',
+  extended: 'extended',
+  get isfirstbar(): Series { return flag('isfirstbar'); },
+  get islastbar(): Series { return flag('islastbar'); },
+  get ismarket(): Series { return flag('ismarket'); },
+  get ispremarket(): Series { return flag('ispremarket'); },
+  get ispostmarket(): Series { return flag('ispostmarket'); },
+  get isfirstbar_regular(): Series { return flag('isfirstbar_regular'); },
+  get islastbar_regular(): Series { return flag('islastbar_regular'); },
+};
+
+// ── request.security (issue #101) ─────────────────────────────────────────────
+
+/** PineScript `barmerge.*` constants of `request.security`. */
+export const barmerge = {
+  gaps_on: 'gaps_on',
+  gaps_off: 'gaps_off',
+  lookahead_on: 'lookahead_on',
+  lookahead_off: 'lookahead_off',
+} as const;
+
+const HEIKIN_ASHI = 'heikinashi:';
+
+/** PineScript `ticker.heikinashi(symbol)` / `ticker.standard(symbol)` for the chart symbol. */
+export const ticker = {
+  heikinashi(symbol: string): string {
+    return HEIKIN_ASHI + symbol;
+  },
+  standard(symbol: string): string {
+    return symbol.startsWith(HEIKIN_ASHI) ? symbol.slice(HEIKIN_ASHI.length) : symbol;
+  },
+};
+
+/** What an expression of `request.security` may return. */
+export type SecurityValue = Series | number | boolean | Array<Series | number | boolean>;
+
+function valuesOf(value: Series | number | boolean, length: number): number[] {
+  if (!(value instanceof Series)) return new Array<number>(length).fill(Number(value));
+  if (value.bars !== ctxBars.bars) {
+    throw new Error(
+      'request.security(): the expression returned a series computed on the chart bars. ' +
+        'Compute the series inside the expression, e.g. () => ta.ema(close, 10).'
+    );
+  }
+  return value.toArray().slice();
+}
+
+/**
+ * PineScript `request.security` on a timeframe equal to or higher than the chart's. For the chart symbol
+ * (`syminfo.tickerid`, `""`, `ticker.heikinashi(...)`, `ticker.standard(...)`) the higher-timeframe bars are built by
+ * grouping the chart bars; another symbol's bars come from `ChartContext.bars` (#179) and are merged on the chart bars
+ * by close time (lookahead off) or by open time / trading day (lookahead on), see `securityOther`. `expression` runs
+ * on those bars (its `ta.*` calls, tuples, `timeframe.*` and `syminfo.*` see them). A lower timeframe throws.
+ *
+ * A symbol that does not exist (bars []) stops the script with "Invalid symbol: X", or gives na with
+ * `ignore_invalid_symbol`.
+ *
+ * PineScript rules: lookahead off shows a period's value from the
+ * bar that completes it; lookahead on from its first bar; gaps on keeps only the bar where the value appears.
+ * Built bars can differ from the exchange's bars (official open / close, volume).
+ */
+function security<T extends SecurityValue>(
+  symbol: string,
+  timeframe: string,
+  expression: () => T,
+  gaps: string = barmerge.gaps_off,
+  lookahead: string = barmerge.lookahead_off,
+  ignore_invalid_symbol: boolean = false
+): T extends unknown[] ? Series[] : Series {
+  collector();
+  const heikin = symbol.startsWith(HEIKIN_ASHI);
+  const base = heikin ? symbol.slice(HEIKIN_ASHI.length) : symbol;
+  const chart = chartTimeframe();
+  const tf = timeframeCore.info(timeframe || chart.period).period;
+  if (base !== '' && base !== chartCtx.tickerid) {
+    return externalSecurity(base, heikin, tf, expression, gaps, lookahead, ignore_invalid_symbol, false);
+  }
+  if (timeframeCore.in_seconds(tf) < timeframeCore.in_seconds(chart.period)) {
+    // a lower timeframe of the chart symbol: its bars come from ChartContext.bars (#181)
+    return externalSecurity(chartCtx.tickerid ?? '', heikin, tf, expression, gaps, lookahead, ignore_invalid_symbol, true);
+  }
+
+  const chartBars = ctxBars.bars;
+  const times = chartBars.map(barTime);
+  let htf: Bar[];
+  let group: number[];
+  let latest: number[];
+  if (tf === chart.period) {
+    htf = chartBars;
+    group = chartBars.map((_, i) => i);
+    latest = group;
+  } else {
+    const { bars: loaded, regular } = sessionBars();
+    // D / W / M periods follow the regular hours; intraday periods the loaded session
+    const calendar = timeframeCore.info(tf).isdwm ? regular : loaded;
+    const starts = times.map((t) => calendar.timeOf(t, tf));
+    const dayPeriods = times.map((t, i) => {
+      const at = loaded.calendar.locate(t);
+      const periods = at ? calendar.calendar.periods(at.date) : [];
+      return periods.length ? calendar.timeOf(periods[0]![0], tf) : starts[i]!;
+    });
+    const tfInfo = timeframeCore.info(tf);
+    strayPeriods(starts, dayPeriods, times, loaded, tfInfo.isdwm ? null : timeframeCore.in_seconds(tf) * 1000);
+    const reaches = times.map((t) => loaded.closeOf(t, chart.period) >= calendar.periodEnd(t, tf));
+    ({ group, latest } = periodsOf(starts, dayPeriods, reaches));
+    const unit = chartCtx.timeUnit === 'ms' ? 1 : 1000;
+    // a higher-timeframe bar ends at the bar that completes it (no value from after the completion)
+    const after = afterCompletion(group, latest);
+    const kept = (_: unknown, i: number): boolean => !after[i];
+    htf = resample(chartBars.filter(kept), starts.map((s) => s / unit).filter(kept)).bars;
+  }
+  if (heikin) htf = heikinAshi(htf);
+
+  const savedCtx = chartCtx;
+  let result: T;
+  let values: number[][];
+  ctxBars.setAll(htf);
+  chartCtx = { ...chartCtx, timeframe: tf };
+  try {
+    result = expression();
+    const parts = Array.isArray(result) ? result : [result];
+    values = parts.map((p) => valuesOf(p, htf.length));
+  } finally {
+    ctxBars.setAll(chartBars);
+    chartCtx = savedCtx;
+  }
+  const mapped = values.map((v) =>
+    Series.fromArray(ctxBars, mapToChart(v, group, latest, lookahead === barmerge.lookahead_on, gaps === barmerge.gaps_on))
+  );
+  return (Array.isArray(result) ? mapped : mapped[0]) as T extends unknown[] ? Series[] : Series;
+}
+
+/** Bars of a symbol on a timeframe from `ChartContext.bars`, with its calendar and the values of `expression` on them. */
+interface ExternalRun<T> {
+  bars: Bar[];
+  info: SymbolInfo;
+  result: T;
+  values: number[][];
+}
+
+/**
+ * Runs `expression` on the bars of `symbol` / `tf` given by `ChartContext.bars` (#179, #181). Bars not given: the
+ * request is recorded for the {@link MissingSymbolDataError} and the expression runs on no bar. `own`: the chart
+ * symbol, whose calendar defaults to the chart's.
+ */
+function runExternal<T extends SecurityValue>(
+  symbol: string,
+  heikin: boolean,
+  tf: string,
+  expression: () => T,
+  ignoreInvalid: boolean,
+  own: boolean
+): ExternalRun<T> {
+  let bars = chartCtx.bars?.(symbol, tf);
+  if (bars === undefined && !missingSymbols.some((r) => r.symbol === symbol && r.timeframe === tf)) {
+    missingSymbols.push({ symbol, timeframe: tf });
+  }
+  if (bars !== undefined && bars.length === 0 && !ignoreInvalid) throw new Error(`Invalid symbol: ${symbol}`);
+  bars ??= [];
+  if (heikin) bars = heikinAshi(bars);
+  const given = chartCtx.symbolInfo?.(symbol);
+  const info: SymbolInfo = own ? { ...chartCtx, ...given } : (given ?? {});
+  const chartBars = ctxBars.bars;
+  const savedCtx = chartCtx;
+  let result: T;
+  let values: number[][];
+  ctxBars.setAll(bars);
+  // the expression sees that symbol: its ticker, timeframe, calendar and properties
+  chartCtx = {
+    ...chartCtx,
+    tickerid: symbol,
+    timeframe: tf,
+    timezone: info.timezone,
+    session: info.session,
+    regularSession: info.regularSession,
+    mintick: info.mintick,
+    minmove: info.minmove,
+    pricescale: info.pricescale,
+    pointvalue: info.pointvalue,
+    mincontract: info.mincontract,
+    symbolType: info.symbolType,
+    currency: info.currency,
+    basecurrency: info.basecurrency,
+    root: info.root,
+    description: info.description,
+  };
+  try {
+    result = expression();
+    const parts = Array.isArray(result) ? result : [result];
+    values = parts.map((p) => valuesOf(p, bars!.length));
+  } finally {
+    ctxBars.setAll(chartBars);
+    chartCtx = savedCtx;
+  }
+  return { bars, info, result, values };
+}
+
+/** The chart for the merge functions of `security/other`. */
+function mergeChart(): OtherSymbolChart {
+  return {
+    timeframe: chartTimeframe().period,
+    timezone: chartCtx.timezone,
+    session: chartCtx.session,
+    timeUnit: chartCtx.timeUnit,
+    // the realtime rule applies to a last bar that receives live updates
+    lastBarConfirmed: chartCtx.realtime !== true,
+  };
+}
+
+/**
+ * `request.security` of another symbol (#179), or of the chart symbol on a lower timeframe (#181): its bars from
+ * `ChartContext.bars`, merged by `securityOther`.
+ */
+function externalSecurity<T extends SecurityValue>(
+  symbol: string,
+  heikin: boolean,
+  tf: string,
+  expression: () => T,
+  gaps: string,
+  lookahead: string,
+  ignoreInvalid: boolean,
+  own: boolean
+): T extends unknown[] ? Series[] : Series {
+  const { bars, info, result, values } = runExternal(symbol, heikin, tf, expression, ignoreInvalid, own);
+  const index = securityOther(ctxBars.bars, bars, tf, mergeChart(), {
+    gaps: gaps === barmerge.gaps_on,
+    lookahead: lookahead === barmerge.lookahead_on,
+    other: info,
+  });
+  const mapped = values.map((v) => Series.fromArray(ctxBars, index.map((j) => (j < 0 ? NaN : (v[j] ?? NaN)))));
+  return (Array.isArray(result) ? mapped : mapped[0]) as T extends unknown[] ? Series[] : Series;
+}
+
+/**
+ * PineScript `request.security_lower_tf(symbol, timeframe, expression, ignore_invalid_symbol)` (#181): for each
+ * chart bar, the array of the values of `expression` on the bars of the lower timeframe that the chart bar contains
+ * (those whose close is after the open of the chart bar and at or before its close; empty when there are none).
+ * The bars come from `ChartContext.bars`, for the chart symbol (`""`, `syminfo.tickerid`) as for another symbol.
+ * Returns one array per chart bar (oldest first), or one such list per tuple part.
+ * @throws Error when `timeframe` is higher than the chart timeframe
+ */
+function security_lower_tf<T extends SecurityValue>(
+  symbol: string,
+  timeframe: string,
+  expression: () => T,
+  ignore_invalid_symbol: boolean = false
+): T extends unknown[] ? number[][][] : number[][] {
+  collector();
+  const heikin = symbol.startsWith(HEIKIN_ASHI);
+  const base = heikin ? symbol.slice(HEIKIN_ASHI.length) : symbol;
+  const chart = chartTimeframe();
+  const tf = timeframeCore.info(timeframe || chart.period).period;
+  if (timeframeCore.in_seconds(tf) > timeframeCore.in_seconds(chart.period)) {
+    throw new Error(`request.security_lower_tf: timeframe "${tf}" is higher than the chart timeframe "${chart.period}".`);
+  }
+  const own = base === '' || base === chartCtx.tickerid;
+  const ticker = own ? (chartCtx.tickerid ?? '') : base;
+  const { bars, info, result, values } = runExternal(ticker, heikin, tf, expression, ignore_invalid_symbol, own);
+  const ranges = securityLowerTf(ctxBars.bars, bars, tf, mergeChart(), { other: info });
+  const mapped = values.map((v) => ranges.map(([from, to]) => v.slice(from, to)));
+  return (Array.isArray(result) ? mapped : mapped[0]) as T extends unknown[] ? number[][][] : number[][];
+}
+
+/** PineScript `request.*`: `security` (issue #101, other symbols #179, lower timeframes #181) and `security_lower_tf`. */
+export const request = { security, security_lower_tf };
+
+// ── Drawing objects ──────────────────────────────────────────────────────────
+// The drawing namespaces come from this bundle so that they share the registry that
+// executeScript() resets. `line.all` etc. are read like PineScript variables.
+
+/** PineScript `line.*`; `line.all` lists the live lines in creation order. */
+export const line = {
+  ...lineCore,
+  get all() {
+    return lineCore.all();
+  },
+};
+
+/** PineScript `label.*`; `label.all` lists the live labels in creation order. */
+export const label = {
+  ...labelCore,
+  get all() {
+    return labelCore.all();
+  },
+};
+
+/** PineScript `box.*`; `box.all` lists the live boxes in creation order. */
+export const box = {
+  ...boxCore,
+  get all() {
+    return boxCore.all();
+  },
+};
+
+/** PineScript `linefill.*`; `linefill.all` lists the live linefills in creation order. */
+export const linefill = {
+  ...linefillCore,
+  get all() {
+    return linefillCore.all();
+  },
+};
+
+/** PineScript `polyline.*`; `polyline.all` lists the live polylines in creation order. */
+export const polyline = {
+  ...polylineCore,
+  get all() {
+    return polylineCore.all();
+  },
+};
+
+/**
+ * PineScript `table.*`; `table.all` lists the live tables in creation order. The live tables go to `result.tables`.
+ */
+export const table = {
+  ...tableCore,
+  get all() {
+    return tableCore.all();
+  },
+};
+
+/** PineScript `position.*` constants (table positions). */
+export { position };
+
+/** PineScript `text.format_*`, `text.align_*` and `text.wrap_*` constants. */
+export const text = { ...textCore };
+
+/**
+ * PineScript `chart.point.*`. `chart.point.now(price?)` is the point of the current bar
+ * (index, time, and `price`, default the close), so it runs inside eachBar().
+ */
+export const chart = {
+  /** Chart foreground colour (PineScript `chart.fg_color`), from the chart context. */
+  get fg_color(): string {
+    return chartText('foregroundColor', 'chart.fg_color');
+  },
+  /** Chart background colour (PineScript `chart.bg_color`), from the chart context. */
+  get bg_color(): string {
+    return chartText('backgroundColor', 'chart.bg_color');
+  },
+  point: {
+    ...chartPointCore,
+    now(price?: number): ChartPoint {
+      collector();
+      if (currentBar < 0) {
+        throw new Error('chart.point.now() needs a current bar: call it inside eachBar().');
+      }
+      const bar = ctxBars.bars[currentBar]!;
+      return chartPointCore.new_point(barTime(bar), currentBar, price ?? bar.close);
+    },
+  },
+};
+
+/** Wraps a plain value array (e.g. a side output accumulated inside eachBar)
+ *  into a Series aligned with the current bars. */
+export function seriesOf(values: number[]): Series {
+  collector();
+  return Series.fromArray(ctxBars, values);
+}
+
+/** PineScript `alertcondition()` — collected for the host's alert engine. */
+export function alertcondition(condition: Series, title: string, message?: string): void {
+  const c = collector();
+  const id = `alert${c.alertConfig.length}`;
+  c.alertConfig.push({ id, title, message });
+  const values = condition.toArray();
+  const b = ctxBars.bars;
+  const times: number[] = [];
+  for (let i = 0; i < values.length && i < b.length; i++) {
+    const v = values[i]!;
+    if (!isNA(v) && v !== 0) times.push(b[i]!.time as number);
+  }
+  const last = values.length ? values[values.length - 1]! : NaN;
+  c.alerts.push({ id, title, message, triggered: !isNA(last) && last !== 0, times });
+}
+
+const ALERT_FREQUENCIES: readonly AlertFrequency[] = ['all', 'once_per_bar', 'once_per_bar_close'];
+
+/**
+ * PineScript `alert(message, freq)`, with the `alert.freq_*` constants: the calls are collected per bar with their
+ * message and frequency (`result.alertCalls`) for the host's alert engine, which fires the ones made on the realtime
+ * bar. Called inside eachBar() / strategy.eachBar() it is a call on the current bar; at the top level of the script
+ * (which PineScript runs on every bar) it is a call on every bar, `message` then being a text or one text per bar
+ * (a bar whose text is na makes no call). Default frequency: `alert.freq_once_per_bar`.
+ */
+function alertImpl(message: string | ReadonlyArray<string | undefined>, freq: AlertFrequency = 'once_per_bar'): void {
+  const c = collector();
+  if (!ALERT_FREQUENCIES.includes(freq)) {
+    throw new Error(`alert(): freq must be alert.freq_all, alert.freq_once_per_bar or alert.freq_once_per_bar_close, not ${String(freq)}.`);
+  }
+  c.hasAlertFunction = true;
+  const b = ctxBars.bars;
+  const textAt = (i: number): string | undefined => (typeof message === 'string' ? message : message[i]);
+  const call = (i: number): void => {
+    const text = textAt(i);
+    if (text === undefined || text === null) return;
+    c.alertCalls.push({ time: b[i]!.time as number, message: String(text), freq });
+  };
+  if (currentBar >= 0) call(currentBar);
+  else for (let i = 0; i < b.length; i++) call(i);
+}
+
+/** PineScript `alert()` with the `alert.freq_*` constants: `alert('Crossed', alert.freq_once_per_bar_close)`. */
+export const alert = Object.assign(alertImpl, {
+  freq_all: 'all',
+  freq_once_per_bar: 'once_per_bar',
+  freq_once_per_bar_close: 'once_per_bar_close',
+} as const);
+
+// ── Convenience re-exports ───────────────────────────────────────────────────
+
+export { Series, BarData, isNA as na, nz };
+export { STRATEGY_DEFAULTS } from '../strategy/index.js';
+export type {
+  StrategyCloseAllOptions,
+  StrategyCloseOptions,
+  StrategyCommissionType,
+  StrategyDirection,
+  StrategyEngine,
+  StrategyEntryOptions,
+  StrategyExitOptions,
+  StrategyNumberVariable,
+  StrategyOcaType,
+  StrategyOptions,
+  StrategyProperties,
+  StrategyQtyType,
+  StrategyRiskDirection,
+  StrategyRiskRule,
+  StrategyRiskValueType,
+  StrategyTextVariable,
+  StrategyTrade,
+  StrategyVariable,
+} from '../strategy/index.js';
+
+/** PineScript `math.*`; `math.round_to_mintick(x)` uses `syminfo.mintick` of the chart context. */
+export const math = {
+  ...mathCore,
+  round_to_mintick: ((number: number | Series, mintick?: number) => {
+    const tick = mintick ?? syminfo.mintick;
+    return number instanceof Series ? mathCore.round_to_mintick(number, tick) : mathCore.round_to_mintick(number, tick);
+  }) as typeof mathCore.round_to_mintick,
+};
+export * as compare from '../compare/index.js';
+export { isInputActive } from '../runtime/input-active.js';
+export type {
+  Bar,
+  IndicatorResult,
+  TimeValue,
+  InputConfig,
+  InputCondition,
+  PlotConfig,
+  HLineConfig,
+  FillConfig,
+  ShapeConfig,
+  ArrowConfig,
+  BarColorConfig,
+  CandleConfig,
+  MarkerData,
+  MarkerPosition,
+  MarkerShape,
+  ArrowData,
+  BarColorData,
+  BgColorData,
+  PlotCandleData,
+  PlotBarData,
+  LabelData,
+  LabelStyle,
+  LineDrawingData,
+  BoxData,
+  LinefillData,
+  PolylineData,
+  TableData,
+  TableCellData,
+  TableMergeData,
+  TablePosition,
+  MarkerLocation,
+  MarkerSize,
+  PineSize,
+  ShapeStyle,
+};

@@ -1,0 +1,51 @@
+# Dependencies
+node_modules/
+yarn.lock
+.pnpm-store/
+nul
+# Build output
+dist/
+!indicators/dist/
+build/
+*.tsbuildinfo
+
+# Testing
+coverage/
+.nyc_output/
+*.lcov
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Editor directories and files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+lerna-debug.log*
+pnpm-debug.log*
+
+# Temporary files
+*.tmp
+*.temp
+.cache/
+.temp/
+screenshots/
+tmp/
+
+# OS
+Thumbs.db
+.claude/
+CLAUDE.md
+indicators/tsconfig.build.json
