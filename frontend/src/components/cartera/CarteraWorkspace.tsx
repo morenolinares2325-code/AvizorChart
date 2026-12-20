@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PortfolioDesk } from "@/components/cartera/PortfolioDesk";
 import { AlertasSeguimientoPanel } from "@/components/cartera/AlertasSeguimientoPanel";
 import {
@@ -17,8 +17,11 @@ import { apiUrl } from "@/lib/marketApi";
 export function CarteraWorkspace() {
   const { user } = useAuth();
   const [portfolios, setPortfolios] = useState<UserPortfolio[]>([]);
-  const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const portfoliosRef = useRef(portfolios);
+  portfoliosRef.current = portfolios;
+  const skipAutosave = useRef(true);
 
   // Carga inicial: localStorage primero (instantáneo, sin esperar red),
   // y si hay sesión iniciada, se sustituye por lo guardado en el servidor
@@ -45,22 +48,35 @@ export function CarteraWorkspace() {
   }, [user]);
 
   async function persist() {
-    saveUserPortfolios(portfolios);
-    setSaved(true);
+    const current = portfoliosRef.current;
+    saveUserPortfolios(current);
+    setSaving(true);
     setSyncError(null);
-    if (!user) return;
+    if (!user) { setSaving(false); return; }
     try {
       const res = await fetch(apiUrl("/api/cartera/portfolios"), {
         method: "PUT",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ portfolios }),
+        body: JSON.stringify({ portfolios: current }),
       });
       if (!res.ok) throw new Error(String(res.status));
     } catch {
       setSyncError("Guardado en este dispositivo, pero no se pudo sincronizar con tu cuenta.");
+    } finally {
+      setSaving(false);
     }
   }
+
+  // Guardado automático: cada cambio en las listas se guarda solo (con un
+  // pequeño retraso para no disparar una llamada por cada tecla). Así nadie
+  // pierde su portafolio por olvidarse de pulsar "Guardar".
+  useEffect(() => {
+    if (skipAutosave.current) { skipAutosave.current = false; return; }
+    const t = setTimeout(() => { persist(); }, 700);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [portfolios]);
 
   return (
     <div className="flex min-h-screen w-full flex-col overflow-hidden bg-[var(--background)]">
@@ -86,9 +102,10 @@ export function CarteraWorkspace() {
         <button
           type="button"
           onClick={persist}
+          title="El guardado es automático; este botón fuerza una sincronización inmediata."
           className="h-9 shrink-0 rounded-md border border-[#ddd8c4]/80 bg-[var(--panel)]/90 px-4 font-mono text-[11px] font-semibold uppercase tracking-wide text-[#2a2418] transition hover:border-zinc-500 hover:bg-[var(--panel)]"
         >
-          {saved ? "Guardado" : "Guardar"}
+          {saving ? "Guardando…" : "Guardado"}
         </button>
       </header>
 
@@ -98,7 +115,6 @@ export function CarteraWorkspace() {
             portfolios={portfolios}
             onChange={(next) => {
               setPortfolios(next);
-              setSaved(false);
             }}
           />
           <div className="rounded-xl border border-[#ddd8c4]/40 bg-[var(--panel)]/80">
