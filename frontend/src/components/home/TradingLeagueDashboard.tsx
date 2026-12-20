@@ -426,7 +426,7 @@ export function TradingLeagueDashboard({
             data-active={tab === "mk" ? "true" : "false"}
             className="avizor-league-lobby-tab"
           >
-            Mortal Kombat Trading
+            Kombat Trading
           </button>
         </div>
       ) : null}

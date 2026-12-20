@@ -57,7 +57,7 @@ export function MkTowerLadder() {
           <div className="relative mx-auto aspect-[3/5] w-full max-w-[340px] sm:max-w-[380px] lg:mx-0 lg:aspect-auto lg:h-[34.75rem] lg:max-w-none">
             <Image
               src="/league/tournaments/mortal-kombat-ranking.jpg"
-              alt="Ranking Mortal Kombat top 10"
+              alt="Ranking Kombat top 10"
               fill
               className="object-contain object-top p-0"
               sizes="(max-width: 1024px) 90vw, 360px"

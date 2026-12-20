@@ -18,4 +18,22 @@
  * olvides de subir APP_VERSION.
  */
 export const APP_VERSION = "6.8";
-export const APP_BUILD_TIME = new Date().toISOString().replace("T", " ").slice(0, 16) + " UTC";
+
+/** Formatea la hora de build en el huso horario de Madrid (CET/CEST, con cambio de hora automático). */
+function formatMadridBuildTime(date: Date): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Madrid",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZoneName: "short",
+  }).formatToParts(date);
+  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
+  const zone = get("timeZoneName").replace("GMT", "UTC");
+  return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")} ${zone}`;
+}
+
+export const APP_BUILD_TIME = formatMadridBuildTime(new Date());

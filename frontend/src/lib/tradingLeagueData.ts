@@ -95,7 +95,7 @@ export const ACTIVE_TOURNAMENTS: ActiveTournament[] = [
   },
   {
     id: "mortal-kombat-trading",
-    title: "Mortal Kombat Trading",
+    title: "Kombat Trading",
     subtitle: "Torre top 10 · duelos 1v1 · KO por trades hasta Shao Kahn",
     difficulty: "Élite",
     capital: 100_000,

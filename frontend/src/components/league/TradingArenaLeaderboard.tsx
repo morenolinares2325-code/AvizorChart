@@ -73,7 +73,7 @@ export function TradingArenaLeaderboard({
             isMk ? "text-amber-200/95" : "text-[#2a2418]"
           }`}
         >
-          {isMk ? "Mortal Kombat · 1 vs 1" : isBattle ? "Duelo 1 vs 1" : "Clasificación en vivo"}
+          {isMk ? "Kombat · 1 vs 1" : isBattle ? "Duelo 1 vs 1" : "Clasificación en vivo"}
         </p>
         <span className="rounded-full bg-white/[0.06] px-2 py-0.5 font-mono text-[10px] text-zinc-300">
           {rows.length}

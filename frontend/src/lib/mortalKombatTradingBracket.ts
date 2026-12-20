@@ -78,7 +78,7 @@ function buildMkParticipants(): BattleParticipant[] {
 export const MORTAL_KOMBAT_MOCK: TradingBattleState = buildBracketTournamentState(
   buildMkParticipants(),
   {
-    title: "Mortal Kombat Trading",
+    title: "Kombat Trading",
     edition: "Torneo de vida · 32 luchadores",
     coverImage: "/league/tournaments/mortal-kombat-trading-banner.jpg",
     prizePoolUsd: 96_000,

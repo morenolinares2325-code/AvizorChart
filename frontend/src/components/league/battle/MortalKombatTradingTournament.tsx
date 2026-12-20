@@ -53,7 +53,7 @@ export function MortalKombatTradingTournament({
         <div className="relative aspect-[16/10] w-full bg-[#050203] sm:aspect-[21/9]">
           <Image
             src="/league/tournaments/mortal-kombat-trading-banner.jpg"
-            alt="Mortal Kombat Trading — Bull vs Bear"
+            alt="Kombat Trading — Bull vs Bear"
             fill
             className="object-contain object-center"
             sizes="(max-width: 1200px) 100vw, 1200px"
@@ -121,7 +121,7 @@ export function MortalKombatTradingTournament({
       <section className="avizor-mk-panel p-5 text-xs leading-relaxed text-red-100/65">
         <p className="flex items-center gap-2 font-semibold text-orange-100">
           <Skull className="h-4 w-4 text-red-400" aria-hidden />
-          Reglas Mortal Kombat Trading
+          Reglas Kombat Trading
         </p>
         <ul className="mt-2 list-inside list-disc space-y-1">
           <li>Ascenso lineal por el top 10: empiezas contra el #10 y subes hasta el #1.</li>
