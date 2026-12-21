@@ -363,9 +363,12 @@ def forgot_password(body: ForgotPasswordBody):
     token = _sec.token_urlsafe(32)
     expires = int(_time.time()) + 3600
     update_user(db_user["id"], reset_token=token, reset_token_expires=expires)
-    reset_url = f"http://localhost:3000/reset-password?token={token}"
-    print(f"[DEV] Enlace reset para {body.email}: {reset_url}")
-    # TODO: enviar email con reset_url cuando haya SMTP configurado
+    try:
+        from routers.email_router import send_password_reset_email
+        base_url = os.getenv("FRONTEND_URL", "http://localhost:3000")
+        send_password_reset_email(db_user["email"], token, base_url)
+    except Exception:
+        pass
     return {"ok": True}
 
 

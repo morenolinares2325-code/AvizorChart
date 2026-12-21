@@ -169,6 +169,19 @@ async def soporte_chat(body: SupportChatBody, request: Request):
                 "El equipo lo revisará y te daremos solución por este mismo canal o por email."
             )
 
+        # Avisar por Telegram al admin para no tener que vigilar el panel.
+        try:
+            from api.alerts import _send_telegram, NotifyIn
+            _send_telegram(NotifyIn(
+                title=f"🎫 Ticket de soporte ({severidad}): {ticket_id}",
+                message=f"Usuario: {usuario_real}\nCategoría: {categoria}\nResumen: {resumen}",
+                ticker="SOPORTE",
+                side="buy",
+                telegram=True,
+            ))
+        except Exception:
+            pass  # un fallo al avisar nunca debe romper la respuesta al usuario
+
     return {
         "reply": reply,
         "escalated": escalated,

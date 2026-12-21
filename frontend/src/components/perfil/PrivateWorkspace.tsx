@@ -53,7 +53,7 @@ import {
 import { PL_IMMERSIVE } from "@/lib/immersiveChrome";
 import { listBots, getMt5Status, createSignal } from "@/lib/mt5Api";
 import { fetchTelegramConfig } from "@/lib/telegramApi";
-import { fetchEmailConfig, subscribeEmail, testEmailSend } from "@/lib/emailApi";
+import { fetchEmailStatus, subscribeEmail } from "@/lib/emailApi";
 import { useAuth } from "@/context/AuthContext";
 import type { AutoBot } from "@/lib/mt5Api";
 
@@ -928,13 +928,12 @@ function ConnectionPane({
   const [emailSubCount, setEmailSubCount] = useState(0);
   const [emailInput, setEmailInput] = useState("");
   const [emailSubMsg, setEmailSubMsg] = useState<string | null>(null);
-  const [emailTestMsg, setEmailTestMsg] = useState<string | null>(null);
   useEffect(() => {
     const pollAll = () => {
       getMt5Status().then(s => setBridgeLive(s.connected)).catch(() => setBridgeLive(false));
       listBots().then(({ bots }) => setActiveBotCount(bots.filter(b => b.status === "active").length)).catch(() => {});
       fetchTelegramConfig().then(c => setTelegramLive(c.configured)).catch(() => setTelegramLive(false));
-      fetchEmailConfig().then(c => { setEmailLive(c.configured); setEmailSubCount(c.subscribers_count); }).catch(() => setEmailLive(false));
+      fetchEmailStatus().then(c => { setEmailLive(c.configured); setEmailSubCount(c.subscribers_count); }).catch(() => setEmailLive(false));
     };
     pollAll();
     const t = setInterval(pollAll, 15_000);
@@ -1119,56 +1118,6 @@ function ConnectionPane({
           Recibe señales de trading y alertas de mercado directamente en tu bandeja de entrada.
         </p>
 
-        {/* Config SMTP (colapsable) */}
-        <details className="group mt-3 rounded-lg border border-[#ddd8c4]/80 bg-[var(--background)]/30 px-3 py-2">
-          <summary className="cursor-pointer list-none text-[11px] font-medium text-zinc-500 marker:hidden group-open:text-[#8a7a60]">
-            ⚙️ Configuración SMTP {emailLive ? "(activo)" : "(sin configurar)"}
-          </summary>
-          <div className="mt-3 space-y-2 text-[11px] text-zinc-500">
-            <p className="leading-5">Usa Gmail con App Password, Hostinger, o cualquier SMTP.</p>
-            <div className="rounded-lg bg-[var(--panel)]/60 p-2 font-mono text-[10px] leading-6 text-[#8a7a60]">
-              <div><span className="text-zinc-600">Host:</span> smtp.gmail.com</div>
-              <div><span className="text-zinc-600">Port:</span> 587 (TLS) · 465 (SSL)</div>
-              <div><span className="text-zinc-600">User:</span> tu@gmail.com</div>
-              <div><span className="text-zinc-600">Pass:</span> App Password (16 chars)</div>
-            </div>
-            <p className="text-[10px] text-zinc-600">
-              Configura desde{" "}
-              <a href="/api/email/health" target="_blank" rel="noopener noreferrer"
-                 className="text-blue-500/70 hover:text-blue-400">
-                backend/docs → POST /api/email/config
-              </a>
-            </p>
-            {emailLive && (
-              <div className="pt-1">
-                <button
-                  type="button"
-                  disabled={!emailInput.includes("@")}
-                  onClick={async () => {
-                    if (!emailInput.includes("@")) {
-                      setEmailTestMsg("✏️ Escribe tu email arriba primero");
-                      setTimeout(() => setEmailTestMsg(null), 3000);
-                      return;
-                    }
-                    try {
-                      await testEmailSend(emailInput.trim());
-                      setEmailTestMsg("✅ Email de prueba enviado");
-                    } catch (e: unknown) {
-                      setEmailTestMsg("❌ " + (e instanceof Error ? e.message : String(e)));
-                    }
-                    setTimeout(() => setEmailTestMsg(null), 5000);
-                  }}
-                  className="w-full rounded-md border border-[#ddd8c4] py-1.5 font-mono text-[10px] uppercase tracking-wide text-[#8a7a60] transition hover:border-blue-500/40 hover:text-blue-300"
-                >
-                  Enviar email de prueba
-                </button>
-                {emailTestMsg && (
-                  <p className="mt-1 font-mono text-[10px] text-[#8a7a60]">{emailTestMsg}</p>
-                )}
-              </div>
-            )}
-          </div>
-        </details>
         {/* Suscripción al canal de señales, anclada abajo para alinear con las demás tarjetas */}
         <div className="mt-auto rounded-xl border border-[#ddd8c4]/50 bg-[var(--panel)]/40 p-3">
           <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#8a7a60]">

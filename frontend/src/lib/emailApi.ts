@@ -12,9 +12,17 @@ export interface EmailConfigStatus {
 }
 
 export async function fetchEmailConfig(): Promise<EmailConfigStatus> {
-  const res = await fetch(apiUrl("/api/email/config"));
+  const res = await fetch(apiUrl("/api/email/config"), { credentials: "include" });
   if (!res.ok) throw new Error("Error al obtener config de email");
   return res.json() as Promise<EmailConfigStatus>;
+}
+
+// Versión pública y mínima, para el indicador "SMTP activo" que ve
+// cualquier usuario — no requiere ser admin, no expone host/usuario.
+export async function fetchEmailStatus(): Promise<{ configured: boolean; subscribers_count: number }> {
+  const res = await fetch(apiUrl("/api/email/status"));
+  if (!res.ok) throw new Error("Error al obtener estado de email");
+  return res.json() as Promise<{ configured: boolean; subscribers_count: number }>;
 }
 
 export async function saveEmailConfig(cfg: {
@@ -23,6 +31,7 @@ export async function saveEmailConfig(cfg: {
 }): Promise<{ ok: boolean }> {
   const res = await fetch(apiUrl("/api/email/config"), {
     method: "POST",
+    credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(cfg),
   });
@@ -36,6 +45,7 @@ export async function saveEmailConfig(cfg: {
 export async function testEmailSend(to: string): Promise<{ ok: boolean; sent: number }> {
   const res = await fetch(apiUrl("/api/email/test"), {
     method: "POST",
+    credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ to }),
   });

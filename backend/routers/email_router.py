@@ -7,7 +7,7 @@ Sistema de email para AvizorChart:
   - Configuración SMTP persistida en data/email_config.json
 """
 
-from fastapi import APIRouter, HTTPException, BackgroundTasks
+from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends, Request
 from pydantic import BaseModel, EmailStr
 from typing import Optional, List
 import smtplib, ssl, json, os, logging, threading, secrets, hashlib
@@ -16,8 +16,17 @@ from email.mime.multipart import MIMEMultipart
 from pathlib import Path
 from datetime import datetime, timezone, timedelta
 
+# Antes estos endpoints estaban completamente abiertos a internet (cualquiera
+# podía cambiar la configuración SMTP o mandar emails usando la cuenta de
+# AvizorChart). Ahora los que de verdad pueden enviar/mandar/configurar están
+# protegidos y solo el administrador puede usarlos. Suscribirse/desuscribirse
+# del boletín de señales se queda público, que es lo esperado.
+from routers.auth import require_admin as _require_admin
+from security import check_rate, client_host
+
 router = APIRouter(prefix="/api/email", tags=["Email"])
 logger = logging.getLogger("avizor.email")
+_guard = Depends(_require_admin)
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 DATA_DIR.mkdir(exist_ok=True)
@@ -215,7 +224,7 @@ def _html_reset(reset_url: str) -> str:
       </div>
       <p style="color:#cbd5e1;font-size:15px;line-height:1.6">
         Recibimos una solicitud para restablecer tu contraseña.
-        Haz clic en el botón — el enlace expira en <strong style="color:#f1f5f9">15 minutos</strong>.
+        Haz clic en el botón — el enlace expira en <strong style="color:#f1f5f9">1 hora</strong>.
       </p>
       <div style="text-align:center;margin:32px 0">
         <a href="{reset_url}" style="display:inline-block;padding:14px 32px;background:#f97316;color:#fff;font-weight:700;font-size:15px;border-radius:8px;text-decoration:none">Restablecer contraseña</a>
@@ -454,7 +463,44 @@ def send_verification_email(user_email: str, nombre: str, verification_token: st
     threading.Thread(target=_run, daemon=True).start()
 
 
-@router.get("/config")
+def send_password_reset_email(user_email: str, reset_token: str, base_url: str = "http://localhost:3000"):
+    """
+    Envía el email de 'restablecer contraseña'. Llamada interna desde
+    routers/auth.py (forgot-password) — no es un endpoint HTTP, para no
+    repetir el agujero de seguridad de poder mandar este email a cualquiera
+    con cualquier enlace. Falla silenciosamente si SMTP no está configurado
+    (igual que send_verification_email).
+    """
+    import threading
+    def _run():
+        try:
+            cfg = _load_cfg()
+            if not cfg.get("host"):
+                return
+            reset_url = f"{base_url}/reset-password?token={reset_token}"
+            asunto = "Restablecer contraseña — AvizorChart"
+            html = _html_reset(reset_url)
+            _send_smtp(cfg, user_email, asunto, html)
+        except Exception as e:
+            logging.getLogger("avizor.email").warning(f"Password reset email failed: {e}")
+    threading.Thread(target=_run, daemon=True).start()
+
+
+@router.get("/status")
+async def get_email_status():
+    """
+    Versión pública y mínima de /config: solo dice si el email está activo
+    y cuántos suscriptores hay, sin revelar host/usuario. Para el indicador
+    'SMTP activo' que ve cualquier usuario en su panel.
+    """
+    cfg = _load_cfg()
+    return {
+        "configured": bool(cfg.get("host") and cfg.get("user") and cfg.get("password")),
+        "subscribers_count": len(_load_subs()),
+    }
+
+
+@router.get("/config", dependencies=[_guard])
 async def get_email_config():
     cfg = _load_cfg()
     pwd = cfg.get("password", "")
@@ -470,7 +516,7 @@ async def get_email_config():
     }
 
 
-@router.post("/config")
+@router.post("/config", dependencies=[_guard])
 async def save_email_config(b: SmtpConfig):
     d = b.model_dump()
     if not d.get("from_addr"):
@@ -487,7 +533,7 @@ class TestEmailBody(BaseModel):
     to: str
 
 
-@router.post("/test")
+@router.post("/test", dependencies=[_guard])
 async def test_email(b: TestEmailBody):
     cfg = _load_cfg()
     html = """<!DOCTYPE html><html><body style="background:#0f172a;font-family:sans-serif;padding:32px">
@@ -510,7 +556,7 @@ class SubscribeBody(BaseModel):
     name: Optional[str] = ""
 
 
-@router.get("/subscribers")
+@router.get("/subscribers", dependencies=[_guard])
 async def list_subscribers():
     subs = _load_subs()
     # Ocultar email completo por privacidad en la respuesta
@@ -527,7 +573,9 @@ async def list_subscribers():
 
 
 @router.post("/subscribers")
-async def add_subscriber(b: SubscribeBody):
+async def add_subscriber(b: SubscribeBody, request: Request):
+    if not check_rate(f"email_sub|{client_host(request)}", 5, 600):
+        raise HTTPException(429, "Demasiadas solicitudes. Inténtalo de nuevo en unos minutos.")
     email = b.email.strip().lower()
     if "@" not in email or "." not in email:
         raise HTTPException(400, "Email inválido.")
@@ -545,7 +593,7 @@ async def add_subscriber(b: SubscribeBody):
     return {"ok": True, "already_subscribed": False, "total": len(subs)}
 
 
-@router.delete("/subscribers/{email}")
+@router.delete("/subscribers/{email}", dependencies=[_guard])
 async def remove_subscriber(email: str):
     email = email.strip().lower()
     with _LOCK:
@@ -569,7 +617,7 @@ class SignalEmailBody(BaseModel):
     to: Optional[List[str]] = None  # None = todos los suscriptores
 
 
-@router.post("/signal")
+@router.post("/signal", dependencies=[_guard])
 async def send_signal_email(b: SignalEmailBody, background_tasks: BackgroundTasks):
     cfg = _load_cfg()
     subs = _load_subs()
@@ -617,7 +665,7 @@ class ResetEmailBody(BaseModel):
     reset_url: str
 
 
-@router.post("/transactional/confirm")
+@router.post("/transactional/confirm", dependencies=[_guard])
 async def send_confirm_email(b: ConfirmEmailBody):
     """
     Envía email de confirmación de cuenta.
@@ -631,7 +679,7 @@ async def send_confirm_email(b: ConfirmEmailBody):
     return {"ok": True, **result}
 
 
-@router.post("/transactional/reset")
+@router.post("/transactional/reset", dependencies=[_guard])
 async def send_reset_email(b: ResetEmailBody):
     """
     Envía email de restablecimiento de contraseña.
@@ -655,7 +703,7 @@ class GenerateTokenBody(BaseModel):
     expires_minutes: int = 60
 
 
-@router.post("/tokens/generate")
+@router.post("/tokens/generate", dependencies=[_guard])
 async def generate_token(b: GenerateTokenBody):
     """
     Genera un token seguro y lo guarda con expiración.
@@ -680,7 +728,7 @@ async def generate_token(b: GenerateTokenBody):
     return {"token": token, "expires_minutes": b.expires_minutes}
 
 
-@router.post("/tokens/verify")
+@router.post("/tokens/verify", dependencies=[_guard])
 async def verify_token(token: str, expected_type: Optional[str] = None):
     """
     Verifica y consume un token. Solo se puede usar una vez.

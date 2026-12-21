@@ -1,6 +1,7 @@
 "use client";
 import { PL_IMMERSIVE } from "@/lib/immersiveChrome";
 import { useEffect, useState, useCallback } from "react";
+import { fetchEmailConfig, saveEmailConfig, testEmailSend } from "@/lib/emailApi";
 
 // ─── Tipos ────────────────────────────────────────────────────────────────
 type Proveedor = {
@@ -203,7 +204,7 @@ const CODE_TYPE_COLOR: Record<string, string> = {
 };
 
 // ─── Tabs ─────────────────────────────────────────────────────────────────
-type Tab = "ia" | "datos" | "visitantes" | "sistema" | "clientes" | "embajadores" | "errores";
+type Tab = "ia" | "datos" | "visitantes" | "sistema" | "clientes" | "embajadores" | "errores" | "email";
 const TABS: { id: Tab; label: string; emoji: string }[] = [
   { id: "ia",          label: "Motor IA",       emoji: "🤖" },
   { id: "clientes",    label: "Clientes",        emoji: "👥" },
@@ -212,6 +213,7 @@ const TABS: { id: Tab; label: string; emoji: string }[] = [
   { id: "sistema",     label: "Sistema",         emoji: "⚙️" },
   { id: "embajadores", label: "Embajadores",     emoji: "⭐" },
   { id: "errores",     label: "Errores",         emoji: "🐞" },
+  { id: "email",       label: "Email",           emoji: "✉️" },
 ];
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -254,6 +256,14 @@ export default function AdminPanel() {
   const [errLoad,   setErrLoad]   = useState(false);
   const [errAbierto, setErrAbierto] = useState<number | null>(null);
 
+  // Email (SMTP)
+  const [emailCfg, setEmailCfg]     = useState<{ host: string; port: number; user: string; from_name: string; from_addr: string; configured: boolean; subscribers_count: number } | null>(null);
+  const [emailForm, setEmailForm]   = useState({ host: "", port: 587, user: "", password: "", from_name: "AvizorChart", from_addr: "" });
+  const [emailLoad, setEmailLoad]   = useState(false);
+  const [emailSaveMsg, setEmailSaveMsg] = useState<string | null>(null);
+  const [emailTestTo, setEmailTestTo]   = useState("");
+  const [emailTestMsg, setEmailTestMsg] = useState<string | null>(null);
+
   // ── Fetchers ──
   const fetchIA = useCallback(async () => {
     try {
@@ -280,6 +290,40 @@ export default function AdminPanel() {
   const fetchSistema   = useCallback(async () => { setSysLoad(true);   try { setSistema(await fetch(`${API}/api/admin/sistema`, { credentials: "include" }).then(x => x.json())); } catch {} finally { setSysLoad(false); } }, []);
   const fetchClientes  = useCallback(async () => { setCliLoad(true);   try { setClientes(await fetch(`${API}/api/admin/clientes`, { credentials: "include" }).then(x => x.json())); } catch {} finally { setCliLoad(false); } }, []);
   const fetchErrores   = useCallback(async () => { setErrLoad(true);   try { const d = await fetch(`${API}/api/admin/errores?limite=50`, { credentials: "include" }).then(x => x.json()); setErrores(Array.isArray(d.errores) ? d.errores : []); } catch {} finally { setErrLoad(false); } }, []);
+
+  const fetchEmailAdmin = useCallback(async () => {
+    setEmailLoad(true);
+    try {
+      const c = await fetchEmailConfig();
+      setEmailCfg(c);
+      setEmailForm(f => ({ ...f, host: c.host, port: c.port, user: c.user, from_name: c.from_name, from_addr: c.from_addr }));
+    } catch {} finally { setEmailLoad(false); }
+  }, []);
+
+  async function handleSaveEmailConfig() {
+    setEmailSaveMsg(null);
+    try {
+      await saveEmailConfig(emailForm);
+      setEmailSaveMsg("✅ Guardado");
+      setEmailForm(f => ({ ...f, password: "" }));
+      fetchEmailAdmin();
+    } catch (e: unknown) {
+      setEmailSaveMsg("❌ " + (e instanceof Error ? e.message : String(e)));
+    }
+    setTimeout(() => setEmailSaveMsg(null), 5000);
+  }
+
+  async function handleTestEmail() {
+    if (!emailTestTo.includes("@")) { setEmailTestMsg("✏️ Escribe un email de destino"); return; }
+    setEmailTestMsg(null);
+    try {
+      await testEmailSend(emailTestTo.trim());
+      setEmailTestMsg("✅ Email de prueba enviado");
+    } catch (e: unknown) {
+      setEmailTestMsg("❌ " + (e instanceof Error ? e.message : String(e)));
+    }
+    setTimeout(() => setEmailTestMsg(null), 5000);
+  }
 
   // Reembolsos: solo deja constancia (el dinero se mueve a mano en Stripe).
   async function toggleReembolso(userId: number, yaReembolsado: boolean) {
@@ -327,7 +371,8 @@ export default function AdminPanel() {
     if (tab === "sistema")     { fetchSistema();  const iv = setInterval(fetchSistema,  10_000); return () => clearInterval(iv); }
     if (tab === "clientes" || tab === "embajadores") { fetchClientes(); }
     if (tab === "errores")    { fetchErrores();   const iv = setInterval(fetchErrores,   30_000); return () => clearInterval(iv); }
-  }, [tab, fetchDatos, fetchVisitors, fetchSistema, fetchClientes, fetchErrores]);
+    if (tab === "email")      { fetchEmailAdmin(); }
+  }, [tab, fetchDatos, fetchVisitors, fetchSistema, fetchClientes, fetchErrores, fetchEmailAdmin]);
 
   const porProveedor = estado.reduce<Record<string, Proveedor[]>>((acc, p) => { (acc[p.proveedor] ??= []).push(p); return acc; }, {});
   const provActivos  = Object.entries(porProveedor).filter(([, ms]) => ms.some(m => m.clave_ok && m.disponible)).length;
@@ -636,6 +681,86 @@ export default function AdminPanel() {
               </div>
             )}
           </>
+        )}
+
+        {/* ══════════════ TAB: EMAIL (SMTP) ══════════════ */}
+        {tab === "email" && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between rounded-xl border border-[#ddd8c4]/60 bg-[var(--panel)]/40 p-3 text-xs">
+              <span>
+                Estado: {emailCfg?.configured
+                  ? <span className="font-semibold text-emerald-500">✅ Configurado</span>
+                  : <span className="font-semibold text-amber-500">⚠️ Sin configurar</span>}
+              </span>
+              <span className="text-zinc-500">{emailCfg?.subscribers_count ?? 0} suscriptores al boletín</span>
+            </div>
+
+            <div className="rounded-xl border border-[#ddd8c4]/60 bg-[var(--panel)]/30 p-4">
+              <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-zinc-500">Configuración SMTP</p>
+              <p className="mb-3 text-[11px] leading-5 text-zinc-500">
+                Con Gmail: host <code>smtp.gmail.com</code>, puerto <code>587</code>, usuario tu dirección de Gmail,
+                y en contraseña pega una <strong>contraseña de aplicación</strong> de 16 caracteres (no tu contraseña normal de Google).
+              </p>
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <label className="col-span-2 flex flex-col gap-1">
+                  <span className="text-[10px] text-zinc-500">Host SMTP</span>
+                  <input value={emailForm.host} onChange={e => setEmailForm(f => ({ ...f, host: e.target.value }))}
+                    placeholder="smtp.gmail.com"
+                    className="rounded-md border border-[#ddd8c4] bg-[var(--background)] px-2 py-1.5 font-mono text-[11px]" />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-[10px] text-zinc-500">Puerto</span>
+                  <input type="number" value={emailForm.port} onChange={e => setEmailForm(f => ({ ...f, port: Number(e.target.value) || 587 }))}
+                    className="rounded-md border border-[#ddd8c4] bg-[var(--background)] px-2 py-1.5 font-mono text-[11px]" />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-[10px] text-zinc-500">Nombre remitente</span>
+                  <input value={emailForm.from_name} onChange={e => setEmailForm(f => ({ ...f, from_name: e.target.value }))}
+                    className="rounded-md border border-[#ddd8c4] bg-[var(--background)] px-2 py-1.5 font-mono text-[11px]" />
+                </label>
+                <label className="col-span-2 flex flex-col gap-1">
+                  <span className="text-[10px] text-zinc-500">Usuario (email de la cuenta)</span>
+                  <input value={emailForm.user} onChange={e => setEmailForm(f => ({ ...f, user: e.target.value }))}
+                    placeholder="tu@gmail.com"
+                    className="rounded-md border border-[#ddd8c4] bg-[var(--background)] px-2 py-1.5 font-mono text-[11px]" />
+                </label>
+                <label className="col-span-2 flex flex-col gap-1">
+                  <span className="text-[10px] text-zinc-500">Contraseña (de aplicación)</span>
+                  <input type="password" value={emailForm.password} onChange={e => setEmailForm(f => ({ ...f, password: e.target.value }))}
+                    placeholder={emailCfg?.configured ? "●●●●●●●● (déjalo vacío para no cambiarla)" : ""}
+                    className="rounded-md border border-[#ddd8c4] bg-[var(--background)] px-2 py-1.5 font-mono text-[11px]" />
+                </label>
+                <label className="col-span-2 flex flex-col gap-1">
+                  <span className="text-[10px] text-zinc-500">Email remitente (si es distinto al usuario)</span>
+                  <input value={emailForm.from_addr} onChange={e => setEmailForm(f => ({ ...f, from_addr: e.target.value }))}
+                    placeholder={emailForm.user}
+                    className="rounded-md border border-[#ddd8c4] bg-[var(--background)] px-2 py-1.5 font-mono text-[11px]" />
+                </label>
+              </div>
+              <div className="mt-3 flex items-center gap-2">
+                <button type="button" onClick={handleSaveEmailConfig}
+                  className="rounded-md border border-blue-500/50 bg-blue-50 px-3 py-1.5 text-[11px] font-bold text-blue-700 hover:bg-blue-100">
+                  Guardar
+                </button>
+                {emailSaveMsg && <span className="text-[11px] text-zinc-500">{emailSaveMsg}</span>}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-[#ddd8c4]/60 bg-[var(--panel)]/30 p-4">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">Enviar email de prueba</p>
+              <div className="flex gap-2">
+                <input value={emailTestTo} onChange={e => setEmailTestTo(e.target.value)} placeholder="tu@email.com"
+                  className="min-w-0 flex-1 rounded-md border border-[#ddd8c4] bg-[var(--background)] px-2 py-1.5 font-mono text-[11px]" />
+                <button type="button" onClick={handleTestEmail}
+                  className="shrink-0 rounded-md border border-[#ddd8c4] px-3 py-1.5 text-[11px] font-bold text-[#8a7a60] hover:border-blue-500/40">
+                  Enviar
+                </button>
+              </div>
+              {emailTestMsg && <p className="mt-2 text-[11px] text-zinc-500">{emailTestMsg}</p>}
+            </div>
+
+            {emailLoad && <p className="text-[10px] text-zinc-500">Cargando…</p>}
+          </div>
         )}
 
         {/* ══════════════ TAB: DATOS EXTERNOS ══════════════ */}
