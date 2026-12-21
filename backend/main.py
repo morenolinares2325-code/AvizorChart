@@ -51,6 +51,11 @@ app = FastAPI(
 async def global_exception_handler(request, exc):
     tb = traceback.format_exc()
     logging.error(f"Unhandled 500 on {request.url}: {exc}\n{tb}")
+    try:
+        from error_tracker import log_error
+        log_error(request.method, str(request.url.path), type(exc).__name__, str(exc), tb)
+    except Exception:
+        pass  # el registro de errores nunca debe tapar el error original
     return JSONResponse(
         status_code=500,
         content={"detail": str(exc), "type": type(exc).__name__},
@@ -414,9 +419,13 @@ async def _screener_mvp_startup() -> None:
     from jobs.scheduler import start_screener_scheduler
     from health_checker import health_check_loop, run_health_checks
     from visitor_tracker import init_visitor_db
+    from error_tracker import init_error_db
 
     # Inicializar BD de visitantes
     init_visitor_db()
+
+    # Inicializar tabla de errores (Panel de Administrador -> Errores)
+    init_error_db()
 
     # Primer health check inmediato (sin bloquear startup)
     asyncio.create_task(run_health_checks())

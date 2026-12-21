@@ -166,6 +166,12 @@ async def visitantes(dias: int = 7):
 async def sistema():
     return _system_info()
 
+# ── Errores (registro centralizado de fallos 500) ──────────────────────────────
+@router.get("/errores", dependencies=[_guard])
+async def errores(limite: int = 50):
+    from error_tracker import get_recent_errors
+    return {"errores": get_recent_errors(limite)}
+
 # ═══════════════════════════════════════════════════════════════════════════════
 #  HEALTH CHECKS — Noticias, Mercado, IA Test
 # ═══════════════════════════════════════════════════════════════════════════════

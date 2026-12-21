@@ -71,6 +71,11 @@ interface ClientesData {
   reembolsados: { user_id: number; nombre: string; email: string; refunded_at: string }[];
 }
 
+type ErrorLogEntry = {
+  id: number; timestamp: string; method: string; path: string;
+  error_type: string; error_msg: string; traceback: string;
+};
+
 const API = process.env.NEXT_PUBLIC_API_URL ?? "";
 
 // ─── Meta por proveedor ───────────────────────────────────────────────────
@@ -198,7 +203,7 @@ const CODE_TYPE_COLOR: Record<string, string> = {
 };
 
 // ─── Tabs ─────────────────────────────────────────────────────────────────
-type Tab = "ia" | "datos" | "visitantes" | "sistema" | "clientes" | "embajadores";
+type Tab = "ia" | "datos" | "visitantes" | "sistema" | "clientes" | "embajadores" | "errores";
 const TABS: { id: Tab; label: string; emoji: string }[] = [
   { id: "ia",          label: "Motor IA",       emoji: "🤖" },
   { id: "clientes",    label: "Clientes",        emoji: "👥" },
@@ -206,6 +211,7 @@ const TABS: { id: Tab; label: string; emoji: string }[] = [
   { id: "visitantes",  label: "Visitantes",      emoji: "🌐" },
   { id: "sistema",     label: "Sistema",         emoji: "⚙️" },
   { id: "embajadores", label: "Embajadores",     emoji: "⭐" },
+  { id: "errores",     label: "Errores",         emoji: "🐞" },
 ];
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -243,6 +249,11 @@ export default function AdminPanel() {
   const [clientes, setClientes]       = useState<ClientesData | null>(null);
   const [cliLoad,  setCliLoad]        = useState(false);
 
+  // Errores
+  const [errores,   setErrores]   = useState<ErrorLogEntry[] | null>(null);
+  const [errLoad,   setErrLoad]   = useState(false);
+  const [errAbierto, setErrAbierto] = useState<number | null>(null);
+
   // ── Fetchers ──
   const fetchIA = useCallback(async () => {
     try {
@@ -268,6 +279,7 @@ export default function AdminPanel() {
   const fetchVisitors  = useCallback(async () => { setVisLoad(true);   try { setVisitors(await fetch(`${API}/api/admin/visitantes?dias=7`, { credentials: "include" }).then(x => x.json())); } catch {} finally { setVisLoad(false); } }, []);
   const fetchSistema   = useCallback(async () => { setSysLoad(true);   try { setSistema(await fetch(`${API}/api/admin/sistema`, { credentials: "include" }).then(x => x.json())); } catch {} finally { setSysLoad(false); } }, []);
   const fetchClientes  = useCallback(async () => { setCliLoad(true);   try { setClientes(await fetch(`${API}/api/admin/clientes`, { credentials: "include" }).then(x => x.json())); } catch {} finally { setCliLoad(false); } }, []);
+  const fetchErrores   = useCallback(async () => { setErrLoad(true);   try { const d = await fetch(`${API}/api/admin/errores?limite=50`, { credentials: "include" }).then(x => x.json()); setErrores(Array.isArray(d.errores) ? d.errores : []); } catch {} finally { setErrLoad(false); } }, []);
 
   // Reembolsos: solo deja constancia (el dinero se mueve a mano en Stripe).
   async function toggleReembolso(userId: number, yaReembolsado: boolean) {
@@ -314,7 +326,8 @@ export default function AdminPanel() {
     if (tab === "visitantes")  { fetchVisitors(); }
     if (tab === "sistema")     { fetchSistema();  const iv = setInterval(fetchSistema,  10_000); return () => clearInterval(iv); }
     if (tab === "clientes" || tab === "embajadores") { fetchClientes(); }
-  }, [tab, fetchDatos, fetchVisitors, fetchSistema, fetchClientes]);
+    if (tab === "errores")    { fetchErrores();   const iv = setInterval(fetchErrores,   30_000); return () => clearInterval(iv); }
+  }, [tab, fetchDatos, fetchVisitors, fetchSistema, fetchClientes, fetchErrores]);
 
   const porProveedor = estado.reduce<Record<string, Proveedor[]>>((acc, p) => { (acc[p.proveedor] ??= []).push(p); return acc; }, {});
   const provActivos  = Object.entries(porProveedor).filter(([, ms]) => ms.some(m => m.clave_ok && m.disponible)).length;
@@ -578,6 +591,49 @@ export default function AdminPanel() {
                   </div>
                 )}
               </>
+            )}
+          </>
+        )}
+
+        {/* ══════════════ TAB: ERRORES ══════════════ */}
+        {tab === "errores" && (
+          <>
+            {errLoad && !errores && (
+              <div className="space-y-2">
+                {[...Array(4)].map((_, i) => <div key={i} className="h-10 animate-pulse rounded-lg bg-[var(--panel)]" />)}
+              </div>
+            )}
+            {errores && errores.length === 0 && (
+              <p className="rounded-xl border border-emerald-500/20 bg-emerald-900/5 p-4 text-sm text-emerald-300/80">
+                ✅ Sin errores registrados. Esto se rellena cuando el backend lanza una excepción no controlada (un 500).
+              </p>
+            )}
+            {errores && errores.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-[10px] text-zinc-500">Últimos {errores.length} errores no controlados del backend (se guardan hasta 500, los más antiguos se van borrando).</p>
+                {errores.map((e) => (
+                  <div key={e.id} className="rounded-xl border border-red-500/20 bg-red-900/5 p-3">
+                    <button
+                      type="button"
+                      onClick={() => setErrAbierto(v => v === e.id ? null : e.id)}
+                      className="flex w-full items-center justify-between gap-3 text-left text-xs"
+                    >
+                      <span className="min-w-0 flex-1 truncate">
+                        <span className="font-mono text-[10px] text-zinc-500">{new Date(e.timestamp).toLocaleString("es-ES")}</span>{" "}
+                        <span className="font-semibold text-red-300">{e.error_type}</span>{" "}
+                        <span className="text-zinc-500">{e.method} {e.path}</span>
+                      </span>
+                      <span className="shrink-0 text-zinc-500">{errAbierto === e.id ? "▲" : "▼"}</span>
+                    </button>
+                    <p className="mt-1 truncate text-[11px] text-[#8a7a60]">{e.error_msg}</p>
+                    {errAbierto === e.id && (
+                      <pre className="mt-2 max-h-64 overflow-auto rounded-lg bg-black/30 p-2 text-[10px] leading-snug text-zinc-400">
+                        {e.traceback}
+                      </pre>
+                    )}
+                  </div>
+                ))}
+              </div>
             )}
           </>
         )}
