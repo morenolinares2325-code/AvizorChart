@@ -77,6 +77,15 @@ def _migrate_db():
             updated_at  TEXT DEFAULT (datetime('now')),
             FOREIGN KEY (user_id) REFERENCES users(id)
         );
+
+        CREATE TABLE IF NOT EXISTS user_data (
+            user_id     INTEGER NOT NULL,
+            data_key    TEXT NOT NULL,
+            data_json   TEXT NOT NULL DEFAULT '[]',
+            updated_at  TEXT DEFAULT (datetime('now')),
+            PRIMARY KEY (user_id, data_key),
+            FOREIGN KEY (user_id) REFERENCES users(id)
+        );
         """)
         for col, defval in [
             ("email_verified",     "INTEGER DEFAULT 0"),
@@ -105,6 +114,32 @@ def unmark_user_refunded(user_id: int) -> None:
     """Deshace una marca de reembolso puesta por error."""
     with get_conn() as conn:
         conn.execute("UPDATE users SET refunded_at = NULL WHERE id=?", (user_id,))
+
+
+# ── Datos de usuario genéricos (indicadores, alertas, etc.) ─────────────────
+# Tabla genérica usuario+clave -> JSON, para no tener que crear una tabla
+# nueva cada vez que algo más se tiene que guardar ligado a la cuenta.
+def get_user_data_json(user_id: int, data_key: str):
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT data_json FROM user_data WHERE user_id=? AND data_key=?",
+            (user_id, data_key),
+        ).fetchone()
+        return row["data_json"] if row else None
+
+
+def save_user_data_json(user_id: int, data_key: str, data_json: str) -> None:
+    with get_conn() as conn:
+        conn.execute(
+            """
+            INSERT INTO user_data (user_id, data_key, data_json, updated_at)
+            VALUES (?, ?, ?, datetime('now'))
+            ON CONFLICT(user_id, data_key) DO UPDATE SET
+                data_json = excluded.data_json,
+                updated_at = excluded.updated_at
+            """,
+            (user_id, data_key, data_json),
+        )
 
 
 # ── Portafolios de usuario (Cartera / listas de seguimiento) ────────────────

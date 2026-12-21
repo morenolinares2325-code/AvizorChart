@@ -912,9 +912,11 @@ app.include_router(alertas_router)
 from routers.auth import router as auth_router
 from routers.suscripcion import router as suscripcion_router
 from routers.cartera import router as cartera_router
+from routers.user_data import router as user_data_router
 app.include_router(auth_router)
 app.include_router(suscripcion_router)
 app.include_router(cartera_router)
+app.include_router(user_data_router)
 
 
 if __name__ == "__main__":

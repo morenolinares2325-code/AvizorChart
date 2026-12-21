@@ -1,6 +1,7 @@
 import type { BuiltIndicator } from "@/components/chart/chartIndicatorBuilder";
 import type { BuilderEChartsPayload } from "@/lib/builderApi";
 import type { ScriptLanguage } from "@/lib/scriptAdapter";
+import { syncToServer, fetchFromServer } from "@/lib/serverSync";
 
 export type ScriptEngine = "oakscript" | "native";
 
@@ -62,8 +63,20 @@ export function saveSavedScripts(scripts: SavedScript[]): void {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(scripts));
     window.dispatchEvent(new Event(SCRIPTS_EVENT));
+    syncToServer("scripts", scripts);
   } catch {
     throw new Error("No se pudo guardar el indicador en este navegador.");
+  }
+}
+
+/** Trae los indicadores guardados en el servidor (cuenta) y, si hay alguno,
+ * sustituye lo que hubiera en este navegador. Se llama una vez al iniciar
+ * sesión (ver AuthContext). */
+export async function hydrateSavedScriptsFromServer(): Promise<void> {
+  const serverData = await fetchFromServer<SavedScript[]>("scripts");
+  if (Array.isArray(serverData)) {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(serverData));
+    window.dispatchEvent(new Event(SCRIPTS_EVENT));
   }
 }
 

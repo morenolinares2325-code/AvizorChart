@@ -3,7 +3,10 @@
  * AuthContext — estado global de autenticación.
  * Envuelve toda la app. Lee /api/auth/me al arrancar.
  */
-import { createContext, useContext, useEffect, useState, useCallback, ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, useCallback, useRef, ReactNode } from "react";
+import { hydrateSavedScriptsFromServer } from "@/lib/scriptLibrary";
+import { hydrateChartAlertsFromServer } from "@/components/chart/chartAlertStore";
+import { hydrateCarteraAssetAlertsFromServer } from "@/lib/carteraAssetAlerts";
 
 export type UserRole = "admin" | "embajador" | "usuario";
 
@@ -77,6 +80,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => { refresh(); }, [refresh]);
+
+  // Al iniciar sesión, trae lo guardado en el servidor (indicadores, alertas)
+  // y sustituye lo que hubiera en este navegador. Solo una vez por sesión,
+  // no en cada refresh().
+  const hydratedUserId = useRef<number | null>(null);
+  useEffect(() => {
+    const uid = state.user?.id ?? null;
+    if (uid && hydratedUserId.current !== uid) {
+      hydratedUserId.current = uid;
+      hydrateSavedScriptsFromServer();
+      hydrateChartAlertsFromServer();
+      hydrateCarteraAssetAlertsFromServer();
+    }
+    if (!uid) {
+      hydratedUserId.current = null;
+    }
+  }, [state.user?.id]);
 
   const login = async (email: string, password: string) => {
     const r = await fetch(`${API}/api/auth/login`, {

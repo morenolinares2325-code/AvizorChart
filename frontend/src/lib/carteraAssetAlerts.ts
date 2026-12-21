@@ -2,6 +2,7 @@ import { buildCustomCondition } from "@/components/chart/chartAlertConditions";
 import { loadChartAlerts, loadNotifyDefaults, saveChartAlerts } from "@/components/chart/chartAlertStore";
 import type { AlertCompare, ChartAlert } from "@/components/chart/chartAlertTypes";
 import { formatDeskPrice } from "@/lib/mesaDeskSnapshot";
+import { syncToServer, fetchFromServer } from "@/lib/serverSync";
 
 const PREFS_KEY = "avizor.cartera.alerts.v1";
 
@@ -43,6 +44,18 @@ export function loadCarteraAssetAlerts(): CarteraAssetAlertPrefs[] {
 export function saveCarteraAssetAlerts(items: CarteraAssetAlertPrefs[]): void {
   window.localStorage.setItem(PREFS_KEY, JSON.stringify(items));
   window.dispatchEvent(new Event(CARTERA_ALERTS_CHANGED_EVENT));
+  syncToServer("asset_alerts", items);
+}
+
+/** Trae las alertas de activos guardadas en el servidor (cuenta) y, si hay
+ * alguna, sustituye lo que hubiera en este navegador. Se llama una vez al
+ * iniciar sesión (ver AuthContext). */
+export async function hydrateCarteraAssetAlertsFromServer(): Promise<void> {
+  const serverData = await fetchFromServer<CarteraAssetAlertPrefs[]>("asset_alerts");
+  if (Array.isArray(serverData)) {
+    window.localStorage.setItem(PREFS_KEY, JSON.stringify(serverData));
+    window.dispatchEvent(new Event(CARTERA_ALERTS_CHANGED_EVENT));
+  }
 }
 
 export function summarizeAlertsForTicker(ticker: string): TickerAlertSummary {

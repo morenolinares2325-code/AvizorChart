@@ -7,6 +7,7 @@ import {
   type AlertFire,
   type ChartAlert,
 } from "@/components/chart/chartAlertTypes";
+import { syncToServer, fetchFromServer } from "@/lib/serverSync";
 
 export function loadChartAlerts(): ChartAlert[] {
   if (typeof window === "undefined") {
@@ -31,8 +32,20 @@ export function saveChartAlerts(alerts: ChartAlert[]): void {
   try {
     window.localStorage.setItem(ALERTS_STORAGE_KEY, JSON.stringify(alerts));
     window.dispatchEvent(new Event(ALERTS_CHANGED_EVENT));
+    syncToServer("chart_alerts", alerts);
   } catch {
     /* quota */
+  }
+}
+
+/** Trae las alertas guardadas en el servidor (cuenta) y, si hay alguna,
+ * sustituye lo que hubiera en este navegador. Se llama una vez al iniciar
+ * sesión (ver AuthContext). */
+export async function hydrateChartAlertsFromServer(): Promise<void> {
+  const serverData = await fetchFromServer<ChartAlert[]>("chart_alerts");
+  if (Array.isArray(serverData)) {
+    window.localStorage.setItem(ALERTS_STORAGE_KEY, JSON.stringify(serverData));
+    window.dispatchEvent(new Event(ALERTS_CHANGED_EVENT));
   }
 }
 
