@@ -19,7 +19,18 @@ def get_conn():
 
 def init_db():
     _migrate_db()
+
+
 def _migrate_db():
+    """
+    Crea las tablas si no existen y añade columnas nuevas si la BD ya existía
+    de una versión anterior.
+
+    OJO: antes había DOS funciones con este mismo nombre en este archivo; en
+    Python la segunda "tapaba" a la primera, así que esta parte (CREATE TABLE,
+    incluida user_portfolios) nunca llegaba a ejecutarse — se quedaba como
+    código muerto. Se unificaron en una sola función para que de verdad corra.
+    """
     with get_conn() as conn:
         conn.executescript("""
         CREATE TABLE IF NOT EXISTS users (
@@ -67,19 +78,33 @@ def _migrate_db():
             FOREIGN KEY (user_id) REFERENCES users(id)
         );
         """)
-
-
-def _migrate_db():
-    """Añade columnas nuevas si la BD ya existia antes de esta version."""
-    with get_conn() as conn:
         for col, defval in [
             ("email_verified",     "INTEGER DEFAULT 0"),
             ("verification_token", "TEXT    DEFAULT NULL"),
+            ("refunded_at",        "TEXT    DEFAULT NULL"),
         ]:
             try:
                 conn.execute(f"ALTER TABLE users ADD COLUMN {col} {defval}")
             except Exception:
                 pass  # columna ya existe
+
+
+# ── Reembolsos (política: 1 por cuenta de por vida) ─────────────────────────
+def mark_user_refunded(user_id: int) -> None:
+    """Marca la cuenta como ya reembolsada (se registra a mano, tras hacer
+    el reembolso real en Stripe). Una cuenta ya marcada no debería volver a
+    recibir otro reembolso según la política publicada."""
+    with get_conn() as conn:
+        conn.execute(
+            "UPDATE users SET refunded_at = datetime('now') WHERE id=?",
+            (user_id,),
+        )
+
+
+def unmark_user_refunded(user_id: int) -> None:
+    """Deshace una marca de reembolso puesta por error."""
+    with get_conn() as conn:
+        conn.execute("UPDATE users SET refunded_at = NULL WHERE id=?", (user_id,))
 
 
 # ── Portafolios de usuario (Cartera / listas de seguimiento) ────────────────
