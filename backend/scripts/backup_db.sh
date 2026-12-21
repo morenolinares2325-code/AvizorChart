@@ -10,6 +10,12 @@ DATE="$(date +%F)"
 DEST="$BACKUP_ROOT/$DATE"
 RETENTION_DAYS=14
 
+# Repositorio privado de GitHub (separado del código) donde además se
+# sube cada backup, para tener una copia FUERA del propio servidor.
+# Si esta carpeta no existe o no es un repo git, simplemente se omite
+# ese paso (el backup local se hace igualmente).
+BACKUPS_REPO_DIR="${AVIZOR_BACKUPS_REPO_DIR:-/root/avizor-backups-repo}"
+
 mkdir -p "$DEST"
 
 backup_one() {
@@ -34,7 +40,23 @@ backup_one "$BACKEND_DIR/support_tickets.db"
 tar -czf "$BACKUP_ROOT/$DATE.tar.gz" -C "$BACKUP_ROOT" "$DATE"
 rm -rf "$DEST"
 
-# Elimina copias de hace más de RETENTION_DAYS días, para no llenar el disco.
+# Elimina copias locales de hace más de RETENTION_DAYS días, para no llenar el disco.
 find "$BACKUP_ROOT" -maxdepth 1 -name "*.tar.gz" -mtime "+$RETENTION_DAYS" -delete
 
 echo "Backup $DATE completado -> $BACKUP_ROOT/$DATE.tar.gz"
+
+# ── Copia fuera del servidor: sube el backup del día a GitHub ──────────────
+if [ -d "$BACKUPS_REPO_DIR/.git" ]; then
+  cp "$BACKUP_ROOT/$DATE.tar.gz" "$BACKUPS_REPO_DIR/$DATE.tar.gz"
+  (
+    cd "$BACKUPS_REPO_DIR"
+    git add "$DATE.tar.gz"
+    if ! git diff --cached --quiet; then
+      git commit -m "Backup $DATE" --quiet
+      git push origin HEAD --quiet
+      echo "Backup $DATE subido a GitHub (AvizorChart-backups)."
+    fi
+  )
+else
+  echo "AVISO: $BACKUPS_REPO_DIR no es un repo git todavía; backup solo guardado en local."
+fi
