@@ -17,7 +17,7 @@
  * del servidor (build time, no per-request), así que cambia aunque te
  * olvides de subir APP_VERSION.
  */
-export const APP_VERSION = "7.0";
+export const APP_VERSION = "7.1";
 
 /** Formatea la hora de build en el huso horario de Madrid (CET/CEST, con cambio de hora automático). */
 function formatMadridBuildTime(date: Date): string {
