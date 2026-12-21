@@ -13,6 +13,8 @@ from pydantic import BaseModel
 import jwt as pyjwt
 from jwt.exceptions import InvalidTokenError as JWTError
 
+from security import check_rate, client_host
+
 from routers.db_users import (
     create_user, get_user_by_email, get_user_by_id,
     verify_password, get_subscription, is_subscribed, update_user,
@@ -172,7 +174,17 @@ def verify_email(token: str, response: Response):
 
 
 @router.post("/login")
-def login(body: LoginBody, response: Response):
+def login(body: LoginBody, response: Response, request: Request):
+    # Protección contra fuerza bruta: límite de intentos por IP y por email.
+    # No bloquea cuentas (eso permitiría bloquear a otra persona a propósito
+    # fallando su contraseña aposta), solo frena ráfagas de intentos.
+    ip = client_host(request)
+    email_norm = body.email.lower().strip()
+    if not check_rate(f"login_ip|{ip}", 8, 300):
+        raise HTTPException(429, "Demasiados intentos de inicio de sesión. Espera unos minutos e inténtalo de nuevo.")
+    if not check_rate(f"login_email|{email_norm}", 6, 600):
+        raise HTTPException(429, "Demasiados intentos con este email. Espera unos minutos e inténtalo de nuevo.")
+
     user = get_user_by_email(body.email)
     if not user or not verify_password(body.password, user["password"]):
         raise HTTPException(401, "Email o contraseña incorrectos")
