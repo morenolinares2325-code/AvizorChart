@@ -446,9 +446,15 @@ async def clientes_stats():
         # Suscripciones recientes (últimas 10)
         recientes = conn.execute(
             "SELECT s.status, s.price_paid, s.discount_code_used, s.created_at, "
-            "  u.nombre, u.email "
+            "  u.id as user_id, u.nombre, u.email, u.refunded_at "
             "FROM subscriptions s JOIN users u ON u.id=s.user_id "
             "ORDER BY s.created_at DESC LIMIT 10"
+        ).fetchall()
+
+        # Cuentas que ya recibieron un reembolso (política: 1 por cuenta)
+        reembolsados = conn.execute(
+            "SELECT id as user_id, nombre, email, refunded_at FROM users "
+            "WHERE refunded_at IS NOT NULL ORDER BY refunded_at DESC"
         ).fetchall()
 
     # Comisiones totales embajadores (50% del precio_paid por referidos activos)
@@ -477,4 +483,27 @@ async def clientes_stats():
         },
         "embajadores": [dict(e) for e in embajadores],
         "suscripciones_recientes": [dict(s) for s in recientes],
+        "reembolsados": [dict(r) for r in reembolsados],
     }
+
+
+# ── Marcar/desmarcar reembolso (política: 1 por cuenta de por vida) ───────────
+# El reembolso en sí (mover el dinero) se hace a mano en el dashboard de
+# Stripe; esto solo deja constancia en AvizorChart para no perder la cuenta
+# de quién ya recibió uno.
+@router.post("/clientes/{user_id}/reembolso", dependencies=[_guard])
+async def marcar_reembolso(user_id: int):
+    from routers.db_users import mark_user_refunded, get_user_by_id
+    if not get_user_by_id(user_id):
+        raise HTTPException(404, "Usuario no encontrado")
+    mark_user_refunded(user_id)
+    return {"ok": True}
+
+
+@router.delete("/clientes/{user_id}/reembolso", dependencies=[_guard])
+async def desmarcar_reembolso(user_id: int):
+    from routers.db_users import unmark_user_refunded, get_user_by_id
+    if not get_user_by_id(user_id):
+        raise HTTPException(404, "Usuario no encontrado")
+    unmark_user_refunded(user_id)
+    return {"ok": True}

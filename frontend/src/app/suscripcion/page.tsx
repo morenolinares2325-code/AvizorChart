@@ -277,6 +277,19 @@ export default function SuscripcionPage() {
             >
               Pago seguro · Stripe · Sin permanencia
             </p>
+            <p
+              className="mt-1.5 text-center text-[11px]"
+              style={{ color: "rgba(255,255,255,0.35)" }}
+            >
+              Al suscribirte aceptas los{" "}
+              <a href="/#terminos" style={{ color: "#d4af5a" }} className="hover:underline">
+                Términos
+              </a>{" "}
+              y la{" "}
+              <a href="/#reembolsos" style={{ color: "#d4af5a" }} className="hover:underline">
+                Política de reembolsos
+              </a>.
+            </p>
           </div>
 
           {/* Barra inferior esmeralda */}

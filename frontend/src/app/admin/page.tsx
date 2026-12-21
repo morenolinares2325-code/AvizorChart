@@ -67,7 +67,8 @@ interface ClientesData {
   finanzas: { ingresos_mes: number; ingresos_total: number; ingresos_netos_mes: number; comisiones_embajadores: number };
   embajadores: EmbajadorAdmin[];
   codigos_embajadores?: CodigoEmb[];
-  suscripciones_recientes: { status: string; price_paid: number; discount_code_used: string | null; created_at: string; nombre: string; email: string }[];
+  suscripciones_recientes: { status: string; price_paid: number; discount_code_used: string | null; created_at: string; user_id: number; nombre: string; email: string; refunded_at: string | null }[];
+  reembolsados: { user_id: number; nombre: string; email: string; refunded_at: string }[];
 }
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "";
@@ -267,6 +268,17 @@ export default function AdminPanel() {
   const fetchVisitors  = useCallback(async () => { setVisLoad(true);   try { setVisitors(await fetch(`${API}/api/admin/visitantes?dias=7`, { credentials: "include" }).then(x => x.json())); } catch {} finally { setVisLoad(false); } }, []);
   const fetchSistema   = useCallback(async () => { setSysLoad(true);   try { setSistema(await fetch(`${API}/api/admin/sistema`, { credentials: "include" }).then(x => x.json())); } catch {} finally { setSysLoad(false); } }, []);
   const fetchClientes  = useCallback(async () => { setCliLoad(true);   try { setClientes(await fetch(`${API}/api/admin/clientes`, { credentials: "include" }).then(x => x.json())); } catch {} finally { setCliLoad(false); } }, []);
+
+  // Reembolsos: solo deja constancia (el dinero se mueve a mano en Stripe).
+  async function toggleReembolso(userId: number, yaReembolsado: boolean) {
+    try {
+      await fetch(`${API}/api/admin/clientes/${userId}/reembolso`, {
+        method: yaReembolsado ? "DELETE" : "POST",
+        credentials: "include",
+      });
+      fetchClientes();
+    } catch {}
+  }
 
   // Test IA rápido
   async function testIA() {
@@ -519,10 +531,13 @@ export default function AdminPanel() {
                 {clientes.suscripciones_recientes?.length > 0 && (
                   <div className="rounded-xl border border-[#ddd8c4]/60 bg-[var(--panel)]/60 p-4">
                     <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-zinc-500">Suscripciones recientes</p>
+                    <p className="mb-3 text-[10px] text-zinc-500">
+                      Política: 1 reembolso de por vida por cuenta. El reembolso en sí se hace a mano en Stripe; aquí solo se marca para no concederlo dos veces a la misma cuenta.
+                    </p>
                     <div className="overflow-x-auto">
                       <table className="w-full text-left text-xs">
                         <thead><tr className="border-b border-white/[0.06]">
-                          {["Usuario","Estado","Pagado","Código","Fecha"].map(h => <th key={h} className="pb-2 pr-4 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">{h}</th>)}
+                          {["Usuario","Estado","Pagado","Código","Fecha","Reembolso"].map(h => <th key={h} className="pb-2 pr-4 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">{h}</th>)}
                         </tr></thead>
                         <tbody className="divide-y divide-white/[0.04]">
                           {clientes.suscripciones_recientes.slice(0,10).map((s, i) => (
@@ -531,12 +546,35 @@ export default function AdminPanel() {
                               <td className={`py-2 pr-4 font-semibold ${s.status === "active" ? "text-emerald-300" : s.status === "canceled" ? "text-rose-300" : "text-[#8a7a60]"}`}>{s.status}</td>
                               <td className="py-2 pr-4 tabular-nums text-[#8a7a60]">{s.price_paid.toFixed(2)} €</td>
                               <td className="py-2 pr-4 font-mono text-[#8a7a60]">{s.discount_code_used ?? "—"}</td>
-                              <td className="py-2 text-zinc-500">{new Date(s.created_at).toLocaleDateString("es-ES")}</td>
+                              <td className="py-2 pr-4 text-zinc-500">{new Date(s.created_at).toLocaleDateString("es-ES")}</td>
+                              <td className="py-2">
+                                <button
+                                  type="button"
+                                  onClick={() => toggleReembolso(s.user_id, !!s.refunded_at)}
+                                  title={s.refunded_at ? `Reembolsado el ${new Date(s.refunded_at).toLocaleDateString("es-ES")}. Pulsa para desmarcar.` : "Marcar esta cuenta como ya reembolsada (hazlo después de reembolsar en Stripe)"}
+                                  className={`rounded border px-2 py-1 text-[10px] font-semibold ${s.refunded_at ? "border-red-500/40 bg-red-500/10 text-red-300" : "border-[#ddd8c4]/60 text-zinc-500 hover:border-zinc-400"}`}
+                                >
+                                  {s.refunded_at ? "Ya reembolsado ✕" : "Marcar reembolso"}
+                                </button>
+                              </td>
                             </tr>
                           ))}
                         </tbody>
                       </table>
                     </div>
+                  </div>
+                )}
+                {clientes.reembolsados?.length > 0 && (
+                  <div className="rounded-xl border border-red-500/20 bg-red-900/5 p-4">
+                    <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-red-300/80">Cuentas ya reembolsadas (no deberían volver a reembolsarse)</p>
+                    <ul className="space-y-1 text-xs">
+                      {clientes.reembolsados.map((r) => (
+                        <li key={r.user_id} className="flex items-center justify-between gap-2 text-zinc-500">
+                          <span><span className="font-medium text-[#2a2418]">{r.nombre}</span> · {r.email}</span>
+                          <span className="tabular-nums">{new Date(r.refunded_at).toLocaleDateString("es-ES")}</span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 )}
               </>

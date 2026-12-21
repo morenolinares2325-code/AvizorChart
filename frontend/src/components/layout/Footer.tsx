@@ -12,7 +12,7 @@ const LEGAL_SECTIONS = [
     label: "Términos del Servicio",
     content: [
       { title: "1. Objeto", text: "AvizorChart es un servicio de software como servicio (SaaS) de carácter informativo y formativo orientado al análisis bursátil cuantitativo. No constituye asesoramiento financiero personalizado, gestión de patrimonios ni intermediación de valores." },
-      { title: "2. Acceso y suscripción", text: "El acceso a las funcionalidades completas requiere la contratación de una suscripción de pago. El usuario puede cancelar en cualquier momento desde su perfil. No se realizan reembolsos por períodos ya facturados, salvo en los casos previstos por la normativa aplicable." },
+      { title: "2. Acceso y suscripción", text: "El acceso a las funcionalidades completas requiere la contratación de una suscripción de pago. El usuario puede cancelar en cualquier momento desde su perfil. Los reembolsos se rigen por la Política de reembolsos recogida en este mismo apartado." },
       { title: "3. Uso permitido", text: "El usuario se compromete a utilizar la Plataforma conforme a la ley, la moral y el orden público. Queda prohibido compartir credenciales, realizar ingeniería inversa, raspar datos de forma automatizada o utilizar la Plataforma para fines comerciales no autorizados." },
       { title: "4. Propiedad intelectual", text: "Todos los contenidos, diseños, algoritmos y marcas son propiedad exclusiva de AvizorChart o de sus licenciantes. El usuario no adquiere ningún derecho de propiedad intelectual por el hecho de acceder al servicio." },
       { title: "5. Descargo de responsabilidad", text: "Las señales, screeners, gráficos y análisis tienen carácter exclusivamente informativo. AvizorChart no garantiza resultados ni exactitud de los datos de mercado en tiempo real. El trading de activos financieros conlleva un riesgo sustancial de pérdida. El usuario opera siempre bajo su propia responsabilidad." },
@@ -30,6 +30,17 @@ const LEGAL_SECTIONS = [
       { title: "4. Conservación de datos", text: "Los datos se conservan durante la vigencia de la suscripción y hasta 5 años después de su cancelación, salvo que la normativa fiscal o mercantil exija un plazo mayor." },
       { title: "5. Derechos del usuario", text: "Puede ejercer los derechos de acceso, rectificación, supresión, limitación, portabilidad y oposición escribiendo a soporte@avizorchart.dev. También puede presentar una reclamación ante la Agencia Española de Protección de Datos (aepd.es)." },
       { title: "6. Transferencias internacionales", text: "Algunos proveedores de infraestructura (Vercel, Stripe) pueden procesar datos fuera del Espacio Económico Europeo con las garantías adecuadas (Cláusulas Contractuales Tipo de la Comisión Europea)." },
+    ],
+  },
+  {
+    id: "reembolsos",
+    label: "Política de Reembolsos",
+    content: [
+      { title: "Cómo solicitar un reembolso", text: "Si no está satisfecho con el servicio, puede solicitar un reembolso escribiendo a soporte@avizorchart.dev indicando el motivo. Cada solicitud se revisa y resuelve de forma individual; no existe un plazo fijo garantizado ni un reembolso automático." },
+      { title: "Criterios de evaluación", text: "Para resolver la solicitud se tiene en cuenta, entre otros factores, el tiempo transcurrido desde el pago y el uso efectivo que se haya hecho de la Plataforma durante ese período (análisis, señales y herramientas utilizadas)." },
+      { title: "Un reembolso por cuenta", text: "Cada persona o cuenta tiene derecho, como máximo, a un único reembolso a lo largo de toda su relación con AvizorChart. Las suscripciones contratadas después de haber recibido un reembolso no son reembolsables." },
+      { title: "Uso indebido de la política", text: "AvizorChart se reserva el derecho a denegar un reembolso, así como a restringir o cancelar el acceso, ante indicios de uso abusivo del servicio o de la propia política de reembolsos (por ejemplo, ciclos repetidos de alta, uso intensivo y solicitud de devolución)." },
+      { title: "Cancelación sin reembolso", text: "Cancelar la suscripción desde el perfil detiene la renovación futura, pero no genera por sí sola la devolución del importe ya facturado del período en curso; para eso debe solicitarse expresamente el reembolso conforme a lo anterior." },
     ],
   },
   {
