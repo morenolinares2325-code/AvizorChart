@@ -658,6 +658,15 @@ export function AgentDespachoSection({
             </div>
 
           </div>
+
+          {/* Aviso de riesgo — visible, no solo en la letra pequeña del footer */}
+          <p
+            className="border-t px-4 py-2 text-[10px] leading-snug sm:px-5"
+            style={{ borderColor: "var(--border)", color: "var(--muted)" }}
+          >
+            Contenido informativo y formativo, no es asesoramiento de inversión. El rendimiento
+            pasado no garantiza resultados futuros. Operar conlleva riesgo de pérdida.
+          </p>
         </div>
       </div>
     </section>
