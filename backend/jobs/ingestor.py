@@ -42,6 +42,13 @@ from jobs.screener_store import (
 )
 from modulos.datos import resamplear_a_xh
 from modulos.screener_pipeline import analizar_dataframe
+from jobs.ohlcv_store import (
+    guardar_lote,
+    init_ohlcv_db,
+    leer_barras,
+    tickers_guardados,
+    ultimas_barras,
+)
 
 logger = logging.getLogger("avizor.ingestor")
 
@@ -53,10 +60,29 @@ PRECIO_MAX   = 50_000.0
 VOLUMEN_MIN  = 50_000
 
 # Delta-filter: umbral para considerar que un ticker ha cambiado
-DELTA_PRECIO_PCT = 0.003   # 0.3% variacion en precio
+# Con ciclo horario (antes 15 min) casi todo se mueve un 0,3% en una hora, con
+# lo que ese umbral dejaria de filtrar nada. Un 0,5% sigue cogiendo todo lo
+# relevante para un grafico de 4H, donde un 0,3% es ruido.
+DELTA_PRECIO_PCT = 0.005   # 0.5% variacion en precio
 DELTA_VOL_PCT    = 0.20    # 20% variacion en volumen
 
 LOTE_MAX = 500
+
+# ── Almacén histórico propio (jobs/ohlcv_store.py) ───────────────────────────
+# Antes cada ciclo volvía a bajar 1 año de diario + 59 días de horario de cada
+# ticker que se movía. Ahora el histórico vive en SQLite y solo se piden las
+# velas nuevas. Además yfinance solo da 730 días de horario: lo que no
+# guardemos ahora se pierde para siempre.
+SEMILLA_PERIODO_1H = "730d"   # el máximo que sirve yfinance en intervalo horario
+SEMILLA_PERIODO_1D = "10y"
+LOTE_SEMILLA = 100            # tickers por descarga al sembrar (controla la RAM)
+SEMILLA_POR_CICLO = 400       # tickers nuevos sembrados en cada ciclo del planificador
+
+# Velas que se leen del almacén para calcular indicadores. La SMA200 necesita
+# 200 velas; en 4H eso son ~100 días de mercado, así que con 4.000 horarias
+# (~570 días) van sobradas todas las temporalidades derivadas.
+LEER_MAX_1H = 4000
+LEER_MAX_1D = 2600
 
 # Solo una ingesta a la vez (planificador + lanzamiento manual desde admin).
 _INGESTA_LOCK = threading.Lock()
@@ -95,36 +121,6 @@ def _extract_ticker_frame(batch: pd.DataFrame, ticker: str) -> pd.DataFrame | No
         frame = batch.copy()
     frame = frame.dropna(how="all")
     return frame if len(frame) > 0 else None
-
-
-def _frames_por_timeframe(
-    ticker: str,
-    data_1d: pd.DataFrame,
-    data_1h: pd.DataFrame,
-    data_1w: pd.DataFrame,
-) -> dict[str, pd.DataFrame]:
-    out: dict[str, pd.DataFrame] = {}
-    d1 = _extract_ticker_frame(data_1d, ticker)
-    h1 = _extract_ticker_frame(data_1h, ticker)
-    w1 = _extract_ticker_frame(data_1w, ticker)
-
-    if h1 is not None and len(h1) > 0:
-        if not isinstance(h1.index, pd.DatetimeIndex):
-            h1.index = pd.to_datetime(h1.index)
-        out["1H"] = h1
-        for hours, label in ((3, "3H"), (4, "4H"), (6, "6H"), (12, "12H")):
-            try:
-                rs = resamplear_a_xh(h1, hours)
-                if len(rs) >= 30:
-                    out[label] = rs
-            except Exception:
-                continue
-
-    if d1 is not None and len(d1) >= 30:
-        out["1D"] = d1
-    if w1 is not None and len(w1) >= 20:
-        out["1S"] = w1
-    return out
 
 
 def _cap_band(market_cap: float | None) -> str:
@@ -222,6 +218,150 @@ def _download_lotes(
 
 
 # ---------------------------------------------------------------------------
+# Almacén histórico: siembra inicial, actualización incremental y lectura
+# ---------------------------------------------------------------------------
+
+def sembrar_historico(limite_tickers: int = SEMILLA_POR_CICLO) -> dict:
+    """
+    Descarga el histórico largo (730 días horario + 10 años diario) de los
+    tickers que todavía no lo tienen guardado, y lo mete en el almacén.
+
+    Se llama una y otra vez desde el planificador con un límite por tanda, de
+    forma que el universo entero se siembra solo en unas horas sin saturar
+    yfinance ni comerse la RAM. Cuando no queda nada pendiente no hace nada.
+
+    Devuelve {"sembrados": n, "pendientes": n, "filas": n}.
+    """
+    init_ohlcv_db()
+
+    universo = get_universo()
+    ya_tienen = tickers_guardados("1h")
+    pendientes = [t for t in universo if t not in ya_tienen]
+
+    if not pendientes:
+        return {"sembrados": 0, "pendientes": 0, "filas": 0}
+
+    tanda = pendientes[:max(1, limite_tickers)]
+    logger.info(
+        "[ingestor] Sembrando histórico: %d tickers (quedan %d por sembrar)",
+        len(tanda), len(pendientes),
+    )
+
+    filas = 0
+    t0 = time.perf_counter()
+    for i in range(0, len(tanda), LOTE_SEMILLA):
+        grupo = tanda[i:i + LOTE_SEMILLA]
+
+        h = _download_lotes(grupo, period=SEMILLA_PERIODO_1H, interval="1h", lote=LOTE_SEMILLA)
+        filas += guardar_lote("1h", h, grupo)
+        del h
+
+        d = _download_lotes(grupo, period=SEMILLA_PERIODO_1D, interval="1d", lote=LOTE_SEMILLA)
+        filas += guardar_lote("1d", d, grupo)
+        del d
+
+    logger.info(
+        "[ingestor] Siembra: %d tickers, %d velas en %.1fs (pendientes: %d)",
+        len(tanda), filas, time.perf_counter() - t0, len(pendientes) - len(tanda),
+    )
+    return {
+        "sembrados": len(tanda),
+        "pendientes": len(pendientes) - len(tanda),
+        "filas": filas,
+    }
+
+
+def _actualizar_almacen(tickers: list[str]) -> int:
+    """
+    Trae del proveedor solo las velas posteriores a la última guardada de cada
+    ticker y las añade al almacén. Los tickers sin histórico previo se siembran
+    con el período completo.
+
+    Como la clave primaria es (ticker, fecha), pedir de más nunca duplica nada:
+    simplemente se reescribe la misma vela.
+    """
+    if not tickers:
+        return 0
+
+    init_ohlcv_db()
+    filas = 0
+
+    for intervalo, periodo_semilla, margen in (
+        ("1h", SEMILLA_PERIODO_1H, pd.Timedelta(hours=2)),
+        ("1d", SEMILLA_PERIODO_1D, pd.Timedelta(days=2)),
+    ):
+        ultimas = ultimas_barras(intervalo, tickers)
+        nuevos = [t for t in tickers if t not in ultimas]
+        conocidos = [t for t in tickers if t in ultimas]
+
+        # Sin histórico previo: período completo.
+        for i in range(0, len(nuevos), LOTE_SEMILLA):
+            grupo = nuevos[i:i + LOTE_SEMILLA]
+            df = _download_lotes(grupo, period=periodo_semilla, interval=intervalo, lote=LOTE_SEMILLA)
+            filas += guardar_lote(intervalo, df, grupo)
+
+        # Con histórico: solo desde la vela más antigua del grupo, con margen
+        # para cubrir la vela en curso (que todavía puede cambiar).
+        if conocidos:
+            desde = min(ultimas[t] for t in conocidos) - margen
+            inicio = desde.tz_convert("UTC").strftime("%Y-%m-%d")
+            for i in range(0, len(conocidos), LOTE_MAX):
+                grupo = conocidos[i:i + LOTE_MAX]
+                try:
+                    df = yf.download(
+                        " ".join(grupo),
+                        start=inicio,
+                        interval=intervalo,
+                        group_by="ticker",
+                        progress=False,
+                        auto_adjust=True,
+                        threads=True,
+                    )
+                    filas += guardar_lote(intervalo, df, grupo)
+                except Exception as e:
+                    logger.warning(
+                        "[ingestor] Error actualizando %s desde %s: %s", intervalo, inicio, e
+                    )
+                time.sleep(0.3)
+
+    return filas
+
+
+def _frames_desde_almacen(ticker: str) -> dict[str, pd.DataFrame]:
+    """
+    Reconstruye las seis temporalidades leyendo del almacén local, sin tocar la
+    red. 2H/3H/4H salen de la serie horaria; la semanal, de la diaria.
+    """
+    out: dict[str, pd.DataFrame] = {}
+
+    h1 = leer_barras("1h", ticker, limite=LEER_MAX_1H)
+    if h1 is not None and len(h1) > 0:
+        out["1H"] = h1
+        for horas, etiqueta in ((2, "2H"), (3, "3H"), (4, "4H")):
+            try:
+                rs = resamplear_a_xh(h1, horas)
+                if len(rs) >= 30:
+                    out[etiqueta] = rs
+            except Exception:
+                continue
+
+    d1 = leer_barras("1d", ticker, limite=LEER_MAX_1D)
+    if d1 is not None and len(d1) >= 30:
+        out["1D"] = d1
+        try:
+            semanal = d1.resample("W").agg({
+                "Open": "first", "High": "max", "Low": "min",
+                "Close": "last", "Volume": "sum",
+            }).dropna()
+            if len(semanal) >= 20:
+                out["1S"] = semanal
+        except Exception:
+            pass
+
+    return out
+
+
+# ---------------------------------------------------------------------------
 # ETAPA 1 - Pre-filtro barato + delta-filter
 # ---------------------------------------------------------------------------
 
@@ -303,10 +443,13 @@ def _etapa2_analisis(tickers: list[str]) -> dict[str, list[dict]]:
     logger.info("[ingestor] Etapa 2: analisis completo %d tickers...", len(tickers))
     t0 = time.perf_counter()
 
-    # 1 año de diario: hacen falta ≥200 velas para la SMA200 y ≥50 para la compresión.
-    data_1d = _download_lotes(tickers, period="1y",  interval="1d")
-    data_1h = _download_lotes(tickers, period="59d", interval="1h")
-    data_1w = _download_lotes(tickers, period="5y",  interval="1wk")
+    # Antes aquí se descargaba el histórico entero de cada ticker en cada ciclo
+    # (1 año diario + 59 días horario + 5 años semanal). Ahora el histórico vive
+    # en el almacén local y solo se piden las velas nuevas; los indicadores se
+    # calculan leyendo de disco. Eso además arregla la SMA200 en 2H/3H/4H,
+    # que nunca se podía calcular porque 59 días no dan ni 100 velas de 4H.
+    nuevas = _actualizar_almacen(tickers)
+    logger.info("[ingestor] Almacén actualizado: %d velas escritas", nuevas)
 
     _load_info(tickers)
 
@@ -314,7 +457,7 @@ def _etapa2_analisis(tickers: list[str]) -> dict[str, list[dict]]:
     ok_tickers = 0
 
     for ticker in tickers:
-        frames = _frames_por_timeframe(ticker, data_1d, data_1h, data_1w)
+        frames = _frames_desde_almacen(ticker)
         if not frames:
             continue
         ok_tickers += 1

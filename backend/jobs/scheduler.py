@@ -1,8 +1,17 @@
 """
-Actualizacion cada 15 minutos del cache del screener en horario de mercado USA.
-Con delta-filter activo, cada ciclo solo analiza los tickers que han movido
-(50-150 de media), tardando 2-3 min en vez de 5-6 min.
-Garantiza datos con maximo 15 min de antiguedad.
+Actualizacion horaria del cache del screener en horario de mercado USA.
+
+Por que cada hora y no cada 15 minutos (como antes):
+las temporalidades que ofrece el screener son 1H, 2H, 3H, 4H, 1D y 1S, y
+todas las intradia se construyen re-muestreando la serie de 1 hora. Hasta que
+no cierra una vela horaria nueva no hay literalmente ningun dato nuevo que
+calcular, asi que refrescar cada 15 min gastaba 4 llamadas a yfinance para
+obtener el mismo resultado. Con el ciclo horario se puede escanear un universo
+3 veces mayor gastando menos que antes.
+
+Ademas, cada ciclo avanza la siembra del almacen historico (ohlcv_store) hasta
+completar el universo, tambien con el mercado cerrado: el historico no depende
+de que la bolsa este abierta.
 """
 
 from __future__ import annotations
@@ -17,7 +26,7 @@ logger = logging.getLogger("avizor.ingestor.scheduler")
 _stop = threading.Event()
 _thread: threading.Thread | None = None
 
-INTERVALO_SEGUNDOS = 15 * 60  # 15 minutos
+INTERVALO_SEGUNDOS = 60 * 60  # 1 hora (igual que la vela base del screener)
 _ultima_reingesta_fundamentales: datetime | None = None
 _ultimo_refresco_universo: datetime | None = None
 
@@ -128,6 +137,20 @@ def _loop() -> None:
                 daemon=True,
             )
             hilo.start()
+
+        # Siembra del almacén histórico: se avanza con el mercado abierto o
+        # cerrado, porque descargar velas pasadas no depende de la sesión. Al
+        # completarse el universo deja de hacer nada por sí sola.
+        try:
+            from jobs.ingestor import sembrar_historico
+            resultado = sembrar_historico()
+            if resultado.get("sembrados"):
+                logger.info(
+                    "[scheduler] Siembra histórica: %d tickers, %d pendientes",
+                    resultado["sembrados"], resultado["pendientes"],
+                )
+        except Exception as exc:
+            logger.warning("[scheduler] Fallo sembrando histórico: %s", exc)
 
         if not _mercado_usa_aprox_abierto():
             logger.debug("[scheduler] Mercado cerrado - omitiendo ciclo")

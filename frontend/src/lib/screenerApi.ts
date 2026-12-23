@@ -50,8 +50,6 @@ export interface AgentesResponse {
 /** Backend usa 1S en lugar de 1W. */
 export function mapTimeframeForApi(tf: ScreenerScanTimeframe): string {
   if (tf === "1W") return "1S";
-  if (tf === "6H") return "4H";
-  if (tf === "12H") return "4H";
   return tf;
 }
 

@@ -11,10 +11,10 @@ export const SCAN_DELIVERY_OPTIONS: FilterSelectOption[] = Array.from({ length: 
 });
 
 export const TIMEFRAME_OPTIONS: FilterSelectOption[] = [
+  { value: "1H", label: "1H" },
+  { value: "2H", label: "2H" },
   { value: "3H", label: "3H" },
   { value: "4H", label: "4H" },
-  { value: "6H", label: "6H" },
-  { value: "12H", label: "12H" },
   { value: "1D", label: "1D" },
   { value: "1W", label: "1S" },
 ];

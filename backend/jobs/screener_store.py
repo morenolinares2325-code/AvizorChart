@@ -16,15 +16,22 @@ from typing import Any
 
 DB_PATH = Path(__file__).resolve().parent.parent / "data" / "screener_cache.db"
 
-SCREENER_TIMEFRAMES = ("3H", "4H", "6H", "12H", "1D", "1S")
+# Temporalidades que ofrece el screener para acciones USA.
+#
+# El 6H y el 12H se retiraron: la sesión americana dura 6,5 h, así que al
+# re-muestrear por reloj de pared caían en los mismos cortes que el 4H y
+# producían velas idénticas (de hecho el frontend ya las redirigía al 4H a
+# escondidas). Un "12H" en una sesión de 6,5 h es, además, la vela diaria.
+# En su lugar entra el 2H, que sí cabe de forma natural en la sesión.
+SCREENER_TIMEFRAMES = ("1H", "2H", "3H", "4H", "1D", "1S")
 
 # Tiempo máximo (minutos) que consideramos un registro válido por timeframe.
 # Pasado ese tiempo, el dato se omite del resultado (hasta que el ingestor lo refresque).
 _ANTIGUEDAD_MAX: dict[str, int] = {
+    "1H":  120,       # 2 horas
+    "2H":  240,       # 4 horas
     "3H":  360,       # 6 horas  (1 barra cerrada = 3h → damos 2 barras de margen)
     "4H":  480,       # 8 horas
-    "6H":  720,       # 12 horas
-    "12H": 1440,      # 24 horas
     "1D":  4320,      # 3 días (cubre fines de semana + feriados)
     "1S":  10080,     # 7 días
 }
@@ -191,6 +198,21 @@ def init_db() -> None:
             conn.execute("ALTER TABLE screener_rows ADD COLUMN volumen REAL NOT NULL DEFAULT 0")
         except sqlite3.OperationalError:
             pass  # Ya existe
+
+        # Migración: borrar filas de temporalidades retiradas (6H y 12H), que si
+        # no se quedarían para siempre ocupando sitio y saliendo en consultas
+        # antiguas. Se hace por diferencia contra la lista oficial, así que vale
+        # también para cualquier cambio futuro de temporalidades.
+        try:
+            marcas = ",".join("?" * len(SCREENER_TIMEFRAMES))
+            cur = conn.execute(
+                f"DELETE FROM screener_rows WHERE timeframe NOT IN ({marcas})",
+                SCREENER_TIMEFRAMES,
+            )
+            if cur.rowcount:
+                print(f"[screener_store] Limpiadas {cur.rowcount} filas de temporalidades retiradas")
+        except sqlite3.OperationalError:
+            pass
 
 
 def cache_vacia() -> bool:

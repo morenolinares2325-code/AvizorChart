@@ -32,7 +32,7 @@ interface AgentesResult {
   dictamenes: Record<string, Dictamen>;
 }
 
-const TIMEFRAMES = ["3H", "4H", "6H", "12H", "1D", "1S"] as const;
+const TIMEFRAMES = ["1H", "2H", "3H", "4H", "1D", "1S"] as const;
 type TF = (typeof TIMEFRAMES)[number];
 
 const QUICK_TICKERS = ["AAPL", "NVDA", "MSFT", "EURUSD", "BTC-USD", "XAUUSD"] as const;

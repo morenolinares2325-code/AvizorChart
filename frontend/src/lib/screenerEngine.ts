@@ -14,23 +14,25 @@ import { computeAvizorInflectionScore } from "@/lib/screenerAvizorScore";
 import { matchesQuickSidebarFilters } from "@/lib/screenerQuickFilters";
 import { matchesUiSidebarFilters } from "@/lib/screenerUiFilters";
 
-export type ScreenerScanTimeframe = "3H" | "4H" | "6H" | "12H" | "1D" | "1W";
+// 6H y 12H retirados: en una sesión USA de 6,5 h daban velas idénticas al 4H
+// (el backend ya las redirigía al 4H). Entra el 2H, que sí cabe en la sesión.
+export type ScreenerScanTimeframe = "1H" | "2H" | "3H" | "4H" | "1D" | "1W";
 
 export const SCREENER_SCAN_TIMEFRAMES: ScreenerScanTimeframe[] = [
+  "1H",
+  "2H",
   "3H",
   "4H",
-  "6H",
-  "12H",
   "1D",
   "1W",
 ];
 
 /** Etiquetas UI del marco temporal del ojeador (1 semana → 1S). */
 export const SCREENER_TIMEFRAME_LABELS: Record<ScreenerScanTimeframe, string> = {
+  "1H": "1H",
+  "2H": "2H",
   "3H": "3H",
   "4H": "4H",
-  "6H": "6H",
-  "12H": "12H",
   "1D": "1D",
   "1W": "1S",
 };
@@ -726,10 +728,9 @@ export function createPattern(pattern: ChartPattern): PatternModule {
 
 const TIMEFRAME_RANK: Record<Timeframe | ScreenerScanTimeframe, number> = {
   "1H": 1,
+  "2H": 1.25,
   "3H": 1.5,
   "4H": 2,
-  "6H": 2.25,
-  "12H": 2.5,
   "1D": 3,
   "1W": 4,
 };

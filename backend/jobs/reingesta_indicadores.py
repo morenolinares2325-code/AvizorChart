@@ -32,8 +32,6 @@ _TF_MAP = {
     "1H":  ("7d",  "1h"),
     "3H":  ("60d", "1h"),   # Yfinance no tiene 3h, agrupamos en pipeline
     "4H":  ("60d", "1h"),
-    "6H":  ("60d", "1h"),
-    "12H": ("60d", "1h"),
     "1D":  ("2y",  "1d"),
     "1S":  ("5y",  "1wk"),
 }
@@ -42,8 +40,6 @@ _TF_MAP = {
 _RESAMPLE_MAP = {
     "3H":  "3h",
     "4H":  "4h",
-    "6H":  "6h",
-    "12H": "12h",
 }
 
 SP500_URL = "https://en.wikipedia.org/wiki/List_of_S%26P_500_companies"

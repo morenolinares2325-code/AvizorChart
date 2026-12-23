@@ -18,8 +18,6 @@ def parametros_descarga(timeframe: str):
         "2H": ("3mo", "1h", 2),
         "3H": ("3mo", "1h", 3),
         "4H": ("3mo", "1h", 4),
-        "6H": ("6mo", "1h", 6),
-        "12H": ("1y", "1h", 12),
         "1D": ("1y", "1d", None),
         "1S": ("5y", "1wk", None),
     }
