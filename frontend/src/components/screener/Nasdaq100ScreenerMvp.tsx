@@ -16,9 +16,6 @@ import { ElegidosAssetActions } from "@/components/screener/ElegidosAssetActions
 type FilterTab = "technical" | "fundamental" | "patterns";
 
 const TIMEFRAMES: { value: MvpTimeframe; label: string }[] = [
-  { value: "1H", label: "1H" },
-  { value: "2H", label: "2H" },
-  { value: "3H", label: "3H" },
   { value: "4H", label: "4H" },
   { value: "1D", label: "1D" },
   { value: "1W", label: "1S" },

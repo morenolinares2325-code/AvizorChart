@@ -22,16 +22,14 @@ DB_PATH = Path(__file__).resolve().parent.parent / "data" / "screener_cache.db"
 # re-muestrear por reloj de pared caían en los mismos cortes que el 4H y
 # producían velas idénticas (de hecho el frontend ya las redirigía al 4H a
 # escondidas). Un "12H" en una sesión de 6,5 h es, además, la vela diaria.
-# En su lugar entra el 2H, que sí cabe de forma natural en la sesión.
-SCREENER_TIMEFRAMES = ("1H", "2H", "3H", "4H", "1D", "1S")
+# Por decisión de producto, el mínimo que ofrece AvizorChart es 4H: por debajo
+# de ahí el ruido intradía no aporta a la forma de operar de la plataforma.
+SCREENER_TIMEFRAMES = ("4H", "1D", "1S")
 
 # Tiempo máximo (minutos) que consideramos un registro válido por timeframe.
 # Pasado ese tiempo, el dato se omite del resultado (hasta que el ingestor lo refresque).
 _ANTIGUEDAD_MAX: dict[str, int] = {
-    "1H":  120,       # 2 horas
-    "2H":  240,       # 4 horas
-    "3H":  360,       # 6 horas  (1 barra cerrada = 3h → damos 2 barras de margen)
-    "4H":  480,       # 8 horas
+    "4H":  480,       # 8 horas (2 barras de margen)
     "1D":  4320,      # 3 días (cubre fines de semana + feriados)
     "1S":  10080,     # 7 días
 }

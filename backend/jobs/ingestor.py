@@ -338,20 +338,18 @@ def _actualizar_almacen(tickers: list[str]) -> int:
 def _frames_desde_almacen(ticker: str) -> dict[str, pd.DataFrame]:
     """
     Reconstruye las seis temporalidades leyendo del almacén local, sin tocar la
-    red. 2H/3H/4H salen de la serie horaria; la semanal, de la diaria.
+    red. El 4H sale de la serie horaria; la semanal, de la diaria.
     """
     out: dict[str, pd.DataFrame] = {}
 
     h1 = leer_barras("1h", ticker, limite=LEER_MAX_1H)
     if h1 is not None and len(h1) > 0:
-        out["1H"] = h1
-        for horas, etiqueta in ((2, "2H"), (3, "3H"), (4, "4H")):
-            try:
-                rs = resamplear_a_xh(h1, horas)
-                if len(rs) >= 30:
-                    out[etiqueta] = rs
-            except Exception:
-                continue
+        try:
+            rs = resamplear_a_xh(h1, 4)
+            if len(rs) >= 30:
+                out["4H"] = rs
+        except Exception:
+            pass
 
     d1 = leer_barras("1d", ticker, limite=LEER_MAX_1D)
     if d1 is not None and len(d1) >= 30:
@@ -454,7 +452,7 @@ def _etapa2_analisis(tickers: list[str]) -> dict[str, list[dict]]:
     # Antes aquí se descargaba el histórico entero de cada ticker en cada ciclo
     # (1 año diario + 59 días horario + 5 años semanal). Ahora el histórico vive
     # en el almacén local y solo se piden las velas nuevas; los indicadores se
-    # calculan leyendo de disco. Eso además arregla la SMA200 en 2H/3H/4H,
+    # calculan leyendo de disco. Eso además arregla la SMA200 en 4H,
     # que nunca se podía calcular porque 59 días no dan ni 100 velas de 4H.
     nuevas = _actualizar_almacen(tickers)
     logger.info("[ingestor] Almacén actualizado: %d velas escritas", nuevas)

@@ -22,7 +22,7 @@ Qué se guarda
 -------------
 Solo dos series base, de las que sale todo lo demás por re-muestreo:
 
-    ohlcv_1h  →  1H directo, 2H/3H/4H (resample)
+    ohlcv_1h  →  4H (resample)
     ohlcv_1d  →  1D directo, 1S (semanal) por resample
 
 OJO con las copias de seguridad
@@ -48,7 +48,7 @@ logger = logging.getLogger("avizor.ohlcv")
 DB_PATH = Path(__file__).resolve().parent.parent / "data" / "ohlcv.db"
 
 # Zona horaria del mercado USA. Las velas se guardan en UTC (epoch), pero se
-# devuelven en hora de Nueva York para que el re-muestreo a 2H/3H/4H caiga
+# devuelven en hora de Nueva York para que el re-muestreo a 4H caiga
 # en los mismos cortes que hacía el código anterior y los gráficos no cambien.
 TZ_MERCADO = "America/New_York"
 
@@ -281,7 +281,7 @@ def leer_barras(
 
     limite: número máximo de velas, contando desde la más reciente.
     en_hora_mercado: si True devuelve el índice en hora de Nueva York, que es
-        lo que espera el re-muestreo a 2H/3H/4H.
+        lo que espera el re-muestreo a 4H.
     """
     tabla = _tabla(intervalo)
     sql = f"SELECT ts, open, high, low, close, volume FROM {tabla} WHERE ticker = ? ORDER BY ts DESC"

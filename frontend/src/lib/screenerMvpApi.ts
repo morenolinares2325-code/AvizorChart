@@ -1,6 +1,6 @@
 import { apiUrl } from "@/lib/marketApi";
 
-export type MvpTimeframe = "1H" | "2H" | "3H" | "4H" | "1D" | "1W";
+export type MvpTimeframe = "4H" | "1D" | "1W";
 
 export interface ScreenerCacheStatus {
   tickers: number;

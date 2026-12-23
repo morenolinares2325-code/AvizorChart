@@ -182,7 +182,7 @@ class ResumenEquipoBody(BaseModel):
 # MODELO DE ENTRADA PARA EL BARRIDO
 # =============================================================================
 class ScreenerFiltros(BaseModel):
-    timeframe: str = "1H"
+    timeframe: str = "4H"
     limite_universo: int = Field(400, ge=10, le=2000)
     limite_entrega: int = Field(15, ge=1, le=50)
     limite_activos: Optional[int] = None  # compat: recorte del universo a escanear
@@ -234,7 +234,7 @@ def _filtro_rapido_precio_volumen(
 # =============================================================================
 # LÓGICA DE ANÁLISIS DE UN TICKER INDIVIDUAL
 # =============================================================================
-def procesar_analisis_ticker(ticker: str, timeframe: str = "1H", sesgo: str = "any"):
+def procesar_analisis_ticker(ticker: str, timeframe: str = "4H", sesgo: str = "any"):
     df = descargar_ohlcv(ticker, timeframe=timeframe)
     if df is None or len(df) < 50:
         return None
@@ -403,7 +403,7 @@ def procesar_analisis_ticker(ticker: str, timeframe: str = "1H", sesgo: str = "a
 # ENDPOINT 1: ANÁLISIS DE UN TICKER INDIVIDUAL
 # =============================================================================
 @router.get("/analizar/{ticker}")
-def analizar_ticker(ticker: str, timeframe: str = Query("1D", description="1H, 2H, 3H, 4H, 1D, 1S")):
+def analizar_ticker(ticker: str, timeframe: str = Query("1D", description="4H, 1D, 1S")):
     import logging as _log
     ticker_clean = ticker.strip().upper()
     try:
@@ -822,7 +822,7 @@ def _dictamen_estatico(accion: str, ticker: str, tecnico: dict) -> dict:
 
 
 @router.get("/agentes/{ticker}")
-def obtener_dictamenes_agentes(ticker: str, timeframe: str = Query("1D", description="1H, 2H, 3H, 4H, 1D, 1S")):
+def obtener_dictamenes_agentes(ticker: str, timeframe: str = Query("1D", description="4H, 1D, 1S")):
     """
     Devuelve análisis técnico + notas de sala del equipo (respuesta rápida).
     El informe extendido de cada analista se pide desde POST /despacho/{slot}.

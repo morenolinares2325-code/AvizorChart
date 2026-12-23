@@ -2,8 +2,8 @@
 Actualizacion horaria del cache del screener en horario de mercado USA.
 
 Por que cada hora y no cada 15 minutos (como antes):
-las temporalidades que ofrece el screener son 1H, 2H, 3H, 4H, 1D y 1S, y
-todas las intradia se construyen re-muestreando la serie de 1 hora. Hasta que
+las temporalidades que ofrece el screener son 4H, 1D y 1S, y el 4H se
+construye re-muestreando la serie de 1 hora. Hasta que
 no cierra una vela horaria nueva no hay literalmente ningun dato nuevo que
 calcular, asi que refrescar cada 15 min gastaba 4 llamadas a yfinance para
 obtener el mismo resultado. Con el ciclo horario se puede escanear un universo
