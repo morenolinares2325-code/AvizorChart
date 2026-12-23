@@ -78,6 +78,14 @@ SEMILLA_PERIODO_1D = "10y"
 LOTE_SEMILLA = 100            # tickers por descarga al sembrar (controla la RAM)
 SEMILLA_POR_CICLO = 400       # tickers nuevos sembrados en cada ciclo del planificador
 
+# Tope de tickers sin histórico que se siembran dentro de un ciclo de análisis.
+# Al ampliar el universo, de golpe hay miles de tickers sin registro previo y
+# el delta-filter los marca todos como "cambiados": sin este tope, el primer
+# ciclo tras el despliegue intentaría bajar 730 días de horario de miles de
+# símbolos a la vez. Los que se quedan fuera no se pierden: los recoge la
+# siembra por tandas del planificador en los ciclos siguientes.
+MAX_SEMILLA_EN_CICLO = 150
+
 # Velas que se leen del almacén para calcular indicadores. La SMA200 necesita
 # 200 velas; en 4H eso son ~100 días de mercado, así que con 4.000 horarias
 # (~570 días) van sobradas todas las temporalidades derivadas.
@@ -291,7 +299,7 @@ def _actualizar_almacen(tickers: list[str]) -> int:
         ("1d", SEMILLA_PERIODO_1D, pd.Timedelta(days=2)),
     ):
         ultimas = ultimas_barras(intervalo, tickers)
-        nuevos = [t for t in tickers if t not in ultimas]
+        nuevos = [t for t in tickers if t not in ultimas][:MAX_SEMILLA_EN_CICLO]
         conocidos = [t for t in tickers if t in ultimas]
 
         # Sin histórico previo: período completo.
