@@ -44,3 +44,8 @@ backend/data/users.db
 backend/screener_cache.db
 backend/support_tickets.db
 .deploy_ssh/
+
+# Universo de tickers: se genera solo (jobs/ticker_loader.py) y se refresca
+# cada semana. No debe versionarse ni bloquear un git pull.
+backend/data/ticker_universe.json
+backend/data/ticker_universe_meta.json

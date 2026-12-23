@@ -19,6 +19,42 @@ _thread: threading.Thread | None = None
 
 INTERVALO_SEGUNDOS = 15 * 60  # 15 minutos
 _ultima_reingesta_fundamentales: datetime | None = None
+_ultimo_refresco_universo: datetime | None = None
+
+
+def refrescar_universo(forzar: bool = False) -> int:
+    """
+    Descarga la lista maestra de tickers NASDAQ + NYSE desde NASDAQ Trader y la
+    guarda en backend/data/ticker_universe.json (lo que lee universe_builder).
+
+    Sin esto, el screener se queda con la lista estática de ~1.531 tickers en
+    vez del universo real (~5.000). Devuelve cuántos tickers quedaron guardados
+    (0 si no se pudo).
+    """
+    from jobs.ticker_loader import UNIVERSE_FILE, download_universe, save_universe
+
+    if not forzar and UNIVERSE_FILE.exists():
+        try:
+            import json
+            actuales = json.loads(UNIVERSE_FILE.read_text(encoding="utf-8"))
+            if isinstance(actuales, list) and len(actuales) >= 100:
+                return len(actuales)
+        except Exception:
+            pass  # Archivo corrupto: se vuelve a descargar
+
+    try:
+        universo = download_universe(verbose=False)
+        save_universe(universo)
+        logger.info("[scheduler] Universo de tickers actualizado: %d símbolos", len(universo))
+        return len(universo)
+    except Exception as exc:
+        logger.warning("[scheduler] No se pudo actualizar el universo de tickers: %s", exc)
+        return 0
+
+
+def _refrescar_universo_bg() -> None:
+    """Refresco del universo en segundo plano (no bloquea el arranque)."""
+    refrescar_universo(forzar=True)
 
 
 def _ejecutar_reingesta_fundamentales_bg() -> None:
@@ -54,14 +90,31 @@ def _mercado_usa_aprox_abierto() -> bool:
 
 
 def _loop() -> None:
-    global _ultima_reingesta_fundamentales
+    global _ultima_reingesta_fundamentales, _ultimo_refresco_universo
     while not _stop.is_set():
         _stop.wait(INTERVALO_SEGUNDOS)
         if _stop.is_set():
             break
 
-        # Re-ingesta semanal de fundamentales: domingos entre 20:00-21:00 UTC
         ahora = datetime.now(timezone.utc)
+
+        # Refresco semanal del universo de tickers: domingos 19:00-20:00 UTC.
+        # Va una hora antes que los fundamentales para que la re-ingesta ya
+        # trabaje sobre la lista nueva de símbolos.
+        if (
+            ahora.weekday() == 6  # domingo
+            and ahora.hour == 19
+            and (_ultimo_refresco_universo is None
+                 or (ahora - _ultimo_refresco_universo).days >= 6)
+        ):
+            _ultimo_refresco_universo = ahora
+            threading.Thread(
+                target=_refrescar_universo_bg,
+                name="refresco-universo",
+                daemon=True,
+            ).start()
+
+        # Re-ingesta semanal de fundamentales: domingos entre 20:00-21:00 UTC
         if (
             ahora.weekday() == 6  # domingo
             and ahora.hour == 20

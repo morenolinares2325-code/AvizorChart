@@ -282,12 +282,27 @@ def get_universo() -> list[str]:
       1. ticker_universe.json  (generado por jobs/ticker_loader.py)
          → NYSE + NASDAQ completo ~3.000-5.000 tickers
       2. Lista estática interna (~1.531 tickers) si el JSON no existe todavía.
+
+    OJO (bug corregido): antes esta función buscaba el JSON en backend/jobs/,
+    pero ticker_loader.py siempre lo ha guardado en backend/data/. Como nunca
+    coincidían, el screener se quedaba para siempre en la lista estática de
+    1.531 tickers y el universo completo NASDAQ+NYSE no se usaba jamás.
+    Ahora se mira primero en data/ (ruta real) y luego en jobs/ (por si alguna
+    instalación antigua lo dejó allí).
     """
     import json
     from pathlib import Path
 
-    json_path = Path(__file__).resolve().parent.parent / "jobs" / "ticker_universe.json"
-    if json_path.exists():
+    aqui = Path(__file__).resolve().parent          # backend/data
+    backend_dir = aqui.parent                        # backend
+    candidatos = [
+        aqui / "ticker_universe.json",               # ruta real de ticker_loader.py
+        backend_dir / "jobs" / "ticker_universe.json",  # legado
+    ]
+
+    for json_path in candidatos:
+        if not json_path.exists():
+            continue
         try:
             data = json.loads(json_path.read_text(encoding="utf-8"))
             tickers: list[str] = []
@@ -300,7 +315,7 @@ def get_universo() -> list[str]:
             if len(tickers) >= 100:
                 return tickers
         except Exception:
-            pass  # Fallback a lista estática
+            continue  # Archivo corrupto: probar el siguiente candidato
 
     return _universo_estatico()
 

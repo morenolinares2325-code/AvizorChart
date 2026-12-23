@@ -416,7 +416,7 @@ async def _screener_mvp_startup() -> None:
     import asyncio
 
     from jobs.ingestor import ensure_cache_ready
-    from jobs.scheduler import start_screener_scheduler
+    from jobs.scheduler import refrescar_universo, start_screener_scheduler
     from health_checker import health_check_loop, run_health_checks
     from visitor_tracker import init_visitor_db
     from error_tracker import init_error_db
@@ -433,8 +433,17 @@ async def _screener_mvp_startup() -> None:
     # Loop de health checks cada 5 minutos
     asyncio.create_task(health_check_loop())
 
+    def _universo_y_cache() -> None:
+        """
+        Primero asegura la lista maestra de tickers (NASDAQ + NYSE completos),
+        y solo después lanza la ingesta: así la caché se construye sobre el
+        universo real y no sobre la lista estática de respaldo.
+        """
+        refrescar_universo()      # no descarga si ya existe y es válida
+        ensure_cache_ready()
+
     # No bloquear uvicorn: la ingesta completa puede tardar varios minutos (yFinance masivo).
-    asyncio.create_task(asyncio.to_thread(ensure_cache_ready))
+    asyncio.create_task(asyncio.to_thread(_universo_y_cache))
     start_screener_scheduler()
 
 
