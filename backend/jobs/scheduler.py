@@ -153,7 +153,13 @@ def _loop() -> None:
             logger.warning("[scheduler] Fallo sembrando histórico: %s", exc)
 
         if not _mercado_usa_aprox_abierto():
-            logger.debug("[scheduler] Mercado cerrado - omitiendo ciclo")
+            # La bolsa americana está cerrada, pero la cripto cotiza 24/7:
+            # se refresca solo ese grupo, que es lo único que puede moverse.
+            try:
+                logger.debug("[scheduler] Mercado cerrado - ciclo solo cripto")
+                ejecutar_ingesta(solo_24_7=True)
+            except Exception as exc:
+                logger.exception("[scheduler] Fallo en ciclo 24/7: %s", exc)
             continue
         try:
             logger.info("[scheduler] Ciclo delta cada 15 min (mercado abierto)")

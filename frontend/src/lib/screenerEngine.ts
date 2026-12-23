@@ -14,10 +14,15 @@ import { computeAvizorInflectionScore } from "@/lib/screenerAvizorScore";
 import { matchesQuickSidebarFilters } from "@/lib/screenerQuickFilters";
 import { matchesUiSidebarFilters } from "@/lib/screenerUiFilters";
 
-// El mínimo que ofrece AvizorChart es 4H. El 6H y el 12H se retiraron porque
-// en una sesión USA de 6,5 h daban velas idénticas al 4H (el backend ya las
-// redirigía al 4H a escondidas).
-export type ScreenerScanTimeframe = "4H" | "1D" | "1W";
+// El mínimo que ofrece AvizorChart es 4H.
+//
+// En acciones USA no hay 6H ni 12H: la sesión dura 6,5 h, así que al agrupar
+// por reloj caían en los mismos cortes que el 4H y daban velas idénticas (el
+// backend llegó a redirigirlas al 4H a escondidas).
+//
+// En multiactivo (divisas, cripto, índices, materias primas) sí existen,
+// porque son mercados de 24 horas y ahí son velas reales y distintas.
+export type ScreenerScanTimeframe = "4H" | "6H" | "12H" | "1D" | "1W";
 
 export const SCREENER_SCAN_TIMEFRAMES: ScreenerScanTimeframe[] = [
   "4H",
@@ -25,16 +30,36 @@ export const SCREENER_SCAN_TIMEFRAMES: ScreenerScanTimeframe[] = [
   "1W",
 ];
 
+/** Mercados de 24 h: el 6H y el 12H sí son velas reales aquí. */
+export const SCREENER_SCAN_TIMEFRAMES_MULTI: ScreenerScanTimeframe[] = [
+  "4H",
+  "6H",
+  "12H",
+  "1D",
+  "1W",
+];
+
+/** Temporalidades disponibles según la pestaña del ojeador. */
+export function screenerTimeframesPorVariante(
+  variant: string,
+): ScreenerScanTimeframe[] {
+  return variant === "multi"
+    ? SCREENER_SCAN_TIMEFRAMES_MULTI
+    : SCREENER_SCAN_TIMEFRAMES;
+}
+
 /** Etiquetas UI del marco temporal del ojeador (1 semana → 1S). */
 export const SCREENER_TIMEFRAME_LABELS: Record<ScreenerScanTimeframe, string> = {
   "4H": "4H",
+  "6H": "6H",
+  "12H": "12H",
   "1D": "1D",
   "1W": "1S",
 };
 
 export function coerceScreenerScanTimeframe(value: string): ScreenerScanTimeframe {
   const normalized = value === "1S" ? "1W" : value;
-  if (SCREENER_SCAN_TIMEFRAMES.includes(normalized as ScreenerScanTimeframe)) {
+  if (SCREENER_SCAN_TIMEFRAMES_MULTI.includes(normalized as ScreenerScanTimeframe)) {
     return normalized as ScreenerScanTimeframe;
   }
   return "1D";
@@ -724,6 +749,8 @@ export function createPattern(pattern: ChartPattern): PatternModule {
 const TIMEFRAME_RANK: Record<Timeframe | ScreenerScanTimeframe, number> = {
   "1H": 1,
   "4H": 2,
+  "6H": 2.25,
+  "12H": 2.5,
   "1D": 3,
   "1W": 4,
 };

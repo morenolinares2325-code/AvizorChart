@@ -42,6 +42,7 @@ from jobs.screener_store import (
 )
 from modulos.datos import resamplear_a_xh
 from modulos.screener_pipeline import analizar_dataframe
+from data.multiactivo import TIMEFRAMES_24H, es_multiactivo, get_multiactivo, tickers_24_7
 from jobs.ohlcv_store import (
     guardar_lote,
     init_ohlcv_db,
@@ -242,7 +243,7 @@ def sembrar_historico(limite_tickers: int = SEMILLA_POR_CICLO) -> dict:
     """
     init_ohlcv_db()
 
-    universo = get_universo()
+    universo = get_universo() + get_multiactivo()
     ya_tienen = tickers_guardados("1h")
     pendientes = [t for t in universo if t not in ya_tienen]
 
@@ -338,18 +339,28 @@ def _actualizar_almacen(tickers: list[str]) -> int:
 def _frames_desde_almacen(ticker: str) -> dict[str, pd.DataFrame]:
     """
     Reconstruye las seis temporalidades leyendo del almacén local, sin tocar la
-    red. El 4H sale de la serie horaria; la semanal, de la diaria.
+    red. Las intradía salen de la serie horaria; la semanal, de la diaria.
+
+    Acciones USA -> 4H, 1D, 1S (la sesión dura 6,5 h: por encima del 4H las
+    velas se solapan). Multiactivo -> además 6H y 12H, que en mercados de 24
+    horas sí son velas distintas.
     """
     out: dict[str, pd.DataFrame] = {}
 
+    if es_multiactivo(ticker):
+        horas_intradia = [int(tf[:-1]) for tf in TIMEFRAMES_24H if tf.endswith("H")]
+    else:
+        horas_intradia = [4]
+
     h1 = leer_barras("1h", ticker, limite=LEER_MAX_1H)
     if h1 is not None and len(h1) > 0:
-        try:
-            rs = resamplear_a_xh(h1, 4)
-            if len(rs) >= 30:
-                out["4H"] = rs
-        except Exception:
-            pass
+        for horas in horas_intradia:
+            try:
+                rs = resamplear_a_xh(h1, horas)
+                if len(rs) >= 30:
+                    out[f"{horas}H"] = rs
+            except Exception:
+                continue
 
     d1 = leer_barras("1d", ticker, limite=LEER_MAX_1D)
     if d1 is not None and len(d1) >= 30:
@@ -403,10 +414,14 @@ def _etapa1_prefiltro_y_delta(
             precio = float(ultima.get("Close", 0) or ultima.get("close", 0) or 0)
             volumen = float(ultima.get("Volume", 0) or ultima.get("volume", 0) or 0)
 
-            if precio < PRECIO_MIN or precio > PRECIO_MAX:
-                continue
-            if volumen < VOLUMEN_MIN:
-                continue
+            # Divisas e índices no tienen volumen en el proveedor (devuelve 0)
+            # y los índices cotizan a miles de puntos, así que los filtros de
+            # liquidez y precio pensados para acciones los eliminarían todos.
+            if not es_multiactivo(ticker):
+                if precio < PRECIO_MIN or precio > PRECIO_MAX:
+                    continue
+                if volumen < VOLUMEN_MIN:
+                    continue
 
             snapshot_actual[ticker] = (precio, volumen)
 
@@ -500,7 +515,7 @@ def _etapa2_analisis(tickers: list[str]) -> dict[str, list[dict]]:
 # Funcion principal
 # ---------------------------------------------------------------------------
 
-def ejecutar_ingesta(forzar_completa: bool = False) -> float:
+def ejecutar_ingesta(forzar_completa: bool = False, solo_24_7: bool = False) -> float:
     """
     Pipeline con delta-filter para ciclos de 15 minutos.
 
@@ -516,14 +531,18 @@ def ejecutar_ingesta(forzar_completa: bool = False) -> float:
         logger.info("[ingestor] Ya hay una ingesta en curso - se omite esta llamada")
         return 0.0
     try:
-        return _ejecutar_ingesta(forzar_completa)
+        return _ejecutar_ingesta(forzar_completa, solo_24_7)
     finally:
         _INGESTA_LOCK.release()
 
 
-def _ejecutar_ingesta(forzar_completa: bool = False) -> float:
+def _ejecutar_ingesta(forzar_completa: bool = False, solo_24_7: bool = False) -> float:
     init_db()
-    todos = get_universo()
+    # El universo son las acciones USA más el catálogo multiactivo (divisas,
+    # cripto, índices y materias primas), que pasan por el mismo pipeline.
+    # Con los mercados tradicionales cerrados solo se refresca lo que cotiza
+    # 24/7 (cripto), que es lo único que puede haberse movido.
+    todos = tickers_24_7() if solo_24_7 else get_universo() + get_multiactivo()
     t0 = time.perf_counter()
 
     es_primera = cache_vacia() or forzar_completa

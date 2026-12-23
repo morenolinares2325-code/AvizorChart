@@ -454,6 +454,8 @@ class ScreenerEjecutarBody(BaseModel):
     cruce_macd: Optional[str] = None
     # Universo
     sp500_only: bool = False
+    # "acciones" (por defecto) | "multi": divisas, cripto, índices y materias primas
+    clase_activo: Optional[str] = None
     # Fundamentales
     cap_band: Optional[str] = None           # "mega" | "large" | "mid" | "small" | "micro"
     pe_min: Optional[float] = None
@@ -502,9 +504,18 @@ def screener_ejecutar(body: ScreenerEjecutarBody | None = None):
     tf    = _normalizar_timeframe_mvp(filtros.timeframe)
     sesgo = normalize_sesgo_screener(filtros.sesgo)
 
-    # ── Pre-filtros de calidad: NASDAQ/NYSE líquidas (precio ≥ $5, volumen ≥ 500K) ──
-    _precio_min = max(filtros.precio_min or 0.0, 5.0)
-    _vol_min    = max(filtros.volumen_min or 0.0, 500_000.0)
+    clase = (filtros.clase_activo or "acciones").lower()
+
+    # Pre-filtros de calidad de acciones USA: precio ≥ 5 $ y volumen ≥ 500K.
+    # No se aplican a multiactivo: una divisa cotiza por debajo de 5 y el
+    # proveedor no da volumen para divisas ni índices (devuelve 0), así que
+    # estos mínimos los eliminarían todos.
+    if clase == "multi":
+        _precio_min = filtros.precio_min
+        _vol_min    = filtros.volumen_min
+    else:
+        _precio_min = max(filtros.precio_min or 0.0, 5.0)
+        _vol_min    = max(filtros.volumen_min or 0.0, 500_000.0)
 
     resultados = query_resultados(
         tf,
@@ -541,6 +552,7 @@ def screener_ejecutar(body: ScreenerEjecutarBody | None = None):
         cruce_macd     = filtros.cruce_macd,
         # Universo
         sp500_only     = filtros.sp500_only,
+        clase_activo   = clase,
         # Fundamentales
         cap_band       = filtros.cap_band,
         pe_min         = filtros.pe_min,

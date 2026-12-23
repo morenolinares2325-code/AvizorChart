@@ -113,7 +113,7 @@ import {
 } from "@/lib/screenerTechnicalPatch";
 import { BTN_GOLD_METAL, TEXT_GOLD_HOVER } from "@/lib/uiClasses";
 import {
-  SCREENER_SCAN_TIMEFRAMES,
+  screenerTimeframesPorVariante,
   SCREENER_TIMEFRAME_LABELS,
   type ScreenerScanTimeframe,
   type TechnicalKind,
@@ -724,7 +724,7 @@ export function EquityFilterPanel({
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-500">Marco temporal</p>
           <div className="flex flex-wrap gap-1" role="group" aria-label="Marco temporal del cribado">
-            {SCREENER_SCAN_TIMEFRAMES.map((tf) => {
+            {screenerTimeframesPorVariante(variant).map((tf) => {
               const on = filters.timeframe === tf;
               return (
                 <button

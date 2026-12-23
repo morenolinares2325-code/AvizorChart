@@ -543,31 +543,15 @@ export function useScreenerScan(
     };
 
     try {
-      // ── Multiactivo: catálogo local (sin SQLite de acciones USA) ───────────
-      if (variant === "multi") {
-        setBackendRanked([]);
-        const rankedLocal = filterUniverse(universe, next, variant);
-        const delivered = takeTopCandidates(rankedLocal, next.scanDeliveryCount);
-        setSelected(delivered.map((asset) => asset.ticker));
-        setHasScanned(true);
-        const leadTicker = delivered[0]?.ticker ?? null;
-        message = `Cribado multiactivo · ${MULTI_CATALOG_STATS.forex} FX, ${MULTI_CATALOG_STATS.crypto} cripto, índices y metales (${MULTI_CATALOG_STATS.total} instrumentos).`;
-        persistScan(
-          {
-            reviewedCount: rankedLocal.length,
-            delivered,
-            leadTicker,
-            universeScanned: universe.length,
-          },
-          message,
-        );
-        setMeta({ phase: delivered.length > 0 ? "done" : "error", barrido: null, agentes: null, message });
-        setScanning(false);
-        return;
-      }
+      // Multiactivo (divisas, cripto, índices, materias primas) pasa por el
+      // mismo cribado real que las acciones: antes se resolvía con un catálogo
+      // local donde el precio y los indicadores se generaban a partir de un
+      // hash del nombre del ticker, así que los resultados eran inventados.
+      const claseActivo = variant === "multi" ? "multi" : "acciones";
 
       // ── Fase 1: cribado SQLite (rápido, caché local) ──────────────────────
       const sqliteRes = await postScreenerEjecutar({
+        clase_activo: claseActivo,
         timeframe: next.timeframe,
         top_n: Math.min(500, Math.max(next.scanDeliveryCount * 40, 100)), // más candidatos para filtrado local de patrones/técnicos
         score_minimo: 0,

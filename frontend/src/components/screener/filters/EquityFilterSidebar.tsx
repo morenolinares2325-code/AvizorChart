@@ -84,7 +84,6 @@ import {
   QUICK_SIDE_OPTIONS,
   QUICK_SMA_OPTIONS,
   QUICK_VOLUME_OPTIONS,
-  TIMEFRAME_OPTIONS,
   UNIVERSE_OPTIONS,
   VOLATILITY_OPTIONS,
   VWAP_OPTIONS,
@@ -105,8 +104,8 @@ import {
   type QuickSmaFilter,
   type QuickTradeSide,
   type ScreenerDeliveryCount,
-  type ScreenerScanTimeframe,
   coerceDeliveryCount,
+  screenerTimeframesPorVariante,
 } from "@/lib/screenerEngine";
 
 // ─── Props ────────────────────────────────────────────────────────────────────
@@ -440,7 +439,9 @@ export function EquityFilterSidebar({
     return q === "" || label.toLowerCase().includes(q);
   }
 
-  const TF_PILLS = TIMEFRAME_OPTIONS.map((o) => o.value as ScreenerScanTimeframe);
+  // Multiactivo (24 h) ofrece además 6H y 12H; en acciones esas velas serían
+  // idénticas al 4H porque la sesión USA dura solo 6,5 horas.
+  const TF_PILLS = screenerTimeframesPorVariante(variant);
 
   return (
     <aside className="flex h-full w-full min-h-0 flex-col overflow-hidden bg-[var(--background)] text-sm">

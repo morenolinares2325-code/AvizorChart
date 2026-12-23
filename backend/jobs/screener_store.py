@@ -22,14 +22,21 @@ DB_PATH = Path(__file__).resolve().parent.parent / "data" / "screener_cache.db"
 # re-muestrear por reloj de pared caían en los mismos cortes que el 4H y
 # producían velas idénticas (de hecho el frontend ya las redirigía al 4H a
 # escondidas). Un "12H" en una sesión de 6,5 h es, además, la vela diaria.
-# Por decisión de producto, el mínimo que ofrece AvizorChart es 4H: por debajo
-# de ahí el ruido intradía no aporta a la forma de operar de la plataforma.
-SCREENER_TIMEFRAMES = ("4H", "1D", "1S")
+# Unión de todas las temporalidades que puede haber en la tabla.
+#
+# Acciones USA: 4H, 1D, 1S. El mínimo es 4H por decisión de producto, y el 6H
+# y el 12H no existen porque la sesión dura 6,5 h y daban velas idénticas al 4H.
+#
+# Multiactivo (divisas, cripto, índices, materias primas): además 6H y 12H, que
+# en mercados de 24 horas sí son velas reales y distintas entre sí.
+SCREENER_TIMEFRAMES = ("4H", "6H", "12H", "1D", "1S")
 
 # Tiempo máximo (minutos) que consideramos un registro válido por timeframe.
 # Pasado ese tiempo, el dato se omite del resultado (hasta que el ingestor lo refresque).
 _ANTIGUEDAD_MAX: dict[str, int] = {
     "4H":  480,       # 8 horas (2 barras de margen)
+    "6H":  720,       # 12 horas (solo multiactivo)
+    "12H": 1440,      # 24 horas (solo multiactivo)
     "1D":  4320,      # 3 días (cubre fines de semana + feriados)
     "1S":  10080,     # 7 días
 }
@@ -209,7 +216,21 @@ def init_db() -> None:
             )
             if cur.rowcount:
                 print(f"[screener_store] Limpiadas {cur.rowcount} filas de temporalidades retiradas")
-        except sqlite3.OperationalError:
+
+            # El 6H y el 12H solo son válidos en multiactivo. Las filas que
+            # quedaran de acciones son los duplicados del 4H de la época en que
+            # el re-muestreo por reloj las hacía idénticas.
+            from data.multiactivo import get_multiactivo
+            multi = get_multiactivo()
+            marcas_m = ",".join("?" * len(multi))
+            cur = conn.execute(
+                f"DELETE FROM screener_rows WHERE timeframe IN ('6H','12H') "
+                f"AND ticker NOT IN ({marcas_m})",
+                multi,
+            )
+            if cur.rowcount:
+                print(f"[screener_store] Limpiadas {cur.rowcount} filas 6H/12H de acciones")
+        except (sqlite3.OperationalError, ImportError):
             pass
 
 
@@ -467,6 +488,8 @@ def query_resultados(
     cruce_macd: str | None = None,
     # Universo
     sp500_only: bool = False,
+    # "acciones" (excluye multiactivo) | "multi" (solo multiactivo) | None (todo)
+    clase_activo: str | None = None,
     # Fundamentales
     cap_band: str | None = None,          # "mega" | "large" | "mid" | "small" | "micro"
     pe_min: float | None = None,
@@ -510,11 +533,25 @@ def query_resultados(
     sesgo_n = (sesgo or "any").lower()
     candidates: list[dict[str, Any]] = []
 
+    if clase_activo:
+        from data.multiactivo import es_multiactivo
+    else:
+        es_multiactivo = None  # type: ignore[assignment]
+
     for row in rows:
         item = json.loads(row["payload"])
         eff = _effective_score(item, sesgo_n)
 
         # ----- Filtros -----
+        # Acciones y multiactivo comparten tabla: no deben mezclarse en la misma
+        # pestaña del screener.
+        if es_multiactivo is not None:
+            _es_multi = es_multiactivo(str(item.get("ticker", "")))
+            if clase_activo == "multi" and not _es_multi:
+                continue
+            if clase_activo == "acciones" and _es_multi:
+                continue
+
         if eff < score_minimo:
             continue
 

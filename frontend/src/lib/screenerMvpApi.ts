@@ -86,6 +86,8 @@ export interface ScreenerEjecutarRequest {
   cci_min?: number | null;
   cci_max?: number | null;
   sp500_only?: boolean;
+  /** "acciones" (por defecto) | "multi": divisas, cripto, índices y materias primas. */
+  clase_activo?: "acciones" | "multi";
   // Fundamentales
   cap_band?: string | null;         // "mega" | "large" | "mid" | "small" | "micro"
   pe_min?: number | null;
