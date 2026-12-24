@@ -1,6 +1,7 @@
 import { apiUrl } from "@/lib/marketApi";
 
-export type MvpTimeframe = "4H" | "1D" | "1W";
+// Incluye 6H y 12H porque multiactivo (mercados de 24 h) sí las ofrece.
+export type MvpTimeframe = "4H" | "6H" | "12H" | "1D" | "1W";
 
 export interface ScreenerCacheStatus {
   tickers: number;

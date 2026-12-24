@@ -16,7 +16,19 @@ ARQUITECTURA:
            RECHAZADA    → no se crea ninguna señal
            error/IA caída → se degrada a alerta visual por precaución
   Si señal media (score ≥ 50) → crea señal visual_only (alerta sin ejecución), sin pasar por la IA
-  Si posición abierta + señal inversa → señal de cierre automática, sin pasar por la IA
+
+GESTIÓN DE LO YA ABIERTO (ver _gestionar_posicion_abierta):
+  Antes de buscar entradas nuevas, si hay posición viva se consulta a Viktor
+  (gestor de riesgo) qué hacer con ella:
+      MANTENER     → no se toca
+      CERRAR       → señal de cierre, ya validada por la Mesa
+      MOVER_SL <p> → señal modify al EA para proteger beneficio
+  Las reglas duras de _sl_valido mandan sobre la IA: un stop solo puede moverse
+  A FAVOR de la posición, nunca alejarse ni cruzar el precio. Aunque la IA se
+  equivocara, el riesgo de una posición abierta no puede crecer por su culpa.
+  Si la IA falla o no da veredicto claro, se mantiene la posición (no se toca).
+
+  Si posición abierta + señal inversa → señal de cierre automática
 
 REGLA FUNDAMENTAL:
   La decisión base la toma el análisis técnico de la Mesa (procesar_analisis_ticker).
@@ -220,6 +232,246 @@ def _consultar_ia_mesa(ticker: str, tecnico: dict, tam: dict) -> dict:
     else:
         veredicto = "error"
     return {"veredicto": veredicto, "texto_viktor": texto_viktor, "texto_arthur": texto_arthur}
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  Gestión de posiciones ya abiertas: cuándo cerrar y cuándo mover el stop
+#
+#  Hasta ahora el bot solo sabía ABRIR. El cierre ocurría mecánicamente al
+#  detectar una señal inversa, sin pasar por la IA, y el stop no se tocaba
+#  jamás desde el servidor. Aquí se cubre la otra mitad de la operativa.
+#
+#  La IA propone; las reglas duras de abajo deciden si se puede hacer. Un stop
+#  solo puede moverse A FAVOR de la posición: aunque la IA se equivocara o
+#  devolviera un disparate, el riesgo de una posición abierta nunca puede
+#  crecer por su culpa.
+# ══════════════════════════════════════════════════════════════════════════════
+
+# Para no inundar al EA con modificaciones insignificantes, el stop solo se
+# mueve si el cambio supera esta fracción del ATR.
+MIN_MOVIMIENTO_SL_ATR = 0.25
+
+
+def _posicion_abierta(ticker: str, magic: int) -> dict | None:
+    """Posición viva de este ticker según lo último que reportó el EA."""
+    try:
+        with _db() as conn:
+            fila = conn.execute(
+                "SELECT * FROM positions WHERE symbol = ? ORDER BY open_time DESC LIMIT 1",
+                (ticker,),
+            ).fetchone()
+        return dict(fila) if fila else None
+    except Exception:
+        return None
+
+
+def _resultado_en_r(pos: dict, precio_actual: float) -> float | None:
+    """
+    Beneficio latente medido en múltiplos del riesgo inicial (R). Es la unidad
+    que de verdad importa para decidir si toca proteger: "voy +2R" dice mucho
+    más que "voy +37 dólares".
+    """
+    try:
+        entrada = float(pos["open_price"])
+        sl = float(pos["sl"] or 0)
+        if not sl or not entrada:
+            return None
+        riesgo = abs(entrada - sl)
+        if riesgo <= 0:
+            return None
+        es_compra = str(pos["type"]).lower().startswith("buy")
+        avance = (precio_actual - entrada) if es_compra else (entrada - precio_actual)
+        return round(avance / riesgo, 2)
+    except Exception:
+        return None
+
+
+def _sl_valido(pos: dict, nuevo_sl: float, precio_actual: float, atr: float | None) -> tuple[bool, str]:
+    """
+    Reglas duras sobre el stop. La IA no puede saltárselas.
+
+    1. Nunca alejarlo: en una compra solo puede subir; en una venta solo bajar.
+    2. Nunca ponerlo al otro lado del precio, que cerraría la posición al instante.
+    3. Nunca mover por mover: el cambio debe ser apreciable frente al ATR.
+    """
+    try:
+        sl_actual = float(pos["sl"] or 0)
+        es_compra = str(pos["type"]).lower().startswith("buy")
+
+        if es_compra:
+            if nuevo_sl >= precio_actual:
+                return False, "el stop quedaría por encima del precio y cerraría la posición"
+            if sl_actual and nuevo_sl <= sl_actual:
+                return False, "alejaría o no mejoraría el stop actual"
+        else:
+            if nuevo_sl <= precio_actual:
+                return False, "el stop quedaría por debajo del precio y cerraría la posición"
+            if sl_actual and nuevo_sl >= sl_actual:
+                return False, "alejaría o no mejoraría el stop actual"
+
+        if sl_actual and atr and atr > 0:
+            if abs(nuevo_sl - sl_actual) < MIN_MOVIMIENTO_SL_ATR * atr:
+                return False, "el movimiento es demasiado pequeño para justificar una modificación"
+
+        return True, ""
+    except Exception as exc:
+        return False, f"no se pudo validar ({exc})"
+
+
+def _consultar_ia_gestion(ticker: str, tecnico: dict, pos: dict, precio: float) -> dict:
+    """
+    Pregunta a Viktor qué hacer con la posición abierta.
+    Devuelve {"decision": "mantener"|"cerrar"|"mover_sl"|"error",
+              "nuevo_sl": float|None, "texto": str}
+    """
+    try:
+        from modulos.agentes import dictamen_gestion_posicion
+    except Exception as exc:
+        return {"decision": "error", "nuevo_sl": None, "texto": str(exc)}
+
+    r_actual = _resultado_en_r(pos, precio)
+    datos = {
+        "direccion":   "BUY" if str(pos["type"]).lower().startswith("buy") else "SELL",
+        "abierta_desde": pos.get("open_time"),
+        "entrada":     pos.get("open_price"),
+        "precio":      precio,
+        "sl":          pos.get("sl"),
+        "tp":          pos.get("tp"),
+        "resultado_r": r_actual,
+        "resultado_dinero": pos.get("profit"),
+        "atr":         tecnico.get("atr"),
+        "accion_actual": tecnico.get("accion"),
+        "score":       tecnico.get("score"),
+        "supertrend":  tecnico.get("supertrend_dir"),
+        "rsi":         tecnico.get("rsi"),
+        "adx":         tecnico.get("adx"),
+        "soporte":     (tecnico.get("ejecucion") or {}).get("soporte") or tecnico.get("soporte"),
+        "resistencia": (tecnico.get("ejecucion") or {}).get("resistencia") or tecnico.get("resistencia"),
+    }
+
+    try:
+        texto = dictamen_gestion_posicion(ticker, datos) or ""
+    except Exception as exc:
+        logger.warning("[BotAuto] Error consultando gestión IA de %s: %s", ticker, exc)
+        return {"decision": "error", "nuevo_sl": None, "texto": str(exc)}
+
+    # Se lee solo la última línea con formato fijo, para no interpretar prosa.
+    decision, nuevo_sl = "error", None
+    for linea in reversed([l.strip() for l in texto.splitlines() if l.strip()]):
+        arriba = linea.upper()
+        if not arriba.startswith("DECISION"):
+            continue
+        if "MANTENER" in arriba:
+            decision = "mantener"
+        elif "CERRAR" in arriba:
+            decision = "cerrar"
+        elif "MOVER_SL" in arriba:
+            decision = "mover_sl"
+            try:
+                crudo = arriba.split("MOVER_SL", 1)[1]
+                limpio = "".join(c for c in crudo if c.isdigit() or c in ".,-").replace(",", ".")
+                nuevo_sl = float(limpio.strip(".-")) if limpio.strip(".-") else None
+            except Exception:
+                nuevo_sl = None
+            if nuevo_sl is None:
+                decision = "error"
+        break
+
+    return {"decision": decision, "nuevo_sl": nuevo_sl, "texto": texto}
+
+
+def _crear_senal_modify(ticker: str, pos: dict, nuevo_sl: float, magic: int, rationale: str) -> str | None:
+    """Pide al EA que mueva el stop de la posición abierta."""
+    try:
+        signal_id = str(uuid.uuid4())
+        with _db() as conn:
+            conn.execute(
+                """INSERT INTO signals
+                   (id, tipo, ticker, direction, entry_price, stop_loss, take_profit,
+                    risk_pct, lot_size, timeframe, rationale, status, source, magic, created_at)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    signal_id, "modify", ticker,
+                    "buy" if str(pos["type"]).lower().startswith("buy") else "sell",
+                    pos.get("open_price"), nuevo_sl, pos.get("tp"),
+                    0.0, pos.get("volume") or 0.01, "", rationale,
+                    "pending", "bot_auto", magic, _now(),
+                ),
+            )
+        return signal_id
+    except Exception as exc:
+        logger.error("[BotAuto] Error creando señal modify: %s", exc)
+        return None
+
+
+def _gestionar_posicion_abierta(bot: dict, tecnico: dict) -> dict | None:
+    """
+    Si hay posición viva, consulta a la IA y aplica lo que decida, siempre
+    dentro de las reglas duras. Devuelve el resultado del ciclo si actuó, o
+    None si no había nada que gestionar.
+    """
+    ticker = bot["ticker"]
+    bot_id = bot["id"]
+    magic = bot.get("magic", 20250101)
+
+    pos = _posicion_abierta(ticker, magic)
+    if not pos or not pos.get("open_price"):
+        return None
+
+    precio = float(tecnico.get("precio") or 0)
+    if precio <= 0:
+        return None
+
+    ia = _consultar_ia_gestion(ticker, tecnico, pos, precio)
+    r_actual = _resultado_en_r(pos, precio)
+    etiqueta_r = f"{r_actual:+.2f}R" if r_actual is not None else "R N/D"
+
+    # ── Cerrar ────────────────────────────────────────────────────────────
+    if ia["decision"] == "cerrar":
+        rationale = f"[Bot Auto] Cierre validado por la Mesa · {etiqueta_r} · tesis agotada"
+        signal_id = _create_mt5_signal(ticker, "close", tecnico, bot.get("risk_pct", 1.0),
+                                       bot.get("lot_size"), magic, "close", rationale)
+        _notify_signal(ticker, "CLOSE", tecnico, rationale)
+        with _db() as conn:
+            _log(conn, bot_id, ticker, "signal_close", rationale,
+                 float(tecnico.get("score", 0)), tecnico.get("accion"), signal_id)
+            conn.execute(
+                "UPDATE auto_bots SET last_analysis=?, last_direction=NULL, "
+                "signals_sent=signals_sent+1, cycles=cycles+1, last_signal_id=?, updated_at=? WHERE id=?",
+                (_now(), signal_id, _now(), bot_id),
+            )
+        return {"status": "gestion_cierre", "signal_id": signal_id, "resultado_r": r_actual}
+
+    # ── Mover el stop ─────────────────────────────────────────────────────
+    if ia["decision"] == "mover_sl" and ia["nuevo_sl"]:
+        atr = tecnico.get("atr")
+        ok, motivo = _sl_valido(pos, float(ia["nuevo_sl"]), precio,
+                                float(atr) if atr else None)
+        if not ok:
+            # La propuesta no pasa las reglas duras: se registra y no se toca nada.
+            with _db() as conn:
+                _log(conn, bot_id, ticker, "gestion_sl_rechazada",
+                     f"[Bot Auto] Propuesta de stop a {ia['nuevo_sl']} descartada: {motivo}",
+                     float(tecnico.get("score", 0)), tecnico.get("accion"), None)
+                conn.execute("UPDATE auto_bots SET cycles=cycles+1, updated_at=? WHERE id=?",
+                             (_now(), bot_id))
+            return {"status": "gestion_sl_rechazada", "motivo": motivo}
+
+        rationale = (f"[Bot Auto] Stop movido a {ia['nuevo_sl']} por la Mesa · "
+                     f"{etiqueta_r} · protegiendo beneficio")
+        signal_id = _crear_senal_modify(ticker, pos, float(ia["nuevo_sl"]), magic, rationale)
+        _notify_signal(ticker, "AJUSTE SL", tecnico, rationale)
+        with _db() as conn:
+            _log(conn, bot_id, ticker, "gestion_sl", rationale,
+                 float(tecnico.get("score", 0)), tecnico.get("accion"), signal_id)
+            conn.execute("UPDATE auto_bots SET cycles=cycles+1, last_analysis=?, updated_at=? WHERE id=?",
+                         (_now(), _now(), bot_id))
+        return {"status": "gestion_sl", "signal_id": signal_id, "nuevo_sl": ia["nuevo_sl"]}
+
+    # ── Mantener (o la IA falló: ante la duda, no se toca nada) ───────────
+    if ia["decision"] == "error":
+        logger.info("[BotAuto] Gestión IA sin veredicto claro para %s: se mantiene la posición", ticker)
+    return None
 
 
 router = APIRouter(prefix="/api/bot", tags=["Bot Autónomo"])
@@ -560,6 +812,14 @@ def _run_bot_cycle(bot: dict) -> dict:
 
         result_event = "analysis"
         signal_id    = None
+
+        # ── Posición abierta: gestionarla antes que nada ──────────────────────
+        # Si ya hay dinero en mercado, lo primero no es buscar otra entrada sino
+        # decidir qué hacer con lo que hay: mantener, cerrar o proteger con el
+        # stop. Lo valida la Mesa y lo filtran las reglas duras de riesgo.
+        gestion = _gestionar_posicion_abierta(bot, tecnico)
+        if gestion is not None:
+            return gestion
 
         # ── Detectar reversión (si hay posición abierta en dirección opuesta) ──
         if last_dir and (

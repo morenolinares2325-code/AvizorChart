@@ -12,6 +12,7 @@ import {
 } from "@/components/chart/chartAlertConditions";
 import { testChartAlert } from "@/components/chart/chartAlertEngine";
 import { loadChartAlerts, loadNotifyDefaults, saveChartAlerts } from "@/components/chart/chartAlertStore";
+import { puedeVigilarseEnServidor, trasladarAlServidor } from "@/lib/chartAlertBridge";
 import {
   ALERTS_CHANGED_EVENT,
   type AlertChannel,
@@ -134,7 +135,7 @@ export function ChartAlertsPanel({ ticker, interval, indicators, settings, quote
     );
   }
 
-  function createAlert() {
+  async function createAlert() {
     if (!indicatorId) {
       setHint("Selecciona un indicador.");
       return;
@@ -175,7 +176,24 @@ export function ChartAlertsPanel({ ticker, interval, indicators, settings, quote
       lastFiredBar: null,
     };
     persist([alert, ...alerts]);
-    setHint("Alerta armada. Se evalúa en cada cierre de vela.");
+
+    // El gráfico sigue avisando al instante mientras lo estés mirando, pero
+    // para que la alerta vigile con la página cerrada tiene que vivir en el
+    // servidor. Si el indicador no es de los que el servidor calcula, se dice
+    // claramente en vez de dejar creer que vigila.
+    const remoto = channels.includes("telegram") || channels.includes("email");
+    if (!remoto) {
+      setHint("Alerta armada. Avisa en pantalla, en cada cierre de vela.");
+      return;
+    }
+
+    setHint("Alerta armada. Registrando en el servidor…");
+    const res = await trasladarAlServidor(alert);
+    setHint(
+      res.trasladada
+        ? "Alerta armada y vigilada en el servidor: avisará aunque cierres el navegador."
+        : res.motivo ?? "Alerta armada (solo en pantalla).",
+    );
   }
 
   return (
@@ -304,7 +322,22 @@ export function ChartAlertsPanel({ ticker, interval, indicators, settings, quote
             </p>
           ) : null}
           {channels.includes("email") ? (
-            <Field label="Correo destino" value={emailTo} onChange={setEmailTo} />
+            <p className="rounded-md bg-indigo-900/30 px-2 py-1.5 font-mono text-[10px] leading-4 text-indigo-300">
+              ✉ Se enviará al correo de tu cuenta.
+            </p>
+          ) : null}
+          {(channels.includes("telegram") || channels.includes("email")) && !puedeVigilarseEnServidor({
+            id: "", ticker, interval, indicatorId,
+            indicatorLabel: options.find((item) => item.id === indicatorId)?.label ?? indicatorId,
+            conditionId: "", conditionLabel: "", side,
+            custom: mode === "custom" ? customRule : undefined,
+            channels, telegramToken: "", telegramChat: "", emailTo: "",
+            enabled: true, createdAt: 0, lastFiredBar: null,
+          }) ? (
+            <p className="rounded-md bg-amber-900/25 px-2 py-1.5 font-mono text-[10px] leading-4 text-amber-300">
+              ⚠ El servidor no puede vigilar este indicador o temporalidad: esta alerta
+              solo avisará mientras tengas la página abierta.
+            </p>
           ) : null}
           <button
             type="button"

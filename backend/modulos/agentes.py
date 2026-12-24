@@ -404,6 +404,51 @@ ATR(14): ${d.get('atr', 'N/D')} | Beta: {d.get('beta', 'N/D')}{perfil_block}
     return _llamar(prompt, "viktor")
 
 
+def dictamen_gestion_posicion(ticker: str, d: dict) -> str:
+    """
+    Viktor Krum — gestión de una posición YA ABIERTA.
+
+    Los demás dictámenes deciden si entrar. Este decide qué hacer con lo que
+    ya está en mercado: mantener, cerrar o mover el stop. Antes esta parte no
+    existía: el bot cerraba mecánicamente al detectar una señal inversa y el
+    stop no se tocaba nunca desde el servidor.
+
+    Se le exige una última línea en formato fijo para poder automatizarlo sin
+    interpretar texto libre. La decisión se valida después en bot_auto.py
+    contra reglas duras (nunca alejar el stop), así que un error de la IA no
+    puede empeorar el riesgo de la posición.
+    """
+    direccion = d.get("direccion", "BUY")
+    prompt = f"""Gestión de una posición ABIERTA en {ticker} (no es una entrada nueva):
+
+Dirección: {direccion} | Abierta desde: {d.get('abierta_desde', 'N/D')}
+Precio de entrada: ${d.get('entrada', 'N/D')} | Precio actual: ${d.get('precio', 'N/D')}
+Stop-Loss actual: ${d.get('sl', 'N/D')} | Take-Profit actual: ${d.get('tp', 'N/D')}
+Resultado latente: {d.get('resultado_r', 'N/D')} R ({d.get('resultado_dinero', 'N/D')})
+ATR(14): ${d.get('atr', 'N/D')}
+
+Lectura técnica de ahora mismo:
+Señal actual del sistema: {d.get('accion_actual', 'N/D')} | Puntuación: {d.get('score', 'N/D')}
+Supertrend: {d.get('supertrend', 'N/D')} | RSI: {d.get('rsi', 'N/D')} | ADX: {d.get('adx', 'N/D')}
+Soporte más cercano: ${d.get('soporte', 'N/D')} | Resistencia más cercana: ${d.get('resistencia', 'N/D')}
+
+Decide qué hacer con esta posición. Criterios:
+  · Si la tesis que la abrió sigue intacta y no hay beneficio suficiente, mantener.
+  · Si la tesis se ha roto (giro de estructura, pérdida de nivel clave), cerrar.
+  · Si acumula beneficio, proteger: llevar el stop a punto de entrada o
+    arrastrarlo por detrás del último nivel válido.
+  · Nunca propongas alejar el stop ni ampliar el riesgo: solo puede moverse a
+    favor de la posición.
+
+Termina OBLIGATORIAMENTE con una última línea con este formato exacto, sin nada después:
+DECISION: MANTENER
+o bien
+DECISION: CERRAR
+o bien
+DECISION: MOVER_SL <precio>{_pie('gestión de la posición abierta; sin storytelling')}"""
+    return _llamar(prompt, "viktor")
+
+
 def dictamen_adrian(ticker: str, d: dict) -> str:
     """Adriana Vega — Jefa de Seguimiento."""
     prompt = f"""Estado de seguimiento para {ticker}:
