@@ -54,6 +54,7 @@ import { PL_IMMERSIVE } from "@/lib/immersiveChrome";
 import { listBots, getMt5Status, createSignal } from "@/lib/mt5Api";
 import { fetchTelegramConfig } from "@/lib/telegramApi";
 import { fetchEmailStatus, subscribeEmail } from "@/lib/emailApi";
+import { VincularTelegram } from "@/components/perfil/VincularTelegram";
 import { useAuth } from "@/context/AuthContext";
 import type { AutoBot } from "@/lib/mt5Api";
 
@@ -988,6 +989,11 @@ function ConnectionPane({
           <p className="mt-2 text-[11px] leading-5 text-zinc-600 text-center">
             Canal privado · Solo miembros verificados
           </p>
+
+          {/* Vinculación personal: necesaria para recibir TUS alertas aquí.
+              El canal de arriba es el de señales generales; esto es tu chat
+              privado con el bot. */}
+          <VincularTelegram />
         </div>
       </ConnectionBlock>
 

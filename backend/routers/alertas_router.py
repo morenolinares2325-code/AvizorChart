@@ -1,16 +1,37 @@
 """
-alertas_router.py — Alertas manuales de precio
-Flujo: usuario crea alerta → evaluador comprueba precio cada 60s →
-       si condición cumplida → notifica por Telegram personal + Email
+alertas_router.py — SUSTITUIDO por routers/user_alerts.py
+
+Este era el sistema antiguo de alertas de precio. Tenía dos problemas graves:
+
+  1. Las alertas se guardaban en un único archivo sin dueño: no había user_id
+     en ninguna parte, así que la alerta de cualquier usuario acababa avisando
+     al Telegram y al correo del administrador, no al suyo.
+  2. Los endpoints no pedían sesión: cualquiera desde internet podía listar,
+     crear, modificar o borrar las alertas de todos, y usar el envío de avisos
+     como vía de spam con la cuenta de correo de AvizorChart.
+
+Lo sustituye routers/user_alerts.py, donde cada alerta pertenece a una cuenta,
+admite precio e indicadores, y avisa a quien la creó.
+
+Se mantiene el módulo (no se borra) para no perder las alertas que hubiera
+guardadas en data/alertas.json, pero:
+  - el evaluador ya no se arranca, y
+  - los endpoints exigen ser administrador.
 """
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from typing import Optional
 import json, os, uuid, threading, time
 from datetime import datetime
 from pathlib import Path
 
-router = APIRouter(prefix="/api/alertas", tags=["alertas"])
+from routers.auth import require_admin
+
+router = APIRouter(
+    prefix="/api/alertas",
+    tags=["alertas"],
+    dependencies=[Depends(require_admin)],
+)
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 ALERTAS_FILE = DATA_DIR / "alertas.json"
@@ -238,6 +259,8 @@ def _evaluator_loop():
             pass
         time.sleep(60)
 
-# Arrancar evaluador al importar el módulo
-_eval_thread = threading.Thread(target=_evaluator_loop, daemon=True, name="alertas-evaluator")
-_eval_thread.start()
+# El evaluador ya NO se arranca: su trabajo lo hace ahora el de user_alerts.py,
+# que sí sabe a quién pertenece cada alerta. Dejarlo corriendo haría que las
+# alertas antiguas siguieran avisando al chat del administrador.
+# _eval_thread = threading.Thread(target=_evaluator_loop, daemon=True, name="alertas-evaluator")
+# _eval_thread.start()

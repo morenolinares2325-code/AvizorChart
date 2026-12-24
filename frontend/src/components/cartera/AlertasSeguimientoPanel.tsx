@@ -2,337 +2,371 @@
 
 /**
  * AlertasSeguimientoPanel
- * Muestra todas las alertas activas (indicador + precio) en la página /cartera.
- * Las alertas de indicador vienen del localStorage del chart.
- * Las alertas de precio se leen del backend /api/alertas.
+ * =======================
+ * Alertas del usuario sobre los activos en seguimiento: por precio o por
+ * cualquier indicador del screener (RSI, MACD, Supertrend, ADX, estocástico…).
+ *
+ * Se guardan y se evalúan en el servidor, así que siguen vigilando con el
+ * navegador cerrado, y el aviso llega por correo y por Telegram a quien creó
+ * la alerta. Antes esto vivía en el navegador (solo saltaba con la página
+ * abierta) o en un archivo compartido sin dueño (todos los avisos acababan en
+ * el mismo Telegram).
  */
 
-import { Bell, BellOff, BellRing, Trash2, RefreshCw } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
-import { loadChartAlerts, saveChartAlerts } from "@/components/chart/chartAlertStore";
-import { ALERTS_CHANGED_EVENT, type ChartAlert } from "@/components/chart/chartAlertTypes";
-import { apiUrl } from "@/lib/marketApi";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  OPERADOR_LABELS,
+  alternarAlerta,
+  borrarAlerta,
+  crearAlerta,
+  fetchEventosAlertas,
+  fetchIndicadores,
+  fetchMisAlertas,
+  marcarEventosLeidos,
+  rearmarAlerta,
+  type EventoAlerta,
+  type IndicadorDisponible,
+  type MiAlerta,
+} from "@/lib/misAlertasApi";
 
-interface PriceAlerta {
-  id: string;
-  ticker: string;
-  condicion: string;
-  precio: number;
-  nota: string;
-  activa: boolean;
-  disparada: boolean;
-  created_at: string;
-  disparada_at: string | null;
-  notify_telegram: boolean;
-  notify_email: boolean;
-}
+const TIMEFRAMES = ["4H", "1D", "1S"] as const;
 
 export function AlertasSeguimientoPanel() {
-  const [indicatorAlerts, setIndicatorAlerts] = useState<ChartAlert[]>([]);
-  const [priceAlerts, setPriceAlerts] = useState<PriceAlerta[]>([]);
-  const [loadingPrice, setLoadingPrice] = useState(true);
+  const [alertas, setAlertas] = useState<MiAlerta[]>([]);
+  const [eventos, setEventos] = useState<EventoAlerta[]>([]);
+  const [sinLeer, setSinLeer] = useState(0);
+  const [indicadores, setIndicadores] = useState<IndicadorDisponible[]>([]);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [abriendoForm, setAbriendoForm] = useState(false);
 
-  // ─── Cargar alertas de indicador desde localStorage ───────────────────────
-  useEffect(() => {
-    setIndicatorAlerts(loadChartAlerts());
-    function onChanged() {
-      setIndicatorAlerts(loadChartAlerts());
-    }
-    window.addEventListener(ALERTS_CHANGED_EVENT, onChanged);
-    window.addEventListener("storage", onChanged);
-    return () => {
-      window.removeEventListener(ALERTS_CHANGED_EVENT, onChanged);
-      window.removeEventListener("storage", onChanged);
-    };
-  }, []);
+  // Formulario de alta
+  const [ticker, setTicker] = useState("");
+  const [timeframe, setTimeframe] = useState<string>("1D");
+  const [campo, setCampo] = useState("precio");
+  const [operador, setOperador] = useState("mayor_que");
+  const [valor, setValor] = useState("");
+  const [valorTexto, setValorTexto] = useState("");
+  const [nota, setNota] = useState("");
+  const [porCorreo, setPorCorreo] = useState(true);
+  const [porTelegram, setPorTelegram] = useState(true);
+  const [repetir, setRepetir] = useState(false);
+  const [guardando, setGuardando] = useState(false);
 
-  // ─── Cargar alertas de precio desde el backend ────────────────────────────
-  const fetchPriceAlerts = useCallback(async () => {
-    setLoadingPrice(true);
+  const indicadorActual = useMemo(
+    () => indicadores.find((i) => i.campo === campo),
+    [indicadores, campo],
+  );
+  const esTexto = indicadorActual?.tipo === "texto";
+
+  const recargar = useCallback(async () => {
     try {
-      const res = await fetch(apiUrl("/api/alertas"));
-      if (res.ok) {
-        const data = (await res.json()) as PriceAlerta[];
-        setPriceAlerts(data);
-      }
-    } catch {
-      /* sin backend */
+      setError(null);
+      const [a, e] = await Promise.all([fetchMisAlertas(), fetchEventosAlertas(30)]);
+      setAlertas(a.alertas);
+      setEventos(e.eventos);
+      setSinLeer(e.sin_leer);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudieron cargar las alertas");
     } finally {
-      setLoadingPrice(false);
+      setCargando(false);
     }
   }, []);
 
   useEffect(() => {
-    void fetchPriceAlerts();
-  }, [fetchPriceAlerts]);
+    fetchIndicadores()
+      .then((d) => setIndicadores(d.indicadores))
+      .catch(() => setIndicadores([]));
+    recargar();
+    const iv = setInterval(recargar, 60_000);
+    return () => clearInterval(iv);
+  }, [recargar]);
 
-  // ─── Acciones ─────────────────────────────────────────────────────────────
-  function toggleIndicatorAlert(id: string) {
-    const updated = loadChartAlerts().map((a) =>
-      a.id === id ? { ...a, enabled: !a.enabled } : a,
-    );
-    saveChartAlerts(updated);
-    setIndicatorAlerts(updated);
+  // Al cambiar de indicador, ajustar el operador a uno válido para su tipo.
+  useEffect(() => {
+    if (!indicadorActual) return;
+    const validos = indicadorActual.tipo === "texto"
+      ? ["igual_a", "cambia_a"]
+      : ["mayor_que", "menor_que", "cruza_arriba", "cruza_abajo"];
+    if (!validos.includes(operador)) setOperador(validos[0]);
+  }, [indicadorActual, operador]);
+
+  async function onCrear() {
+    if (!ticker.trim()) {
+      setError("Escribe el ticker del activo");
+      return;
+    }
+    setGuardando(true);
+    try {
+      setError(null);
+      await crearAlerta({
+        ticker: ticker.trim().toUpperCase(),
+        timeframe,
+        campo,
+        operador,
+        valor: esTexto ? null : Number(valor),
+        valor_texto: esTexto ? valorTexto.trim() : null,
+        nota: nota.trim() || null,
+        notify_email: porCorreo,
+        notify_telegram: porTelegram,
+        repetir,
+      });
+      setTicker(""); setValor(""); setValorTexto(""); setNota("");
+      setAbriendoForm(false);
+      await recargar();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo crear la alerta");
+    } finally {
+      setGuardando(false);
+    }
   }
 
-  function deleteIndicatorAlert(id: string) {
-    const updated = loadChartAlerts().filter((a) => a.id !== id);
-    saveChartAlerts(updated);
-    setIndicatorAlerts(updated);
+  async function onAccion(fn: () => Promise<unknown>) {
+    try {
+      await fn();
+      await recargar();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Acción fallida");
+    }
   }
 
-  async function deletePriceAlert(id: string) {
-    await fetch(apiUrl(`/api/alertas/${id}`), { method: "DELETE" });
-    void fetchPriceAlerts();
+  async function onVerEventos() {
+    if (sinLeer > 0) {
+      await marcarEventosLeidos().catch(() => {});
+      setSinLeer(0);
+    }
   }
-
-  async function resetPriceAlert(id: string) {
-    await fetch(apiUrl(`/api/alertas/${id}/reset`), { method: "POST" });
-    void fetchPriceAlerts();
-  }
-
-  async function togglePriceAlert(id: string) {
-    await fetch(apiUrl(`/api/alertas/${id}/toggle`), { method: "PATCH" });
-    void fetchPriceAlerts();
-  }
-
-  const totalActive = indicatorAlerts.filter((a) => a.enabled).length +
-    priceAlerts.filter((a) => a.activa && !a.disparada).length;
-  const totalFired = indicatorAlerts.filter((a) => a.lastFiredBar).length +
-    priceAlerts.filter((a) => a.disparada).length;
 
   return (
-    <div className="space-y-5 p-4">
-      {/* Header */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Bell className="h-4 w-4 text-indigo-400" />
-          <h2 className="font-mono text-[12px] font-semibold uppercase tracking-widest text-[#2a2418]">
-            Alertas
-          </h2>
+    <section className="rounded-xl border border-[#ddd8c4]/60 bg-[var(--panel)]/40 p-4">
+      <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-bold text-[#2a2418]">Alertas de seguimiento</h3>
+          <p className="text-[11px] text-zinc-500">
+            Vigiladas en el servidor: avisan aunque cierres el navegador.
+          </p>
         </div>
-        <div className="flex items-center gap-2">
-          {totalActive > 0 && (
-            <span className="rounded-full bg-indigo-500/20 px-2 py-0.5 font-mono text-[10px] text-indigo-700">
-              {totalActive} activa{totalActive !== 1 ? "s" : ""}
-            </span>
-          )}
-          {totalFired > 0 && (
-            <span className="rounded-full bg-amber-500/20 px-2 py-0.5 font-mono text-[10px] text-amber-700">
-              {totalFired} disparada{totalFired !== 1 ? "s" : ""}
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={() => void fetchPriceAlerts()}
-            className="inline-flex h-7 items-center gap-1 rounded border border-[#ddd8c4]/60 px-2 font-mono text-[10px] text-[#8a7a60] hover:text-[#2a2418]"
-          >
-            <RefreshCw className="h-3 w-3" />
-          </button>
-        </div>
-      </div>
+        <button
+          type="button"
+          onClick={() => setAbriendoForm((v) => !v)}
+          className="rounded-md border border-blue-500/50 bg-blue-50 px-3 py-1.5 text-[11px] font-bold text-blue-700 transition hover:bg-blue-100"
+        >
+          {abriendoForm ? "Cancelar" : "+ Nueva alerta"}
+        </button>
+      </header>
 
-      {/* Sin alertas */}
-      {indicatorAlerts.length === 0 && priceAlerts.length === 0 && !loadingPrice && (
-        <p className="rounded-md bg-[var(--panel)]/50 px-3 py-4 text-center font-mono text-[11px] text-zinc-500">
-          No hay alertas configuradas. Crea alertas desde el gráfico con el panel de alertas.
+      {error && (
+        <p className="mb-3 rounded-lg border border-red-500/30 bg-red-900/5 px-3 py-2 text-[11px] text-red-400">
+          {error}
         </p>
       )}
 
-      {/* ─── Alertas de precio (backend) ─────────────────────────────────────── */}
-      {priceAlerts.length > 0 && (
-        <section>
-          <p className="mb-2 font-mono text-[10px] uppercase tracking-widest text-zinc-500">
-            Alertas de precio
-          </p>
-          <div className="space-y-1.5">
-            {priceAlerts.map((a) => (
-              <div
-                key={a.id}
-                className={[
-                  "flex items-center gap-2 rounded-md border px-3 py-2",
-                  a.disparada
-                    ? "border-amber-500/30 bg-amber-500/8"
-                    : a.activa
-                      ? "border-indigo-500/30 bg-[var(--background)]/60"
-                      : "border-[#ddd8c4]/40 bg-[var(--panel)]/30 opacity-60",
-                ].join(" ")}
+      {/* ── Alta de alerta ── */}
+      {abriendoForm && (
+        <div className="mb-4 rounded-lg border border-[#ddd8c4]/70 bg-[var(--background)]/40 p-3">
+          <div className="grid grid-cols-2 gap-2 text-[11px]">
+            <label className="flex flex-col gap-1">
+              <span className="text-[10px] text-zinc-500">Activo</span>
+              <input
+                value={ticker}
+                onChange={(e) => setTicker(e.target.value.toUpperCase())}
+                placeholder="AAPL, BTC-USD, EURUSD=X…"
+                className="rounded-md border border-[#ddd8c4] bg-[var(--background)] px-2 py-1.5 font-mono"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-[10px] text-zinc-500">Temporalidad</span>
+              <select
+                value={timeframe}
+                onChange={(e) => setTimeframe(e.target.value)}
+                className="rounded-md border border-[#ddd8c4] bg-[var(--background)] px-2 py-1.5"
               >
-                {/* Icono estado */}
-                <div className="shrink-0">
-                  {a.disparada ? (
-                    <BellRing className="h-3.5 w-3.5 text-amber-400" />
-                  ) : a.activa ? (
-                    <Bell className="h-3.5 w-3.5 text-indigo-400" />
-                  ) : (
-                    <BellOff className="h-3.5 w-3.5 text-zinc-600" />
-                  )}
-                </div>
+                {TIMEFRAMES.map((t) => <option key={t} value={t}>{t}</option>)}
+              </select>
+            </label>
 
-                {/* Info */}
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-baseline gap-1.5">
-                    <span className="font-mono text-[11px] font-semibold text-[#2a2418]">
-                      {a.ticker}
-                    </span>
-                    <span className="font-mono text-[10px] text-[#8a7a60]">
-                      {condicionLabel(a.condicion)} {a.precio.toFixed(a.precio >= 1 ? 2 : 4)}
-                    </span>
-                    <span className="rounded-sm bg-cyan-100 px-1 font-mono text-[9px] uppercase text-cyan-700">
-                      precio
-                    </span>
-                  </div>
-                  {a.nota && (
-                    <p className="truncate font-mono text-[10px] text-zinc-500">{a.nota}</p>
-                  )}
-                  {a.disparada && a.disparada_at && (
-                    <p className="font-mono text-[9px] text-amber-700">
-                      Disparada {new Date(a.disparada_at).toLocaleString("es")}
-                    </p>
-                  )}
-                </div>
+            <label className="flex flex-col gap-1">
+              <span className="text-[10px] text-zinc-500">Qué vigilar</span>
+              <select
+                value={campo}
+                onChange={(e) => setCampo(e.target.value)}
+                className="rounded-md border border-[#ddd8c4] bg-[var(--background)] px-2 py-1.5"
+              >
+                {indicadores.map((i) => (
+                  <option key={i.campo} value={i.campo}>{i.label}</option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-[10px] text-zinc-500">Condición</span>
+              <select
+                value={operador}
+                onChange={(e) => setOperador(e.target.value)}
+                className="rounded-md border border-[#ddd8c4] bg-[var(--background)] px-2 py-1.5"
+              >
+                {(esTexto
+                  ? ["igual_a", "cambia_a"]
+                  : ["mayor_que", "menor_que", "cruza_arriba", "cruza_abajo"]
+                ).map((op) => (
+                  <option key={op} value={op}>{OPERADOR_LABELS[op]}</option>
+                ))}
+              </select>
+            </label>
 
-                {/* Canales */}
-                <div className="flex shrink-0 gap-1 font-mono text-[9px] text-zinc-500">
-                  {a.notify_telegram && <span>TG</span>}
-                  {a.notify_email && <span>✉</span>}
-                </div>
+            <label className="col-span-2 flex flex-col gap-1">
+              <span className="text-[10px] text-zinc-500">
+                {esTexto ? "Estado (ej. alcista, bajista, BUY…)" : "Valor"}
+              </span>
+              {esTexto ? (
+                <input
+                  value={valorTexto}
+                  onChange={(e) => setValorTexto(e.target.value)}
+                  placeholder="alcista"
+                  className="rounded-md border border-[#ddd8c4] bg-[var(--background)] px-2 py-1.5 font-mono"
+                />
+              ) : (
+                <input
+                  type="number"
+                  step="any"
+                  value={valor}
+                  onChange={(e) => setValor(e.target.value)}
+                  placeholder="70"
+                  className="rounded-md border border-[#ddd8c4] bg-[var(--background)] px-2 py-1.5 font-mono"
+                />
+              )}
+            </label>
 
-                {/* Acciones */}
-                <div className="flex shrink-0 items-center gap-1">
-                  {a.disparada && (
-                    <button
-                      type="button"
-                      onClick={() => void resetPriceAlert(a.id)}
-                      title="Reactivar"
-                      className="rounded p-1 text-zinc-500 hover:text-amber-700"
-                    >
-                      <RefreshCw className="h-3 w-3" />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => void togglePriceAlert(a.id)}
-                    title={a.activa ? "Pausar" : "Activar"}
-                    className="rounded p-1 text-zinc-500 hover:text-indigo-700"
-                  >
-                    {a.activa ? <BellOff className="h-3 w-3" /> : <Bell className="h-3 w-3" />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void deletePriceAlert(a.id)}
-                    title="Eliminar"
-                    className="rounded p-1 text-zinc-600 hover:text-rose-400"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </button>
-                </div>
-              </div>
-            ))}
+            <label className="col-span-2 flex flex-col gap-1">
+              <span className="text-[10px] text-zinc-500">Nota (opcional)</span>
+              <input
+                value={nota}
+                onChange={(e) => setNota(e.target.value)}
+                placeholder="Para qué la pusiste"
+                className="rounded-md border border-[#ddd8c4] bg-[var(--background)] px-2 py-1.5"
+              />
+            </label>
           </div>
-        </section>
+
+          <div className="mt-3 flex flex-wrap items-center gap-3 text-[11px] text-zinc-600">
+            <label className="flex items-center gap-1.5">
+              <input type="checkbox" checked={porCorreo} onChange={(e) => setPorCorreo(e.target.checked)} />
+              Avisar por correo
+            </label>
+            <label className="flex items-center gap-1.5">
+              <input type="checkbox" checked={porTelegram} onChange={(e) => setPorTelegram(e.target.checked)} />
+              Avisar por Telegram
+            </label>
+            <label className="flex items-center gap-1.5">
+              <input type="checkbox" checked={repetir} onChange={(e) => setRepetir(e.target.checked)} />
+              Repetir (no desactivar tras avisar)
+            </label>
+          </div>
+
+          <button
+            type="button"
+            onClick={onCrear}
+            disabled={guardando}
+            className="mt-3 rounded-md border border-blue-500/50 bg-blue-50 px-4 py-1.5 text-[11px] font-bold text-blue-700 transition hover:bg-blue-100 disabled:opacity-50"
+          >
+            {guardando ? "Guardando…" : "Crear alerta"}
+          </button>
+          <p className="mt-2 text-[10px] text-zinc-500">
+            Para recibir avisos en Telegram tienes que vincular tu cuenta una vez, desde tu perfil.
+          </p>
+        </div>
       )}
 
-      {/* ─── Alertas de indicador (chart localStorage) ───────────────────────── */}
-      {indicatorAlerts.length > 0 && (
-        <section>
-          <p className="mb-2 font-mono text-[10px] uppercase tracking-widest text-zinc-500">
-            Alertas de indicador
-          </p>
-          <div className="space-y-1.5">
-            {indicatorAlerts.map((a) => (
-              <div
-                key={a.id}
-                className={[
-                  "flex items-center gap-2 rounded-md border px-3 py-2",
-                  a.lastFiredBar
-                    ? "border-amber-500/30 bg-amber-500/8"
-                    : a.enabled
-                      ? "border-indigo-500/30 bg-[var(--background)]/60"
-                      : "border-[#ddd8c4]/40 bg-[var(--panel)]/30 opacity-60",
-                ].join(" ")}
-              >
-                {/* Icono */}
-                <div className="shrink-0">
-                  {a.lastFiredBar ? (
-                    <BellRing className="h-3.5 w-3.5 text-amber-400" />
-                  ) : a.enabled ? (
-                    <Bell className="h-3.5 w-3.5 text-indigo-400" />
-                  ) : (
-                    <BellOff className="h-3.5 w-3.5 text-zinc-600" />
-                  )}
-                </div>
-
-                {/* Info */}
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-baseline gap-1.5 flex-wrap">
-                    <span className="font-mono text-[11px] font-semibold text-[#2a2418]">
-                      {a.ticker}
-                    </span>
-                    <span className="font-mono text-[10px] text-[#8a7a60]">
-                      {a.interval}
-                    </span>
-                    <span className={[
-                      "rounded-sm px-1 font-mono text-[9px] uppercase",
-                      a.side === "buy" ? "bg-teal-900/40 text-teal-400" : "bg-rose-900/40 text-rose-400",
-                    ].join(" ")}>
-                      {a.side === "buy" ? "compra" : "venta"}
-                    </span>
-                    <span className="rounded-sm bg-purple-900/40 px-1 font-mono text-[9px] uppercase text-purple-400">
-                      indicador
-                    </span>
-                  </div>
-                  <p className="truncate font-mono text-[10px] text-[#8a7a60]">
-                    {a.indicatorLabel} · {a.conditionLabel}
-                  </p>
-                  {a.lastFiredBar && (
-                    <p className="font-mono text-[9px] text-amber-700">
-                      Disparada en vela {new Date(a.lastFiredBar * 1000).toLocaleString("es")}
-                    </p>
-                  )}
-                </div>
-
-                {/* Canales */}
-                <div className="flex shrink-0 gap-1 font-mono text-[9px] text-zinc-500">
-                  {a.channels.includes("screen") && <span>🖥</span>}
-                  {a.channels.includes("telegram") && <span>TG</span>}
-                  {a.channels.includes("email") && <span>✉</span>}
-                </div>
-
-                {/* Acciones */}
-                <div className="flex shrink-0 items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => toggleIndicatorAlert(a.id)}
-                    title={a.enabled ? "Pausar" : "Activar"}
-                    className="rounded p-1 text-zinc-500 hover:text-indigo-700"
-                  >
-                    {a.enabled ? <BellOff className="h-3 w-3" /> : <Bell className="h-3 w-3" />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => deleteIndicatorAlert(a.id)}
-                    title="Eliminar"
-                    className="rounded p-1 text-zinc-600 hover:text-rose-400"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </button>
-                </div>
+      {/* ── Alertas guardadas ── */}
+      {cargando ? (
+        <div className="space-y-2">
+          {[...Array(3)].map((_, i) => (
+            <div key={i} className="h-10 animate-pulse rounded-lg bg-[var(--panel)]" />
+          ))}
+        </div>
+      ) : alertas.length === 0 ? (
+        <p className="rounded-lg border border-[#ddd8c4]/50 bg-[var(--background)]/30 px-3 py-4 text-center text-[11px] text-zinc-500">
+          Todavía no tienes alertas. Crea una para que el servidor vigile por ti.
+        </p>
+      ) : (
+        <ul className="space-y-1.5">
+          {alertas.map((a) => (
+            <li
+              key={a.id}
+              className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-[11px] ${
+                a.disparada
+                  ? "border-emerald-500/30 bg-emerald-900/5"
+                  : a.activa
+                    ? "border-[#ddd8c4]/60 bg-[var(--background)]/30"
+                    : "border-[#ddd8c4]/40 bg-[var(--background)]/10 opacity-60"
+              }`}
+            >
+              <div className="min-w-0 flex-1">
+                <span className="font-mono font-bold text-[#2a2418]">{a.ticker}</span>
+                <span className="ml-1.5 text-[10px] text-zinc-500">{a.timeframe}</span>
+                <span className="ml-2 text-[#8a7a60]">{a.descripcion}</span>
+                {a.disparada && a.disparada_at && (
+                  <span className="ml-2 text-emerald-500">
+                    ✓ disparada {new Date(a.disparada_at).toLocaleString("es-ES")}
+                  </span>
+                )}
+                {a.nota && <p className="text-[10px] text-zinc-500">📝 {a.nota}</p>}
               </div>
-            ))}
-          </div>
-        </section>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <span className="text-[10px] text-zinc-500">
+                  {a.notify_email && "✉"} {a.notify_telegram && "✈"}
+                </span>
+                {a.disparada && (
+                  <button
+                    type="button"
+                    onClick={() => onAccion(() => rearmarAlerta(a.id))}
+                    className="rounded border border-[#ddd8c4] px-2 py-0.5 text-[10px] text-[#8a7a60] hover:border-blue-500/40"
+                  >
+                    Rearmar
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onAccion(() => alternarAlerta(a.id))}
+                  className="rounded border border-[#ddd8c4] px-2 py-0.5 text-[10px] text-[#8a7a60] hover:border-blue-500/40"
+                >
+                  {a.activa ? "Pausar" : "Activar"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onAccion(() => borrarAlerta(a.id))}
+                  className="rounded border border-red-500/30 px-2 py-0.5 text-[10px] text-red-400 hover:border-red-500/60"
+                >
+                  Borrar
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
-    </div>
+
+      {/* ── Historial de disparos ── */}
+      {eventos.length > 0 && (
+        <details className="mt-4 rounded-lg border border-[#ddd8c4]/60 bg-[var(--background)]/20 px-3 py-2" onToggle={onVerEventos}>
+          <summary className="cursor-pointer list-none text-[11px] font-semibold text-zinc-500">
+            Historial de avisos ({eventos.length})
+            {sinLeer > 0 && (
+              <span className="ml-2 rounded-full bg-emerald-600/20 px-2 py-0.5 text-[10px] text-emerald-500">
+                {sinLeer} sin leer
+              </span>
+            )}
+          </summary>
+          <ul className="mt-2 space-y-1">
+            {eventos.map((e) => (
+              <li key={e.id} className="flex items-start justify-between gap-2 text-[10px] text-zinc-500">
+                <span className="min-w-0 flex-1">{e.mensaje}</span>
+                <span className="shrink-0 tabular-nums">
+                  {new Date(e.creado_at).toLocaleString("es-ES")}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
   );
-}
-
-function condicionLabel(cond: string): string {
-  switch (cond) {
-    case "above": return "precio >";
-    case "below": return "precio <";
-    case "cross_up": return "cruza ↑";
-    case "cross_down": return "cruza ↓";
-    default: return cond;
-  }
 }

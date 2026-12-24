@@ -427,6 +427,13 @@ async def _screener_mvp_startup() -> None:
     # Inicializar tabla de errores (Panel de Administrador -> Errores)
     init_error_db()
 
+    # Alertas de usuario: se evalúan en el servidor para que funcionen con el
+    # navegador cerrado, y el aviso llega a quien creó la alerta.
+    from routers.user_alerts import iniciar_evaluador
+    from routers.telegram_link import iniciar_sondeo
+    iniciar_evaluador()
+    iniciar_sondeo()
+
     # Primer health check inmediato (sin bloquear startup)
     asyncio.create_task(run_health_checks())
 
@@ -931,10 +938,14 @@ from routers.auth import router as auth_router
 from routers.suscripcion import router as suscripcion_router
 from routers.cartera import router as cartera_router
 from routers.user_data import router as user_data_router
+from routers.user_alerts import router as user_alerts_router
+from routers.telegram_link import router as telegram_link_router
 app.include_router(auth_router)
 app.include_router(suscripcion_router)
 app.include_router(cartera_router)
 app.include_router(user_data_router)
+app.include_router(user_alerts_router)
+app.include_router(telegram_link_router)
 
 
 if __name__ == "__main__":
