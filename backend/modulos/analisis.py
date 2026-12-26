@@ -406,3 +406,346 @@ def estimar_dias_hasta_ruptura(distancia_pct: float, atr_pct: float, factor_comp
     if dias <= 8:
         return "una semana"
     return "más de una semana"
+
+
+# =============================================================================
+#  MAPA DE NIVELES Y PLAN OPERATIVO
+# =============================================================================
+#  Por qué existe esto
+#  ───────────────────
+#  Hasta ahora la Mesa decidía así:
+#
+#      sl  = precio_actual - 1.5 * ATR
+#      tp1 = precio_actual + 2.0 * ATR
+#
+#  Es decir: la entrada era SIEMPRE el precio de ahora mismo, y el stop y el
+#  objetivo eran dos distancias fijas medidas desde ahí. Daba igual que el
+#  activo acabara de romper y se hubiera ido tres ATR (entrabas tarde, en el
+#  peor sitio), que estuviera a punto de romper (entrabas antes de que pasara
+#  nada), o que el soporte real estuviera justo debajo de donde se ponía el
+#  stop (te barría el ruido).
+#
+#  Lo más sangrante: el análisis YA calculaba soportes, resistencias, patrones
+#  y tipo de setup, y no usaba nada de eso para decidir dónde entrar. Decía
+#  "orden STOP" en la modalidad y luego te daba una entrada a precio de mercado.
+#
+#  Aquí se arregla: la entrada sale de la estructura del activo, el stop se pone
+#  DETRÁS de la estructura que invalidaría la idea, y el objetivo en el siguiente
+#  nivel donde es razonable que el precio se pare. Y cuando no hay un sitio
+#  sensato para entrar, no se inventa: se dice que toca esperar.
+# =============================================================================
+
+def mapa_de_niveles(df: pd.DataFrame, atr: float, ventana: int = 150,
+                    separacion: int = 3, tolerancia_atr: float = 0.6) -> dict:
+    """
+    Niveles reales del activo: dónde se ha girado el precio de verdad.
+
+    A diferencia de detectar_niveles (que solo mira cierres y devuelve el ÚLTIMO
+    máximo y mínimo), aquí se usan máximos y mínimos de cada vela, se recogen
+    todos los giros de la ventana, se agrupan los que están pegados y se cuenta
+    cuántas veces ha reaccionado el precio en cada uno. Un nivel tocado cuatro
+    veces no vale lo mismo que uno tocado una.
+
+    Devuelve {"resistencias": [...], "soportes": [...]} ordenados por cercanía
+    al precio actual. Cada nivel: {"precio", "toques", "antiguedad"}.
+    """
+    vacio = {"resistencias": [], "soportes": []}
+    if df is None or len(df) < 20 or atr is None or atr <= 0:
+        return vacio
+
+    d = df.tail(ventana)
+    altos = d["High"].values.astype(float)
+    bajos = d["Low"].values.astype(float)
+    p_act = float(d["Close"].values[-1])
+    n = len(d)
+    if n < 20:
+        return vacio
+
+    try:
+        picos, _ = find_peaks(altos, distance=separacion)
+        valles, _ = find_peaks(-bajos, distance=separacion)
+    except Exception:
+        return vacio
+
+    tol = tolerancia_atr * atr
+
+    def agrupar(indices, serie):
+        """Junta los giros que están a menos de 'tol' y cuenta los toques."""
+        if len(indices) == 0:
+            return []
+        crudos = sorted(((float(serie[i]), int(i)) for i in indices), key=lambda x: x[0])
+        grupos = []
+        actual = [crudos[0]]
+        for precio, idx in crudos[1:]:
+            if precio - actual[-1][0] <= tol:
+                actual.append((precio, idx))
+            else:
+                grupos.append(actual)
+                actual = [(precio, idx)]
+        grupos.append(actual)
+
+        niveles = []
+        for g in grupos:
+            precios = [x[0] for x in g]
+            ultimo_idx = max(x[1] for x in g)
+            nivel = float(np.mean(precios))
+            # Toques reales: velas cuyo rango llegó a rozar el nivel.
+            toques = int(np.sum((bajos <= nivel + tol) & (altos >= nivel - tol)))
+            niveles.append({
+                "precio": nivel,
+                "toques": max(len(g), min(toques, 20)),
+                "antiguedad": int(n - 1 - ultimo_idx),   # velas desde el último toque
+            })
+        return niveles
+
+    todos = agrupar(picos, altos) + agrupar(valles, bajos)
+
+    resistencias = sorted((x for x in todos if x["precio"] > p_act + tol * 0.25),
+                          key=lambda x: x["precio"])
+    soportes = sorted((x for x in todos if x["precio"] < p_act - tol * 0.25),
+                      key=lambda x: -x["precio"])
+
+    return {"resistencias": resistencias[:6], "soportes": soportes[:6]}
+
+
+def _nivel_mas_cercano(niveles: list, referencia: float, por_encima: bool,
+                       minimo_distancia: float = 0.0):
+    """Primer nivel por encima (o por debajo) de la referencia."""
+    for n in niveles:
+        if por_encima and n["precio"] >= referencia + minimo_distancia:
+            return n
+        if not por_encima and n["precio"] <= referencia - minimo_distancia:
+            return n
+    return None
+
+
+def construir_plan_operativo(
+    *,
+    precio: float,
+    accion: str,
+    atr: float,
+    tipo_setup: str,
+    nivel_clave: float | None,
+    niveles: dict,
+    patron: str = "",
+    decimales: int = 2,
+    entrada_fijada: float | None = None,
+) -> dict:
+    """
+    Dónde entrar, dónde poner el stop y dónde recoger — según la estructura del
+    activo, no según dónde esté el precio en este instante.
+
+    La entrada depende de EN QUÉ MOMENTO está el movimiento:
+
+      · ruptura_fresca, aún pegado al nivel  → MERCADO. Está rompiendo ahora.
+      · ruptura_fresca, ya se ha ido lejos   → LIMIT en el retroceso al nivel
+                                               roto. Perseguir el precio es la
+                                               forma más cara de entrar.
+      · inminente (a punto de romper)        → STOP justo al otro lado del nivel.
+                                               Se entra si rompe de verdad, no
+                                               porque parezca que va a romper.
+      · patron_listo                         → LIMIT en el borde del patrón.
+      · vigilar                              → NO HAY ENTRADA. Y se dice.
+
+    El stop va detrás del nivel que invalidaría la idea, con un colchón para el
+    ruido; nunca a una distancia fija del precio. Si la estructura obliga a un
+    stop tan lejos que la operación deja de tener sentido, se marca como no
+    operable en vez de recortarlo para que "quepa".
+
+    Devuelve siempre las mismas claves, con entrada/sl/tp a None cuando no hay
+    plan, para que nadie se encuentre un número inventado.
+    """
+    def r(v):
+        return None if v is None else round(float(v), decimales)
+
+    plan = {
+        "operable": False,
+        "modalidad": "ESPERAR",
+        "entrada": None,
+        "sl": None,
+        "tp1": None,
+        "tp2": None,
+        "ratio_rb": None,
+        "invalidacion": None,
+        "riesgo_atr": None,
+        "motivo": "",
+        "aviso": None,
+    }
+
+    if not precio or precio <= 0 or not atr or atr <= 0:
+        plan["motivo"] = "sin precio o sin ATR fiables: no se puede plantear nada"
+        return plan
+
+    es_compra = str(accion).upper() in ("BUY", "COMPRA", "LARGO")
+    resistencias = (niveles or {}).get("resistencias") or []
+    soportes = (niveles or {}).get("soportes") or []
+
+    # ── 1. Dónde entrar ──────────────────────────────────────────────────────
+    entrada = None
+    modalidad = "ESPERAR"
+    motivo = ""
+    invalidacion = None
+
+    # El buscador de acciones ya calcula su propia zona de entrada (soporte más
+    # cercano, media de 20 o 50, retroceso al nivel roto). Cuando viene dada, no
+    # se recalcula: se le pone el stop y los objetivos sobre la estructura, que
+    # es lo que allí faltaba. Así hay una sola lógica de riesgo en todo el sitio.
+    if entrada_fijada is not None and entrada_fijada > 0:
+        entrada = float(entrada_fijada)
+        if tipo_setup == "inminente":
+            modalidad = "STOP"
+            invalidacion = (nivel_clave - 0.8 * atr) if (nivel_clave and es_compra) else \
+                           ((nivel_clave + 0.8 * atr) if nivel_clave else None)
+            motivo = (f"aún no ha roto {r(nivel_clave)}: la orden espera al otro lado "
+                      f"para entrar solo si rompe de verdad")
+        elif abs(entrada - precio) <= 0.1 * atr:
+            modalidad = "MERCADO"
+            motivo = "la zona de entrada coincide con el precio actual"
+        else:
+            modalidad = "LIMIT"
+            distancia = abs(precio - entrada) / atr
+            motivo = (f"se espera un retroceso de {distancia:.1f} ATR hasta {r(entrada)}, "
+                      f"en vez de entrar al precio de ahora")
+
+    elif tipo_setup == "ruptura_fresca" and nivel_clave:
+        recorrido = (precio - nivel_clave) if es_compra else (nivel_clave - precio)
+        if recorrido <= 0.5 * atr:
+            entrada, modalidad = precio, "MERCADO"
+            motivo = (f"acaba de romper el nivel {r(nivel_clave)} y sigue pegado a él "
+                      f"({recorrido / atr:.2f} ATR): entrar aquí es entrar en la ruptura, no detrás")
+        else:
+            # Perseguir una ruptura ya extendida es pagar de más y poner el stop
+            # absurdamente lejos. Se espera el retroceso al nivel roto, que es
+            # donde la ruptura se confirma o se cae.
+            entrada = nivel_clave + (0.10 * atr if es_compra else -0.10 * atr)
+            modalidad = "LIMIT"
+            motivo = (f"ya ha roto y se ha ido {recorrido / atr:.1f} ATR del nivel {r(nivel_clave)}. "
+                      f"Entrar al precio de ahora es llegar tarde: se espera el retroceso al nivel roto, "
+                      f"que es donde la ruptura se confirma")
+            invalidacion = nivel_clave - (0.6 * atr if es_compra else -0.6 * atr)
+
+    elif tipo_setup == "inminente" and nivel_clave:
+        # Todavía no ha pasado nada. Se deja la orden al otro lado del nivel
+        # para entrar solo si rompe de verdad.
+        entrada = nivel_clave + (0.15 * atr if es_compra else -0.15 * atr)
+        modalidad = "STOP"
+        motivo = (f"está comprimido justo debajo de {r(nivel_clave)} pero aún no ha roto. "
+                  f"La orden se deja al otro lado: si rompe, entras; si no rompe, no entras")
+        invalidacion = nivel_clave - (0.8 * atr if es_compra else -0.8 * atr)
+
+    elif tipo_setup == "patron_listo":
+        # Comprar el retroceso dentro del patrón, no el medio del rango.
+        borde = _nivel_mas_cercano(soportes if es_compra else resistencias,
+                                   precio, por_encima=not es_compra)
+        if borde and abs(precio - borde["precio"]) <= 3.0 * atr:
+            entrada = borde["precio"] + (0.10 * atr if es_compra else -0.10 * atr)
+            modalidad = "LIMIT"
+            motivo = (f"patrón {patron or 'en formación'}: se entra en el borde "
+                      f"({r(borde['precio'])}, {borde['toques']} toques), no a mitad de rango")
+            invalidacion = borde["precio"] - (0.8 * atr if es_compra else -0.8 * atr)
+        else:
+            plan["motivo"] = ("hay patrón pero el borde está demasiado lejos para plantear "
+                              "una entrada con riesgo sano: toca esperar al retroceso")
+            return plan
+    else:
+        plan["motivo"] = ("no hay nada que operar todavía: ni ruptura, ni compresión junto a un "
+                          "nivel, ni patrón aprovechable. La Mesa no propone entrada")
+        return plan
+
+    if entrada is None or entrada <= 0:
+        plan["motivo"] = "no se pudo situar una entrada con sentido sobre la estructura"
+        return plan
+
+    # ── 2. Stop: detrás de la estructura que mata la idea ────────────────────
+    if modalidad == "STOP":
+        # Si rompe y se vuelve para dentro del rango, la ruptura era falsa.
+        base = nivel_clave
+    else:
+        apoyo = _nivel_mas_cercano(soportes if es_compra else resistencias,
+                                   entrada, por_encima=not es_compra,
+                                   minimo_distancia=0.2 * atr)
+        base = apoyo["precio"] if apoyo else (nivel_clave if nivel_clave else None)
+
+    if base is None:
+        # Sin estructura detrás no hay stop estructural posible. Se dice, no se
+        # disimula con una distancia fija.
+        sl = entrada - 1.5 * atr if es_compra else entrada + 1.5 * atr
+        plan["aviso"] = ("no hay soporte/resistencia claro detrás de la entrada: el stop es por "
+                         "volatilidad (1,5 ATR), no estructural. Menos fiable de lo normal")
+    else:
+        colchon = 0.5 * atr
+        sl = (base - colchon) if es_compra else (base + colchon)
+
+    # Suelo: un stop demasiado pegado lo barre el ruido normal del activo.
+    distancia_minima = 0.8 * atr
+    if es_compra and entrada - sl < distancia_minima:
+        sl = entrada - distancia_minima
+    if not es_compra and sl - entrada < distancia_minima:
+        sl = entrada + distancia_minima
+
+    riesgo = abs(entrada - sl)
+    riesgo_atr = riesgo / atr if atr > 0 else 0
+
+    # Techo: si la estructura obliga a arriesgar más de 3 ATR, la operación no
+    # se puede dimensionar con un riesgo sano. No se recorta el stop para que
+    # "quepa": se descarta.
+    if riesgo_atr > 3.0:
+        plan["motivo"] = (f"el stop estructural queda a {riesgo_atr:.1f} ATR de la entrada: "
+                          f"demasiado lejos para arriesgar poco. Mejor esperar un retroceso "
+                          f"más cerca del nivel")
+        plan["riesgo_atr"] = round(riesgo_atr, 2)
+        return plan
+
+    # ── 3. Objetivos: el siguiente sitio donde es razonable que se pare ─────
+    candidatos = resistencias if es_compra else soportes
+    if es_compra:
+        siguientes = [n for n in candidatos if n["precio"] > entrada + riesgo]
+    else:
+        siguientes = [n for n in candidatos if n["precio"] < entrada - riesgo]
+
+    def objetivo(indice: int, erre_por_defecto: float):
+        if len(siguientes) > indice:
+            nivel = siguientes[indice]["precio"]
+            # Se recoge un poco antes del nivel: esperar a que lo toque exacto
+            # es regalar la parte en la que el precio suele girarse.
+            return nivel - 0.10 * atr if es_compra else nivel + 0.10 * atr
+        return (entrada + erre_por_defecto * riesgo) if es_compra \
+            else (entrada - erre_por_defecto * riesgo)
+
+    tp1 = objetivo(0, 2.0)
+    tp2 = objetivo(1, 3.5)
+
+    # Coherencia: el segundo objetivo SIEMPRE más lejos que el primero.
+    # Puede pasar que el primer objetivo salga de un nivel estructural lejano y
+    # el segundo, al no haber otro nivel, caiga en el 3,5R por defecto, que queda
+    # más cerca. Si se dejara así, el plan diría "recoge primero en lo lejos y
+    # después en lo cerca", que no tiene ningún sentido.
+    if es_compra and tp2 <= tp1:
+        tp2 = max(tp1 + riesgo, entrada + 3.5 * riesgo)
+    if not es_compra and tp2 >= tp1:
+        tp2 = min(tp1 - riesgo, entrada - 3.5 * riesgo)
+
+    ratio = abs(tp1 - entrada) / riesgo if riesgo > 0 else 0
+
+    # ── 4. ¿Compensa? ────────────────────────────────────────────────────────
+    if ratio < 1.2:
+        plan["motivo"] = (f"el primer nivel de resistencia está a solo {ratio:.1f} veces el riesgo: "
+                          f"no compensa. Se arriesga casi lo mismo que se puede ganar")
+        plan.update({"entrada": r(entrada), "sl": r(sl), "tp1": r(tp1),
+                     "ratio_rb": round(ratio, 2), "riesgo_atr": round(riesgo_atr, 2),
+                     "modalidad": modalidad})
+        return plan
+
+    plan.update({
+        "operable": True,
+        "modalidad": modalidad,
+        "entrada": r(entrada),
+        "sl": r(sl),
+        "tp1": r(tp1),
+        "tp2": r(tp2),
+        "ratio_rb": round(ratio, 2),
+        "invalidacion": r(invalidacion),
+        "riesgo_atr": round(riesgo_atr, 2),
+        "motivo": motivo,
+    })
+    return plan

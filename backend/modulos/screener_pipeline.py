@@ -28,7 +28,37 @@ from modulos.analisis import (
     detectar_niveles,
     detectar_patron_geometrico,
     estimar_dias_hasta_ruptura,
+    mapa_de_niveles,
+    construir_plan_operativo,
 )
+
+
+def _decimales(ticker: str, precio: float) -> int:
+    """
+    Decimales con sentido para cada activo. Redondear todo a 2 decimales deja
+    EURUSD en 1.17 cuando vale 1.16877: el stop y el objetivo se van al garete.
+    """
+    t = (ticker or "").upper().replace("/", "").replace("-", "").replace("_", "")
+    base = t.split(".")[0].split("=")[0]
+    if base.startswith("XAU"):
+        return 2
+    if base.startswith("XAG"):
+        return 3
+    if base.endswith("JPY") and len(base) >= 6:
+        return 3
+    if len(base) == 6 and base[:3].isalpha() and base[3:].isalpha():
+        return 5
+    try:
+        pr = abs(float(precio))
+    except (TypeError, ValueError):
+        return 2
+    if pr == 0:
+        return 2
+    if pr < 1:
+        return 5
+    if pr < 20:
+        return 4
+    return 2
 
 
 # ---------------------------------------------------------------------------
@@ -170,6 +200,8 @@ def analizar_dataframe(
     p_act = float(frame["Close"].iloc[-1])
     p_prev = float(frame["Close"].iloc[-2])
     cambio_pct = round((p_act - p_prev) / p_prev * 100, 2) if p_prev > 0 else 0.0
+    # Decimales propios del activo: 2 para acciones, 5 para divisas, 3 para yenes.
+    _dec = _decimales(ticker, p_act)
 
     # --- Medias móviles -------------------------------------------------------
     sma200_v  = _sma_val(frame["Close"], 200)
@@ -342,13 +374,13 @@ def analizar_dataframe(
             # Ya rompió → esperar throwback al nivel roto (antiguo techo = nuevo suelo)
             # Entrada = nivel_clave si está bajo precio, si no, 1.5×ATR de pullback
             if nivel_clave < p_act:
-                entrada = round(nivel_clave * 1.002, 2)   # ligeramente sobre el nivel roto
+                entrada = round(nivel_clave * 1.002, _dec)   # ligeramente sobre el nivel roto
             else:
-                entrada = round(p_act - atr_v * 1.5, 2)
+                entrada = round(p_act - atr_v * 1.5, _dec)
 
         elif tipo_setup == "inminente":
             # Aún no rompió → entrada en la ruptura del nivel (orden STOP)
-            entrada = round(nivel_clave + atr_v * 0.2, 2)
+            entrada = round(nivel_clave + atr_v * 0.2, _dec)
             # Esta es la ÚNICA vez que entrada puede estar sobre precio actual
 
         else:
@@ -368,29 +400,29 @@ def analizar_dataframe(
                 mejor = max(candidatos)
                 dist_pct = (p_act - mejor) / p_act * 100
                 if dist_pct <= 12:   # solo si no está demasiado lejos
-                    entrada = round(mejor, 2)
+                    entrada = round(mejor, _dec)
                 else:
-                    entrada = round(p_act - atr_v * 1.5, 2)
+                    entrada = round(p_act - atr_v * 1.5, _dec)
             else:
                 # Ningún nivel técnico claro → pullback de 1.5×ATR
-                entrada = round(p_act - atr_v * 1.5, 2)
+                entrada = round(p_act - atr_v * 1.5, _dec)
 
         # Garantía final: entrada debe estar al menos 0.8% por debajo del precio actual
         MIN_DIST = p_act * 0.008
         if tipo_setup != "inminente" and p_act - entrada < MIN_DIST:
-            entrada = round(p_act - atr_v * 1.0, 2)
+            entrada = round(p_act - atr_v * 1.0, _dec)
 
     else:  # SELL
         if tipo_setup == "ruptura_fresca":
             # Rompió soporte → throwback al nivel roto (antiguo suelo = nueva resistencia)
             if nivel_clave > p_act:
-                entrada = round(nivel_clave * 0.998, 2)
+                entrada = round(nivel_clave * 0.998, _dec)
             else:
-                entrada = round(p_act + atr_v * 1.5, 2)
+                entrada = round(p_act + atr_v * 1.5, _dec)
 
         elif tipo_setup == "inminente":
             # Ruptura bajista inminente (orden STOP)
-            entrada = round(nivel_clave - atr_v * 0.2, 2)
+            entrada = round(nivel_clave - atr_v * 0.2, _dec)
 
         else:
             candidatos = []
@@ -405,28 +437,46 @@ def analizar_dataframe(
                 mejor = min(candidatos)
                 dist_pct = (mejor - p_act) / p_act * 100
                 if dist_pct <= 12:
-                    entrada = round(mejor, 2)
+                    entrada = round(mejor, _dec)
                 else:
-                    entrada = round(p_act + atr_v * 1.5, 2)
+                    entrada = round(p_act + atr_v * 1.5, _dec)
             else:
-                entrada = round(p_act + atr_v * 1.5, 2)
+                entrada = round(p_act + atr_v * 1.5, _dec)
 
         # Garantía final: entrada debe estar al menos 0.8% por encima del precio actual
         MIN_DIST = p_act * 0.008
         if tipo_setup != "inminente" and entrada - p_act < MIN_DIST:
-            entrada = round(p_act + atr_v * 1.0, 2)
+            entrada = round(p_act + atr_v * 1.0, _dec)
 
-    # --- SL / TP estimados desde la zona de entrada (no desde p_act) --------
-    sl  = entrada - (atr_v * 1.5) if accion == "BUY" else entrada + (atr_v * 1.5)
-    tp1 = entrada + (atr_v * 2.0) if accion == "BUY" else entrada - (atr_v * 2.0)
-    tp2 = entrada + (atr_v * 3.5) if accion == "BUY" else entrada - (atr_v * 3.5)
-    # Ajustar TP1 al nivel clave si es más conservador
-    if accion == "BUY" and res > entrada and res < tp1:
-        tp1 = round(res * 0.995, 2)  # justo bajo la resistencia
-    elif accion == "SELL" and sop < entrada and sop > tp1:
-        tp1 = round(sop * 1.005, 2)  # justo sobre el soporte
+    # --- SL / TP sobre la estructura del activo ------------------------------
+    # Antes el stop era siempre 1,5 ATR por debajo de la entrada y el objetivo
+    # 2 ATR por encima, midiendo desde la entrada. Una distancia fija no sabe
+    # dónde está el soporte: lo mismo lo deja justo encima (y lo barre el ruido)
+    # que a mitad de camino de la estructura siguiente. Ahora se usa la misma
+    # lógica que la Mesa de Analistas, con la zona de entrada que ya se ha
+    # calculado arriba: stop detrás del nivel que invalida la idea y objetivos
+    # en los siguientes niveles reales.
+    _niveles = mapa_de_niveles(frame, atr_v, ventana=150)
+    _plan = construir_plan_operativo(
+        precio=p_act,
+        accion=accion,
+        atr=atr_v,
+        tipo_setup=tipo_setup,
+        nivel_clave=nivel_clave if nivel_clave else None,
+        niveles=_niveles,
+        patron=patron_geo,
+        decimales=_dec,
+        entrada_fijada=entrada,
+    )
+    sl = _plan["sl"] if _plan["sl"] is not None else (
+        entrada - atr_v * 1.5 if accion == "BUY" else entrada + atr_v * 1.5)
+    tp1 = _plan["tp1"] if _plan["tp1"] is not None else (
+        entrada + atr_v * 2.0 if accion == "BUY" else entrada - atr_v * 2.0)
+    tp2 = _plan["tp2"] if _plan["tp2"] is not None else (
+        entrada + atr_v * 3.5 if accion == "BUY" else entrada - atr_v * 3.5)
     riesgo_u = abs(entrada - sl)
-    ratio_rb = round(abs(tp1 - entrada) / riesgo_u, 2) if riesgo_u > 0 else 1.0
+    ratio_rb = _plan["ratio_rb"] if _plan["ratio_rb"] is not None else (
+        round(abs(tp1 - entrada) / riesgo_u, 2) if riesgo_u > 0 else 1.0)
 
     # --- VWAP aproximado (precio vs precio medio ponderado por volumen, 20 velas) --
     try:
@@ -578,9 +628,18 @@ def analizar_dataframe(
         # Ejecución
         "ejecucion": {
             "entrada":  entrada,
-            "sl":       round(sl, 2),
-            "tp1":      round(tp1, 2),
-            "tp2":      round(tp2, 2),
+            "sl":       round(sl, _dec),
+            "tp1":      round(tp1, _dec),
+            "tp2":      round(tp2, _dec),
             "ratio_rb": ratio_rb,
+            # Si el plan dice que no hay operación razonable, se dice. Antes el
+            # buscador siempre daba tres números aunque no hubiera nada que hacer.
+            "operable":    _plan["operable"],
+            "modalidad":   _plan["modalidad"],
+            "motivo":      _plan["motivo"],
+            "aviso":       _plan["aviso"],
+            "invalidacion": _plan["invalidacion"],
+            "riesgo_atr":  _plan["riesgo_atr"],
+            "precio_actual": round(p_act, _dec),
         },
     }

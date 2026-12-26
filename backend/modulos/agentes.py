@@ -186,10 +186,16 @@ RSI(14): {d.get('rsi', 'N/D')} | EMA19: {d.get('cruce_ema', 'N/D')} | EMA50: {d.
 Supertrend: {d.get('cruce_supertrend', 'N/D')} | MACD histograma: {d.get('cruce_macd', 'N/D')}
 Volumen relativo (vs media 20v): {d.get('vol_relativo', 'N/D')}x
 Patrón chartista: {d.get('patron', 'N/D')} | Fiabilidad: {d.get('fiabilidad', 'N/D')}
-Soporte: ${d.get('soporte', 'N/D')} | Resistencia: ${d.get('resistencia', 'N/D')}
 Cambio 20 velas: {d.get('cambio_pct_20', 'N/D')}%
 
-Lectura táctica del gráfico y siguiente zona probable.{_pie('patrones, S/R, indicadores, volumen y price action; sin fundamentales')}"""
+ESTRUCTURA DEL ACTIVO (niveles donde el precio se ha girado de verdad, con el
+número de veces que ha reaccionado en cada uno):
+  Resistencias por encima: {d.get('niveles_resistencia', 'N/D')}
+  Soportes por debajo:     {d.get('niveles_soporte', 'N/D')}
+Situación del movimiento: {d.get('tipo_setup', 'N/D')} | Nivel en juego: ${d.get('nivel_clave', 'N/D')} ({d.get('distancia_atr', 'N/D')} ATR de distancia)
+
+Lectura táctica del gráfico y siguiente zona probable. Razona SOBRE ESOS
+NIVELES: di en cuál esperas reacción y por qué, no des zonas genéricas.{_pie('patrones, S/R, indicadores, volumen y price action; sin fundamentales')}"""
     return _llamar(prompt, "marcus")
 
 
@@ -392,15 +398,47 @@ def dictamen_viktor(ticker: str, d: dict) -> str:
     perfil_block = ""
     if perfil_lines:
         perfil_block = "\nPerfil del trader:\n" + "\n".join(f"  · {l}" for l in perfil_lines) + "\n"
+    operable = d.get("operable")
+    if operable is False:
+        # Cuando la estructura no da un punto de entrada, no hay plan que juzgar.
+        # Antes esto no podía pasar (la entrada era siempre el precio de ese
+        # instante), así que Viktor siempre valoraba "algo" aunque no lo hubiera.
+        return _llamar(
+            f"""Briefing de riesgo para {ticker}: NO HAY OPERACIÓN QUE EVALUAR.
+El análisis estructural no encuentra un punto de entrada razonable ahora mismo.
+Motivo: {d.get('motivo_entrada') or 'sin punto de entrada válido'}
+Precio actual: ${d.get('precio_actual') or d.get('precio', 'N/D')}
+Resistencias por encima: {d.get('niveles_resistencia', 'N/D')}
+Soportes por debajo:     {d.get('niveles_soporte', 'N/D')}
+
+Explica en dos frases por qué NO se opera ahora y qué tendría que pasar en el
+precio para que sí mereciera la pena. No propongas entradas.{_pie('riesgo operativo; sin storytelling')}""",
+            "viktor")
+
+    plan_block = ""
+    if d.get("motivo_entrada"):
+        plan_block = f"\nPor qué la entrada está ahí: {d['motivo_entrada']}"
+    if d.get("aviso_plan"):
+        plan_block += f"\nAviso sobre el plan: {d['aviso_plan']}"
+
     prompt = f"""Briefing de riesgo operativo para {ticker}:
 Acción sugerida: {accion} | Modalidad de orden: {d.get('modalidad', 'limit')}
-Precio actual: ${d.get('precio', 'N/D')}
+Precio actual: ${d.get('precio_actual') or d.get('precio', 'N/D')}
 Entrada propuesta: ${d.get('entrada', 'N/D')} | Stop-Loss: ${d.get('sl', 'N/D')}
 TP1: ${d.get('tp1', 'N/D')} | TP2: ${d.get('tp2', 'N/D')}
-Ratio Riesgo:Beneficio (R:B): {d.get('ratio_rb', 'N/D')}
+Ratio Riesgo:Beneficio (R:B): {d.get('ratio_rb', 'N/D')} | Riesgo: {d.get('riesgo_atr', 'N/D')} ATR
+Precio que invalida la idea: ${d.get('invalidacion', 'N/D')}
 Riesgo máx por operación: ${d.get('riesgo_max_dinero', 'N/D')} | Tamaño: {d.get('acciones', 1)} acción(es)
-ATR(14): ${d.get('atr', 'N/D')} | Beta: {d.get('beta', 'N/D')}{perfil_block}
-¿Compensa operar con entrada/SL/TP propuestos y qué riesgo máximo asumes?{_pie('riesgo operativo y métricas del plan; sin storytelling')}"""
+ATR(14): ${d.get('atr', 'N/D')} | Beta: {d.get('beta', 'N/D')}{plan_block}
+
+ESTRUCTURA (niveles reales, con veces que el precio ha reaccionado en cada uno):
+  Resistencias por encima: {d.get('niveles_resistencia', 'N/D')}
+  Soportes por debajo:     {d.get('niveles_soporte', 'N/D')}{perfil_block}
+
+La entrada NO es el precio de mercado: está puesta sobre un nivel concreto.
+Evalúa si ese punto tiene sentido, si el stop está detrás de estructura que de
+verdad invalide la idea, y si el recorrido hasta TP1 es limpio o hay un nivel
+intermedio que lo frene antes.{_pie('riesgo operativo y métricas del plan; sin storytelling')}"""
     return _llamar(prompt, "viktor")
 
 
@@ -464,10 +502,25 @@ Plan de seguimiento: interferencias, alertas, ampliación o salida en escenarios
 def dictamen_diana(ticker: str, d: dict, resumen_agentes: dict) -> str:
     """Arthur Pendelton — Director General (slot API: diana)."""
     accion = d.get("accion", "BUY")
+    # Si no hay punto de entrada, no hay nada que aprobar. Se dice explícito para
+    # que el director no pueda dar un visto bueno a una operación inexistente.
+    sin_entrada = (d.get("operable") is False) or d.get("entrada") in (None, "N/D")
+    bloque_plan = (
+        f"""NO HAY ENTRADA: el análisis estructural no sitúa un punto de entrada ahora.
+Motivo: {d.get('motivo_entrada') or 'sin punto de entrada válido'}
+El veredicto DEBE ser RECHAZADA: no se aprueba una operación sin punto de entrada."""
+        if sin_entrada else
+        f"""Precio actual: ${d.get('precio_actual') or d.get('precio', 'N/D')} | Entrada ({d.get('modalidad', 'N/D')}): ${d.get('entrada', 'N/D')} | SL: ${d.get('sl', 'N/D')} | TP1: ${d.get('tp1', 'N/D')}
+Riesgo: {d.get('riesgo_atr', 'N/D')} ATR | Invalida la idea: ${d.get('invalidacion', 'N/D')}
+Por qué ahí: {d.get('motivo_entrada', 'N/D')}
+Resistencias: {d.get('niveles_resistencia', 'N/D')}
+Soportes: {d.get('niveles_soporte', 'N/D')}"""
+    )
+
     prompt = f"""Síntesis ejecutiva para {ticker}:
 Acción técnica base: {accion} | Score cuantitativo: {d.get('score', 'N/D')}/100
 Ratio R:B calculado: {d.get('ratio_rb', 'N/D')}
-Precio actual: ${d.get('precio', 'N/D')} | Entrada: ${d.get('entrada', 'N/D')} | SL: ${d.get('sl', 'N/D')}
+{bloque_plan}
 
 Notas del equipo (respeta cada área):
 • Scout (David): {str(resumen_agentes.get('david', 'N/D'))[:280]}

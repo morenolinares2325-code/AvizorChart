@@ -16,27 +16,15 @@ from typing import Any
 
 DB_PATH = Path(__file__).resolve().parent.parent / "data" / "screener_cache.db"
 
-# Temporalidades que ofrece el screener para acciones USA.
-#
-# El 6H y el 12H se retiraron: la sesión americana dura 6,5 h, así que al
-# re-muestrear por reloj de pared caían en los mismos cortes que el 4H y
-# producían velas idénticas (de hecho el frontend ya las redirigía al 4H a
-# escondidas). Un "12H" en una sesión de 6,5 h es, además, la vela diaria.
-# Unión de todas las temporalidades que puede haber en la tabla.
-#
-# Acciones USA: 4H, 1D, 1S. El mínimo es 4H por decisión de producto, y el 6H
-# y el 12H no existen porque la sesión dura 6,5 h y daban velas idénticas al 4H.
-#
-# Multiactivo (divisas, cripto, índices, materias primas): además 6H y 12H, que
-# en mercados de 24 horas sí son velas reales y distintas entre sí.
-SCREENER_TIMEFRAMES = ("4H", "6H", "12H", "1D", "1S")
+SCREENER_TIMEFRAMES = ("3H", "4H", "6H", "12H", "1D", "1S")
 
 # Tiempo máximo (minutos) que consideramos un registro válido por timeframe.
 # Pasado ese tiempo, el dato se omite del resultado (hasta que el ingestor lo refresque).
 _ANTIGUEDAD_MAX: dict[str, int] = {
-    "4H":  480,       # 8 horas (2 barras de margen)
-    "6H":  720,       # 12 horas (solo multiactivo)
-    "12H": 1440,      # 24 horas (solo multiactivo)
+    "3H":  360,       # 6 horas  (1 barra cerrada = 3h → damos 2 barras de margen)
+    "4H":  480,       # 8 horas
+    "6H":  720,       # 12 horas
+    "12H": 1440,      # 24 horas
     "1D":  4320,      # 3 días (cubre fines de semana + feriados)
     "1S":  10080,     # 7 días
 }
@@ -90,6 +78,15 @@ def _fire_signal_notifications(timeframe: str, rows: list[dict]) -> None:
             precio     = float(row.get("precio", 0) or 0)
             tp         = row.get("tp1") or row.get("objetivo1")
             sl         = row.get("sl") or row.get("stop_loss")
+            # La alerta decía "Entry: <precio actual>", que es justo lo que no
+            # hay que hacer: el plan tiene una zona de entrada calculada sobre la
+            # estructura, y entrar al precio de ese momento es entrar donde no
+            # toca. Si el análisis trae entrada, manda esa.
+            _ejec      = row.get("ejecucion") or {}
+            entrada    = _ejec.get("entrada") or row.get("entrada") or precio
+            modalidad  = (_ejec.get("modalidad") or row.get("modalidad") or "").upper()
+            es_mercado = modalidad in ("", "MERCADO")
+            etiqueta_entrada = "Entrada" if es_mercado else f"Entrada ({modalidad})"
             score      = int(row.get("score", row.get("score_buy", 0)))
             estado     = int(row.get("estado_avizor", 2))
             nivel_txt  = "🔴 SEÑAL ACTIVA" if estado >= 2 else "⚡ PRE-SEÑAL"
@@ -105,10 +102,13 @@ def _fire_signal_notifications(timeframe: str, rows: list[dict]) -> None:
                     lines = [
                         f"<b>Ticker:</b>  {ticker}",
                         f"<b>{emoji} {accion}  (screener {timeframe})</b>",
-                        f"<b>Entry:</b>   {precio:,.4f}",
+                        f"<b>Precio ahora:</b> {precio:,.5f}",
+                        f"<b>{etiqueta_entrada}:</b> {float(entrada):,.5f}",
                     ]
-                    if tp:  lines.append(f"<b>TP:</b>      {float(tp):,.4f}")
-                    if sl:  lines.append(f"<b>SL:</b>      {float(sl):,.4f}")
+                    if tp:  lines.append(f"<b>TP:</b>      {float(tp):,.5f}")
+                    if sl:  lines.append(f"<b>SL:</b>      {float(sl):,.5f}")
+                    if not es_mercado:
+                        lines.append("<i>No es para entrar ahora: deja la orden esperando.</i>")
                     lines += ["", note, "", "<i>AvizorChart.dev · Screener</i>"]
                     async def _tg(tok=token, cid=chat_id, txt="\n".join(lines)):
                         async with httpx.AsyncClient(timeout=10) as c:
@@ -129,8 +129,8 @@ def _fire_signal_notifications(timeframe: str, rows: list[dict]) -> None:
                     from routers.email_router import _send_smtp, _html_signal
                     action  = accion.upper()
                     emoji2  = "🟢" if action == "BUY" else "🔴"
-                    subject = f"{emoji2} {action} {ticker} @ {precio:,.4f} — AvizorChart"
-                    html    = _html_signal(action, ticker, precio,
+                    subject = f"{emoji2} {action} {ticker} · entrada {float(entrada):,.5f} — AvizorChart"
+                    html    = _html_signal(action, ticker, float(entrada),
                                            float(tp) if tp else None,
                                            float(sl) if sl else None, note)
                     _send_smtp(em_cfg, recipients, subject, html)
@@ -203,35 +203,6 @@ def init_db() -> None:
             conn.execute("ALTER TABLE screener_rows ADD COLUMN volumen REAL NOT NULL DEFAULT 0")
         except sqlite3.OperationalError:
             pass  # Ya existe
-
-        # Migración: borrar filas de temporalidades retiradas (6H y 12H), que si
-        # no se quedarían para siempre ocupando sitio y saliendo en consultas
-        # antiguas. Se hace por diferencia contra la lista oficial, así que vale
-        # también para cualquier cambio futuro de temporalidades.
-        try:
-            marcas = ",".join("?" * len(SCREENER_TIMEFRAMES))
-            cur = conn.execute(
-                f"DELETE FROM screener_rows WHERE timeframe NOT IN ({marcas})",
-                SCREENER_TIMEFRAMES,
-            )
-            if cur.rowcount:
-                print(f"[screener_store] Limpiadas {cur.rowcount} filas de temporalidades retiradas")
-
-            # El 6H y el 12H solo son válidos en multiactivo. Las filas que
-            # quedaran de acciones son los duplicados del 4H de la época en que
-            # el re-muestreo por reloj las hacía idénticas.
-            from data.multiactivo import get_multiactivo
-            multi = get_multiactivo()
-            marcas_m = ",".join("?" * len(multi))
-            cur = conn.execute(
-                f"DELETE FROM screener_rows WHERE timeframe IN ('6H','12H') "
-                f"AND ticker NOT IN ({marcas_m})",
-                multi,
-            )
-            if cur.rowcount:
-                print(f"[screener_store] Limpiadas {cur.rowcount} filas 6H/12H de acciones")
-        except (sqlite3.OperationalError, ImportError):
-            pass
 
 
 def cache_vacia() -> bool:
@@ -488,8 +459,6 @@ def query_resultados(
     cruce_macd: str | None = None,
     # Universo
     sp500_only: bool = False,
-    # "acciones" (excluye multiactivo) | "multi" (solo multiactivo) | None (todo)
-    clase_activo: str | None = None,
     # Fundamentales
     cap_band: str | None = None,          # "mega" | "large" | "mid" | "small" | "micro"
     pe_min: float | None = None,
@@ -533,25 +502,11 @@ def query_resultados(
     sesgo_n = (sesgo or "any").lower()
     candidates: list[dict[str, Any]] = []
 
-    if clase_activo:
-        from data.multiactivo import es_multiactivo
-    else:
-        es_multiactivo = None  # type: ignore[assignment]
-
     for row in rows:
         item = json.loads(row["payload"])
         eff = _effective_score(item, sesgo_n)
 
         # ----- Filtros -----
-        # Acciones y multiactivo comparten tabla: no deben mezclarse en la misma
-        # pestaña del screener.
-        if es_multiactivo is not None:
-            _es_multi = es_multiactivo(str(item.get("ticker", "")))
-            if clase_activo == "multi" and not _es_multi:
-                continue
-            if clase_activo == "acciones" and _es_multi:
-                continue
-
         if eff < score_minimo:
             continue
 

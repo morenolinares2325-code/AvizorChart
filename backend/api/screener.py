@@ -23,6 +23,8 @@ from modulos.analisis import (
     detectar_niveles,
     detectar_patron_geometrico,
     calcular_compresion,
+    mapa_de_niveles,
+    construir_plan_operativo,
     estimar_dias_hasta_ruptura,
     calcular_score_avizor,
     normalize_sesgo_screener,
@@ -196,6 +198,24 @@ def _datos_ia_desde_tecnico(tecnico: dict, fund: dict) -> dict[str, Any]:
         "tp1": tecnico["ejecucion"]["tp1"],
         "tp2": tecnico["ejecucion"]["tp2"],
         "ratio_rb": tecnico["ejecucion"]["ratio_rb"],
+        # ── Contexto del plan ────────────────────────────────────────────────
+        # Sin esto, los agentes opinaban sobre tres números sueltos sin saber de
+        # dónde salían: ni si había entrada o no, ni por qué estaba ahí, ni qué
+        # niveles tiene el activo por encima y por debajo. Juzgaban a ciegas.
+        "operable": tecnico["ejecucion"].get("operable", False),
+        "precio_actual": tecnico["ejecucion"].get("precio_actual"),
+        "motivo_entrada": tecnico["ejecucion"].get("motivo", ""),
+        "aviso_plan": tecnico["ejecucion"].get("aviso"),
+        "invalidacion": tecnico["ejecucion"].get("invalidacion"),
+        "riesgo_atr": tecnico["ejecucion"].get("riesgo_atr"),
+        "niveles_resistencia": ", ".join(
+            f"{n['precio']} ({n['toques']} toques)"
+            for n in (tecnico["ejecucion"].get("niveles", {}).get("resistencias") or [])
+        ) or "ninguna clara",
+        "niveles_soporte": ", ".join(
+            f"{n['precio']} ({n['toques']} toques)"
+            for n in (tecnico["ejecucion"].get("niveles", {}).get("soportes") or [])
+        ) or "ninguno claro",
         "acciones": 50,
         "riesgo_max_dinero": 200,
         "nivel_entrada": tecnico["nivel_clave"],
@@ -393,11 +413,49 @@ def procesar_analisis_ticker(ticker: str, timeframe: str = "4H", sesgo: str = "a
     score = score_pack["score"]
     accion = score_pack["accion_orientada"]
 
-    sl = p_act - (atr_v * 1.5) if accion == "BUY" else p_act + (atr_v * 1.5)
-    tp1 = p_act + (atr_v * 2.0) if accion == "BUY" else p_act - (atr_v * 2.0)
-    tp2 = p_act + (atr_v * 3.5) if accion == "BUY" else p_act - (atr_v * 3.5)
-    riesgo_u = abs(p_act - sl)
-    ratio_rb = abs(tp1 - p_act) / riesgo_u if riesgo_u > 0 else 1.0
+    dec = decimales_activo(ticker, p_act)
+
+    # ── Plan operativo ────────────────────────────────────────────────────────
+    # Antes aquí había esto:
+    #     sl  = p_act - atr*1.5   ·   tp1 = p_act + atr*2.0
+    # O sea: la entrada era SIEMPRE el precio de este instante y el stop una
+    # distancia fija desde ahí. Daba igual que el activo acabara de romper y se
+    # hubiera ido tres ATR (entrabas tarde y con el stop lejísimos), que todavía
+    # no hubiera roto nada (entrabas antes de tiempo), o que el soporte de verdad
+    # estuviera justo por debajo del stop (te barría el ruido).
+    #
+    # Y lo peor: todo lo que hace falta para decidirlo bien ya estaba calculado
+    # unas líneas más arriba —soportes, resistencias, patrón, tipo de setup— y no
+    # se usaba. El análisis llegaba a decir "modalidad: STOP" y a continuación
+    # proponía una entrada a precio de mercado, que es justo lo contrario.
+    #
+    # Ahora la entrada sale del momento del movimiento y de la estructura, el
+    # stop se pone detrás del nivel que invalidaría la idea, y el objetivo en el
+    # siguiente sitio donde es razonable que el precio se frene. Cuando no hay
+    # un punto sensato para entrar, no se inventa ninguno.
+    niveles_mapa = mapa_de_niveles(df, atr_v, ventana=150)
+    plan = construir_plan_operativo(
+        precio=p_act,
+        accion=accion,
+        atr=atr_v,
+        tipo_setup=tipo_setup,
+        nivel_clave=nivel_clave,
+        niveles=niveles_mapa,
+        patron=patron_geo,
+        decimales=dec,
+    )
+
+    # La modalidad la manda el plan: es quien de verdad sabe si hay que entrar a
+    # mercado, dejar una orden esperando o no hacer nada.
+    if plan["modalidad"] != "ESPERAR":
+        modalidad = plan["modalidad"]
+    elif not plan["operable"]:
+        modalidad = "VIGILAR"
+
+    sl = plan["sl"]
+    tp1 = plan["tp1"]
+    tp2 = plan["tp2"]
+    ratio_rb = plan["ratio_rb"] if plan["ratio_rb"] is not None else 0.0
 
     cambio_pct_20 = None
     if len(df) >= 20:
@@ -405,8 +463,6 @@ def procesar_analisis_ticker(ticker: str, timeframe: str = "4H", sesgo: str = "a
         if base_20 > 0:
             cambio_pct_20 = round((p_act / base_20 - 1) * 100, 1)
     ema50_v = float(df["Close"].ewm(span=50, adjust=False).mean().iloc[-1])
-
-    dec = decimales_activo(ticker, p_act)
 
     return {
         "ticker": ticker,
@@ -442,14 +498,35 @@ def procesar_analisis_ticker(ticker: str, timeframe: str = "4H", sesgo: str = "a
         "cruce_supertrend": cruce_st or "neutro",
         "cruce_macd": cruce_macd or "neutro",
         "vol_relativo": round(vol_relativo, 2),
+        # Plan operativo: la entrada es la que dicta la estructura, NO el precio
+        # de este instante. Cuando no hay entrada razonable, entrada/sl/tp van a
+        # null y "operable" es false: quien lo lea sabe que no hay que hacer nada,
+        # en vez de encontrarse tres números inventados.
         "ejecucion": {
-            "entrada": _r(p_act, dec),
-            "sl": _r(sl, dec),
-            "tp1": _r(tp1, dec),
-            "tp2": _r(tp2, dec),
-            "ratio_rb": round(ratio_rb, 2),
-            "soporte": _r(float(sop), dec),
+            "operable":    plan["operable"],
+            "modalidad":   plan["modalidad"],
+            "entrada":     plan["entrada"],
+            "sl":          plan["sl"],
+            "tp1":         plan["tp1"],
+            "tp2":         plan["tp2"],
+            "ratio_rb":    plan["ratio_rb"],
+            "invalidacion": plan["invalidacion"],
+            "riesgo_atr":  plan["riesgo_atr"],
+            "motivo":      plan["motivo"],
+            "aviso":       plan["aviso"],
+            "precio_actual": _r(p_act, dec),
+            "soporte":     _r(float(sop), dec),
             "resistencia": _r(float(res), dec),
+            "niveles":     {
+                "resistencias": [
+                    {"precio": _r(n["precio"], dec), "toques": n["toques"]}
+                    for n in niveles_mapa.get("resistencias", [])[:4]
+                ],
+                "soportes": [
+                    {"precio": _r(n["precio"], dec), "toques": n["toques"]}
+                    for n in niveles_mapa.get("soportes", [])[:4]
+                ],
+            },
         }
     }
 
@@ -847,8 +924,11 @@ def _dictamen_estatico(accion: str, ticker: str, tecnico: dict) -> dict:
     score = tecnico.get("score", 50)
     rsi = tecnico.get("rsi", "—")
     ej = tecnico.get("ejecucion") or {}
-    sl = ej.get("sl", "—")
-    tp1 = ej.get("tp1", "—")
+    sl = ej.get("sl") if ej.get("sl") is not None else "—"
+    tp1 = ej.get("tp1") if ej.get("tp1") is not None else "—"
+    entrada_plan = ej.get("entrada")
+    modalidad_plan = (ej.get("modalidad") or "").upper()
+    operable_plan = ej.get("operable", False)
     tk = ticker.strip().upper()
     sector = tecnico.get("sector", "su sector")
     patron = tecnico.get("patron", "estructura en formación")
@@ -874,8 +954,14 @@ def _dictamen_estatico(accion: str, ticker: str, tecnico: dict) -> dict:
             "En el despacho objetivos y rotación sectorial."
         ),
         "viktor": (
-            f"Plan de riesgo: entrada, SL {sl}, TP1 {tp1} y si el R:B merece operar. "
-            "En el despacho invalidación y tamaño."
+            # Esta es la nota corta que se ve sin abrir el despacho. Si no hay
+            # punto de entrada, lo primero que tiene que leerse es eso, no tres
+            # cifras sueltas que inviten a entrar al precio de ahora mismo.
+            (f"Ahora mismo no hay entrada: {ej.get('motivo', 'la estructura no da un punto razonable')}. "
+             "En el despacho explico qué tendría que pasar para que la hubiera.")
+            if not operable_plan else
+            (f"Plan de riesgo: entrada {modalidad_plan or 'LIMIT'} en {entrada_plan}, "
+             f"SL {sl}, TP1 {tp1}. En el despacho invalidación y tamaño.")
         ),
         "adrian": (
             f"Seguimiento operativo de {tk}: qué puede tumbar la tesis o ampliar la posición. "

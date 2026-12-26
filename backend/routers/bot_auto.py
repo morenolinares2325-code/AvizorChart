@@ -1362,7 +1362,15 @@ def _notify_signal(bot: dict, ticker: str, accion: str, tecnico: dict, rationale
 
     def _send():
         ejec  = (tecnico.get("ejecucion") or {}) if isinstance(tecnico, dict) else {}
-        entry = ejec.get("entrada") or tecnico.get("precio") or 0.0
+        # La entrada del plan, no el precio del momento: puede ser una orden en
+        # espera a varios ATR de aquí. Decir "Entry: <precio actual>" hacía que
+        # el aviso contradijese al propio plan.
+        entry = ejec.get("entrada")
+        precio_ahora = ejec.get("precio_actual") or tecnico.get("precio") or 0.0
+        if entry is None:
+            entry = precio_ahora
+        modalidad = (ejec.get("modalidad") or "").upper()
+        es_mercado = modalidad in ("", "MERCADO")
         tp    = ejec.get("tp1")
         sl    = ejec.get("sl")
         dec   = int(tecnico.get("decimales") or 4)
@@ -1380,10 +1388,13 @@ def _notify_signal(bot: dict, ticker: str, accion: str, tecnico: dict, rationale
                 lines = [
                     f"<b>Ticker:</b>  {ticker.upper()}",
                     f"<b>{emoji} {accion}  (auto)</b>",
-                    f"<b>Entry:</b>   {float(entry):,.{dec}f}",
+                    f"<b>Precio ahora:</b> {float(precio_ahora):,.{dec}f}",
+                    f"<b>Entrada{'' if es_mercado else ' (' + modalidad + ')'}:</b> {float(entry):,.{dec}f}",
                 ]
                 if tp:  lines.append(f"<b>TP:</b>      {float(tp):,.{dec}f}")
                 if sl:  lines.append(f"<b>SL:</b>      {float(sl):,.{dec}f}")
+                if not es_mercado:
+                    lines.append("<i>No es para entrar ahora: la orden queda esperando a ese precio.</i>")
                 lines += ["", note, "", "<i>AvizorChart.dev · Bot Auto</i>"]
                 async def _tg():
                     async with httpx.AsyncClient(timeout=10) as c:
@@ -1499,6 +1510,23 @@ def _run_bot_cycle(bot: dict) -> dict:
         # ── Señal fuerte → tamaño real por riesgo + visto bueno de la Mesa IA ──
         if score >= SCORE_FUERTE or concordantes >= SENALES_FUERTES:
             ejec = tecnico.get("ejecucion", {}) or {}
+
+            # El análisis puede decir "la señal es buena, pero AHORA no hay dónde
+            # entrar": la ruptura ya se fue muy lejos, el stop estructural queda
+            # a demasiada distancia, o el ratio no compensa. Antes esto no
+            # existía (la entrada era siempre el precio de ese momento), así que
+            # el bot entraba igual. Ahora se respeta: sin punto de entrada no se
+            # abre nada, y queda escrito por qué.
+            if ejec.get("operable") is False or ejec.get("entrada") is None:
+                detalle = ejec.get("motivo") or "el análisis no propone un punto de entrada"
+                with _db() as conn:
+                    _log(conn, bot_id, ticker, "sin_punto_de_entrada",
+                         f"Señal {accion} válida pero sin entrada: {detalle}", score, accion)
+                    conn.execute(
+                        "UPDATE auto_bots SET last_analysis=?, cycles=cycles+1, updated_at=? WHERE id=?",
+                        (_now(), _now(), bot_id))
+                return {"status": "sin_punto_de_entrada", "accion": accion,
+                        "score": score, "motivo": detalle}
             with _db() as conn:
                 balance = _account_balance(conn)
             tam = calcular_tamano_posicion(
