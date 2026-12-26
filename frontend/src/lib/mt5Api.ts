@@ -7,7 +7,15 @@
  *  - Cancelar/modificar señales pendientes
  */
 
-const BASE = process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://localhost:8000";
+// Mismo origen: las llamadas van a /api/... y nginx + los rewrites de Next las
+// reenvían al backend. Antes apuntaba a http://localhost:8000, que en el
+// navegador del usuario es SU propio ordenador, no el servidor: en producción
+// fallaba, y además la cookie de sesión no viaja entre orígenes distintos.
+const BASE = process.env.NEXT_PUBLIC_BACKEND_URL ?? "";
+
+// Todas las llamadas llevan la cookie de sesión: estos endpoints mandan
+// órdenes a un terminal con dinero dentro y ahora exigen estar identificado.
+const CRED: RequestCredentials = "include";
 
 // ── Tipos ─────────────────────────────────────────────────────────────────
 
@@ -96,7 +104,7 @@ export interface CreateSignalBody {
 // ── Funciones API ─────────────────────────────────────────────────────────
 
 export async function getMt5Status(): Promise<Mt5Status> {
-  const r = await fetch(`${BASE}/api/mt5/status`);
+  const r = await fetch(`${BASE}/api/mt5/status`, { credentials: CRED });
   if (!r.ok) throw new Error(`MT5 status error ${r.status}`);
   return r.json();
 }
@@ -113,7 +121,7 @@ export async function getSignals(params?: {
   if (params?.ticker) qs.set("ticker", params.ticker);
   if (params?.limit)  qs.set("limit",  String(params.limit));
 
-  const r = await fetch(`${BASE}/api/mt5/signals?${qs}`);
+  const r = await fetch(`${BASE}/api/mt5/signals?${qs}`, { credentials: CRED });
   if (!r.ok) throw new Error(`MT5 signals error ${r.status}`);
   return r.json();
 }
@@ -122,6 +130,7 @@ export async function createSignal(
   body: CreateSignalBody
 ): Promise<{ ok: boolean; signal_id: string; tipo: string; status: string; ira_al_EA: boolean }> {
   const r = await fetch(`${BASE}/api/mt5/signal`, {
+    credentials: CRED,
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -134,7 +143,7 @@ export async function createSignal(
 }
 
 export async function cancelSignal(signalId: string): Promise<{ ok: boolean }> {
-  const r = await fetch(`${BASE}/api/mt5/signal/${signalId}`, { method: "DELETE" });
+  const r = await fetch(`${BASE}/api/mt5/signal/${signalId}`, { credentials: CRED, method: "DELETE" });
   if (!r.ok) throw new Error(`Cancel error ${r.status}`);
   return r.json();
 }
@@ -144,6 +153,7 @@ export async function modifySignal(
   body: { stop_loss?: number | null; take_profit?: number | null; rationale?: string | null }
 ): Promise<{ ok: boolean; changed: boolean }> {
   const r = await fetch(`${BASE}/api/mt5/signal/${signalId}`, {
+    credentials: CRED,
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -154,7 +164,14 @@ export async function modifySignal(
 
 // ── Categoría y símbolos automáticos ─────────────────────────────────────
 
-export type AssetCategory = "forex" | "crypto" | "equity";
+export type AssetCategory =
+  | "forex"
+  | "crypto"
+  | "equity"
+  | "index"
+  | "future"
+  | "metal_xau"
+  | "metal_xag";
 
 export interface TickerCategory {
   ticker: string;
@@ -170,19 +187,20 @@ export interface AutoSymbol {
 }
 
 export async function getTickerCategory(ticker: string): Promise<TickerCategory> {
-  const r = await fetch(`${BASE}/api/mt5/category/${encodeURIComponent(ticker.toUpperCase())}`);
+  const r = await fetch(`${BASE}/api/mt5/category/${encodeURIComponent(ticker.toUpperCase())}`, { credentials: CRED });
   if (!r.ok) throw new Error(`Category error ${r.status}`);
   return r.json();
 }
 
 export async function getAutoSymbols(): Promise<{ auto_symbols: AutoSymbol[] }> {
-  const r = await fetch(`${BASE}/api/mt5/auto-symbols`);
+  const r = await fetch(`${BASE}/api/mt5/auto-symbols`, { credentials: CRED });
   if (!r.ok) throw new Error(`Auto-symbols error ${r.status}`);
   return r.json();
 }
 
 export async function addAutoSymbol(symbol: string): Promise<{ ok: boolean; symbol: string; msg?: string }> {
   const r = await fetch(`${BASE}/api/mt5/auto-symbols/${encodeURIComponent(symbol.toUpperCase())}`, {
+    credentials: CRED,
     method: "POST",
   });
   if (!r.ok) throw new Error(`Add auto-symbol error ${r.status}`);
@@ -191,6 +209,7 @@ export async function addAutoSymbol(symbol: string): Promise<{ ok: boolean; symb
 
 export async function removeAutoSymbol(symbol: string): Promise<{ ok: boolean }> {
   const r = await fetch(`${BASE}/api/mt5/auto-symbols/${encodeURIComponent(symbol.toUpperCase())}`, {
+    credentials: CRED,
     method: "DELETE",
   });
   if (!r.ok) throw new Error(`Remove auto-symbol error ${r.status}`);
@@ -206,6 +225,9 @@ export interface AutoBot {
   status: "active" | "paused" | "stopped";
   risk_pct: number;
   lot_size: number | null;
+  exec_mode: ExecMode;
+  canales: BotCanales;
+  user_id: number | null;
   magic: number;
   last_analysis: string | null;
   last_signal_id: string | null;
@@ -220,7 +242,7 @@ export interface BotLog {
   id: string;
   bot_id: string;
   ticker: string;
-  event: "analysis" | "signal_auto" | "signal_visual" | "signal_close" | "error";
+  event: string;
   detail: string | null;
   score: number | null;
   accion: string | null;
@@ -228,22 +250,38 @@ export interface BotLog {
   created_at: string;
 }
 
+export type ExecMode = "auto" | "semi" | "manual";
+export type BotCanales = "telegram" | "email" | "ambos" | "ninguno";
+
 export interface ActivateBotBody {
   ticker: string;
   timeframe: string;
   risk_pct: number;
   lot_size?: number | null;
+  /** auto = ejecuta sin preguntarte · semi = la IA decide · manual = solo avisa */
+  exec_mode?: ExecMode;
+  /** por dónde quieres recibir los avisos de este bot */
+  canales?: BotCanales;
   magic?: number;
 }
 
+export interface UpdateBotBody {
+  status?: "active" | "paused" | "stopped";
+  risk_pct?: number;
+  lot_size?: number | null;
+  exec_mode?: ExecMode;
+  canales?: BotCanales;
+}
+
 export async function listBots(): Promise<{ bots: AutoBot[] }> {
-  const r = await fetch(`${BASE}/api/bot/list`);
+  const r = await fetch(`${BASE}/api/bot/list`, { credentials: CRED });
   if (!r.ok) throw new Error(`Bot list error ${r.status}`);
   return r.json();
 }
 
 export async function activateBot(body: ActivateBotBody): Promise<{ ok: boolean; bot_id: string; action: string }> {
   const r = await fetch(`${BASE}/api/bot/activate`, {
+    credentials: CRED,
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -254,6 +292,7 @@ export async function activateBot(body: ActivateBotBody): Promise<{ ok: boolean;
 
 export async function pauseBot(botId: string): Promise<{ ok: boolean }> {
   const r = await fetch(`${BASE}/api/bot/${encodeURIComponent(botId)}`, {
+    credentials: CRED,
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ status: "paused" }),
@@ -264,6 +303,7 @@ export async function pauseBot(botId: string): Promise<{ ok: boolean }> {
 
 export async function resumeBot(botId: string): Promise<{ ok: boolean }> {
   const r = await fetch(`${BASE}/api/bot/${encodeURIComponent(botId)}`, {
+    credentials: CRED,
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ status: "active" }),
@@ -274,6 +314,7 @@ export async function resumeBot(botId: string): Promise<{ ok: boolean }> {
 
 export async function stopBot(botId: string): Promise<{ ok: boolean }> {
   const r = await fetch(`${BASE}/api/bot/${encodeURIComponent(botId)}`, {
+    credentials: CRED,
     method: "DELETE",
   });
   if (!r.ok) throw new Error(`Stop bot error ${r.status}`);
@@ -282,14 +323,26 @@ export async function stopBot(botId: string): Promise<{ ok: boolean }> {
 
 export async function forceRunBot(botId: string): Promise<{ ok: boolean; result: Record<string, unknown> }> {
   const r = await fetch(`${BASE}/api/bot/${encodeURIComponent(botId)}/force-run`, {
+    credentials: CRED,
     method: "POST",
   });
   if (!r.ok) throw new Error(`Force run error ${r.status}`);
   return r.json();
 }
 
+export async function updateBot(botId: string, body: UpdateBotBody): Promise<{ ok: boolean }> {
+  const r = await fetch(`${BASE}/api/bot/${encodeURIComponent(botId)}`, {
+    credentials: CRED,
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) throw new Error(`Update bot error ${r.status}`);
+  return r.json();
+}
+
 export async function getBotLogs(botId: string, limit = 30): Promise<{ logs: BotLog[] }> {
-  const r = await fetch(`${BASE}/api/bot/${encodeURIComponent(botId)}/logs?limit=${limit}`);
+  const r = await fetch(`${BASE}/api/bot/${encodeURIComponent(botId)}/logs?limit=${limit}`, { credentials: CRED });
   if (!r.ok) throw new Error(`Bot logs error ${r.status}`);
   return r.json();
 }

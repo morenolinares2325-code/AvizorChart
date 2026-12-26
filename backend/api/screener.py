@@ -41,6 +41,47 @@ router = APIRouter(prefix="/api", tags=["Screener y Agentes"])
 logger = logging.getLogger("avizor.screener")
 
 
+def decimales_activo(ticker: str, precio: float | None = None) -> int:
+    """
+    Cuántos decimales tiene sentido conservar en los precios de este activo.
+
+    Redondear todo a 2 decimales destroza el forex: EURUSD a 1.16877 se queda en
+    1.17, y un stop calculado así puede caer al otro lado del precio. El número
+    de decimales se decide por el propio activo (y, si hace falta, por la
+    magnitud del precio), igual que hace el bróker con los dígitos del símbolo.
+    """
+    t = (ticker or "").upper().replace("/", "").replace("-", "").replace("_", "")
+    base = t.split(".")[0].split("=")[0]
+    if base.endswith("JPY") and len(base) >= 6:
+        return 3
+    if len(base) == 6 and base[:3].isalpha() and base[3:].isalpha():
+        return 5            # par de divisas estándar
+    if base.startswith("XAU") or base.startswith("XAG"):
+        return 2 if base.startswith("XAU") else 3
+    try:
+        p = abs(float(precio))
+    except (TypeError, ValueError):
+        return 2
+    if p == 0:
+        return 2
+    if p < 1:
+        return 5
+    if p < 20:
+        return 4
+    return 2
+
+
+def _r(valor: Any, decimales: int) -> Any:
+    """round() que no explota con None ni con NaN."""
+    try:
+        f = float(valor)
+        if math.isnan(f) or math.isinf(f):
+            return None
+        return round(f, decimales)
+    except (TypeError, ValueError):
+        return None
+
+
 def _num_o_nd(val: Any, mult: float = 1.0, decimals: int = 1) -> Any:
     if val is None:
         return "N/D"
@@ -361,11 +402,14 @@ def procesar_analisis_ticker(ticker: str, timeframe: str = "4H", sesgo: str = "a
             cambio_pct_20 = round((p_act / base_20 - 1) * 100, 1)
     ema50_v = float(df["Close"].ewm(span=50, adjust=False).mean().iloc[-1])
 
+    dec = decimales_activo(ticker, p_act)
+
     return {
         "ticker": ticker,
-        "precio": round(p_act, 2),
-        "soporte": round(float(sop), 2),
-        "resistencia": round(float(res), 2),
+        "precio": _r(p_act, dec),
+        "decimales": dec,
+        "soporte": _r(float(sop), dec),
+        "resistencia": _r(float(res), dec),
         "cambio_pct_20": cambio_pct_20,
         "cruce_ema50": "alcista" if p_act > ema50_v else "bajista",
         "direccion": direccion,
@@ -377,12 +421,17 @@ def procesar_analisis_ticker(ticker: str, timeframe: str = "4H", sesgo: str = "a
         "tipo_setup": tipo_setup,
         "estado_visual": estado_visual,
         "modalidad": modalidad,
-        "nivel_clave": round(nivel_clave, 2) if nivel_clave else round(p_act, 2),
+        "nivel_clave": _r(nivel_clave, dec) if nivel_clave else _r(p_act, dec),
         "distancia_pct": round(distancia_pct, 2) if distancia_pct != 999 else 0.0,
         "distancia_atr": round(distancia_atr, 2) if distancia_atr != 999 else 0.0,
         "dias_estimados": dias_estimados,
-        "atr": round(atr_v, 2),
+        "atr": _r(atr_v, dec),
         "rsi": round(rsi_v, 1),
+        # El bot lee estas tres: sin ellas contaba 0 señales concordantes
+        # siempre y la dirección del Supertrend le llegaba vacía.
+        "senales_bull": int(senales_bull),
+        "senales_bear": int(senales_bear),
+        "supertrend_dir": dir_st_last,
         "patron": patron_geo,
         "fiabilidad": fiab_patron,
         "cruce_ema": cruce_ema or "neutro",
@@ -390,11 +439,13 @@ def procesar_analisis_ticker(ticker: str, timeframe: str = "4H", sesgo: str = "a
         "cruce_macd": cruce_macd or "neutro",
         "vol_relativo": round(vol_relativo, 2),
         "ejecucion": {
-            "entrada": round(p_act, 2),
-            "sl": round(sl, 2),
-            "tp1": round(tp1, 2),
-            "tp2": round(tp2, 2),
-            "ratio_rb": round(ratio_rb, 2)
+            "entrada": _r(p_act, dec),
+            "sl": _r(sl, dec),
+            "tp1": _r(tp1, dec),
+            "tp2": _r(tp2, dec),
+            "ratio_rb": round(ratio_rb, 2),
+            "soporte": _r(float(sop), dec),
+            "resistencia": _r(float(res), dec),
         }
     }
 

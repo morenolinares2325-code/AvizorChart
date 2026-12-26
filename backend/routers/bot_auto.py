@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import sqlite3
 import threading
 import time
@@ -50,8 +51,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Generator, List, Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
+
+from routers.mt5 import limpiar_rationale, mismo_simbolo, simbolo_mt5
 
 logger = logging.getLogger(__name__)
 
@@ -253,16 +256,50 @@ MIN_MOVIMIENTO_SL_ATR = 0.25
 
 
 def _posicion_abierta(ticker: str, magic: int) -> dict | None:
-    """Posición viva de este ticker según lo último que reportó el EA."""
+    """
+    Posición viva de ESTE bot en este instrumento, según lo último que reportó
+    el EA.
+
+    Dos cosas que antes no se miraban:
+      · el magic. Una posición que abrió el usuario a mano, u otro bot, no es
+        asunto de este bot: tocarle el stop o cerrarla sería meterse en una
+        operación ajena.
+      · el nombre del símbolo. La web guarda EURUSD=X y el terminal reporta
+        EURUSD (o EURUSD.m); comparando el texto tal cual, el bot creía que no
+        había posición abierta y seguía abriendo más.
+    """
     try:
         with _db() as conn:
-            fila = conn.execute(
-                "SELECT * FROM positions WHERE symbol = ? ORDER BY open_time DESC LIMIT 1",
-                (ticker,),
-            ).fetchone()
-        return dict(fila) if fila else None
+            filas = conn.execute(
+                "SELECT * FROM positions ORDER BY open_time DESC"
+            ).fetchall()
+        for fila in filas:
+            pos = dict(fila)
+            if not mismo_simbolo(pos.get("symbol", ""), ticker):
+                continue
+            pos_magic = pos.get("magic")
+            if magic and pos_magic is not None and int(pos_magic) != int(magic):
+                continue      # es de otro bot o de una operación manual
+            return pos
+        return None
     except Exception:
         return None
+
+
+def _hay_posicion_ajena(ticker: str, magic: int) -> bool:
+    """¿Hay posición en este instrumento abierta por otro (manual u otro bot)?"""
+    try:
+        with _db() as conn:
+            filas = conn.execute("SELECT symbol, magic FROM positions").fetchall()
+        for fila in filas:
+            if not mismo_simbolo(fila["symbol"] or "", ticker):
+                continue
+            pos_magic = fila["magic"]
+            if pos_magic is None or int(pos_magic) != int(magic):
+                return True
+        return False
+    except Exception:
+        return False
 
 
 def _resultado_en_r(pos: dict, precio_actual: float) -> float | None:
@@ -355,29 +392,71 @@ def _consultar_ia_gestion(ticker: str, tecnico: dict, pos: dict, precio: float) 
         logger.warning("[BotAuto] Error consultando gestión IA de %s: %s", ticker, exc)
         return {"decision": "error", "nuevo_sl": None, "texto": str(exc)}
 
-    # Se lee solo la última línea con formato fijo, para no interpretar prosa.
-    decision, nuevo_sl = "error", None
-    for linea in reversed([l.strip() for l in texto.splitlines() if l.strip()]):
-        arriba = linea.upper()
-        if not arriba.startswith("DECISION"):
+    decision, nuevo_sl = _leer_decision(texto)
+    return {"decision": decision, "nuevo_sl": nuevo_sl, "texto": texto}
+
+
+def _normalizar(linea: str) -> str:
+    """Mayúsculas, sin tildes y sin markdown, para poder comparar de verdad."""
+    import unicodedata
+    sin_tildes = "".join(
+        c for c in unicodedata.normalize("NFD", linea)
+        if unicodedata.category(c) != "Mn"
+    )
+    return sin_tildes.upper().replace("*", "").replace("_", " ").replace("`", "").strip()
+
+
+def _leer_decision(texto: str) -> tuple[str, float | None]:
+    """
+    Extrae el veredicto de la última línea con formato fijo.
+
+    El lector anterior solo reconocía la palabra exacta "DECISION" en mayúsculas
+    y sin tilde, al principio de la línea: con "**DECISIÓN:**" o "Decisión final"
+    devolvía "error" y la posición se quedaba sin gestionar. Y al leer el precio
+    se comía los separadores de miles, de modo que "1.234,50" se convertía en
+    1234.50 unas veces y en 1.23450 otras.
+    """
+    for linea in reversed([l.strip() for l in (texto or "").splitlines() if l.strip()]):
+        arriba = _normalizar(linea)
+        if "DECISION" not in arriba:
             continue
         if "MANTENER" in arriba:
-            decision = "mantener"
-        elif "CERRAR" in arriba:
-            decision = "cerrar"
-        elif "MOVER_SL" in arriba:
-            decision = "mover_sl"
-            try:
-                crudo = arriba.split("MOVER_SL", 1)[1]
-                limpio = "".join(c for c in crudo if c.isdigit() or c in ".,-").replace(",", ".")
-                nuevo_sl = float(limpio.strip(".-")) if limpio.strip(".-") else None
-            except Exception:
-                nuevo_sl = None
-            if nuevo_sl is None:
-                decision = "error"
-        break
+            return "mantener", None
+        if "CERRAR" in arriba:
+            return "cerrar", None
+        if "MOVER SL" in arriba or "MOVER-SL" in arriba or "MOVERSL" in arriba:
+            cola = re.split(r"MOVER[ \-]?SL", arriba, maxsplit=1)[1]
+            precio = _leer_precio(cola)
+            return ("mover_sl", precio) if precio is not None else ("error", None)
+        return "error", None
+    return "error", None
 
-    return {"decision": decision, "nuevo_sl": nuevo_sl, "texto": texto}
+
+def _leer_precio(texto: str) -> float | None:
+    """
+    Primer número del texto, interpretando bien el formato español (1.234,56) y
+    el inglés (1,234.56). Un stop mal leído es un stop en el sitio equivocado.
+    """
+    m = re.search(r"-?\d[\d.,]*", texto or "")
+    if not m:
+        return None
+    crudo = m.group(0).rstrip(".,")
+    if "," in crudo and "." in crudo:
+        # El separador decimal es el que aparece más a la derecha.
+        if crudo.rfind(",") > crudo.rfind("."):
+            crudo = crudo.replace(".", "").replace(",", ".")
+        else:
+            crudo = crudo.replace(",", "")
+    elif "," in crudo:
+        partes = crudo.split(",")
+        crudo = crudo.replace(",", "") if len(partes[-1]) == 3 else crudo.replace(",", ".")
+    elif crudo.count(".") > 1:
+        crudo = crudo.replace(".", "")      # 1.234.567 → miles
+    try:
+        valor = float(crudo)
+    except ValueError:
+        return None
+    return valor if valor > 0 else None
 
 
 def _crear_senal_modify(ticker: str, pos: dict, nuevo_sl: float, magic: int, rationale: str) -> str | None:
@@ -413,6 +492,7 @@ def _gestionar_posicion_abierta(bot: dict, tecnico: dict) -> dict | None:
     ticker = bot["ticker"]
     bot_id = bot["id"]
     magic = bot.get("magic", 20250101)
+    exec_mode = (bot.get("exec_mode") or "semi").strip().lower()
 
     pos = _posicion_abierta(ticker, magic)
     if not pos or not pos.get("open_price"):
@@ -420,7 +500,10 @@ def _gestionar_posicion_abierta(bot: dict, tecnico: dict) -> dict | None:
 
     precio = float(tecnico.get("precio") or 0)
     if precio <= 0:
-        return None
+        # Sin precio fiable no se puede ni valorar la posición ni validar un
+        # stop nuevo, pero SÍ hay dinero en mercado: se corta el ciclo aquí
+        # para que no se cuele una entrada nueva encima de la que ya existe.
+        return {"status": "gestion_sin_precio", "ticket": pos.get("ticket")}
 
     ia = _consultar_ia_gestion(ticker, tecnico, pos, precio)
     r_actual = _resultado_en_r(pos, precio)
@@ -428,10 +511,29 @@ def _gestionar_posicion_abierta(bot: dict, tecnico: dict) -> dict | None:
 
     # ── Cerrar ────────────────────────────────────────────────────────────
     if ia["decision"] == "cerrar":
-        rationale = f"[Bot Auto] Cierre validado por la Mesa · {etiqueta_r} · tesis agotada"
+        if exec_mode == "manual":
+            # En modo manual el bot NO toca el mercado, ni para cerrar. Antes
+            # mandaba la orden de cierre igualmente: el usuario había pedido
+            # "solo avísame" y se le cerraba la posición sola.
+            rationale = (f"Bot Auto · MANUAL: la Mesa recomienda CERRAR {ticker} · "
+                         f"{etiqueta_r} · requiere tu confirmación")
+            signal_id = _create_mt5_signal(ticker, "close", tecnico, bot.get("risk_pct", 1.0),
+                                           bot.get("lot_size"), magic, "visual", rationale)
+            _notify_signal(bot, ticker, "CIERRE SUGERIDO", tecnico, rationale)
+            with _db() as conn:
+                _log(conn, bot_id, ticker, "gestion_cierre_sugerido", rationale,
+                     float(tecnico.get("score", 0)), tecnico.get("accion"), signal_id)
+                conn.execute(
+                    "UPDATE auto_bots SET last_analysis=?, cycles=cycles+1, last_signal_id=?, "
+                    "updated_at=? WHERE id=?",
+                    (_now(), signal_id, _now(), bot_id),
+                )
+            return {"status": "gestion_cierre_sugerido", "signal_id": signal_id}
+
+        rationale = f"Bot Auto: cierre validado por la Mesa · {etiqueta_r} · tesis agotada"
         signal_id = _create_mt5_signal(ticker, "close", tecnico, bot.get("risk_pct", 1.0),
                                        bot.get("lot_size"), magic, "close", rationale)
-        _notify_signal(ticker, "CLOSE", tecnico, rationale)
+        _notify_signal(bot, ticker, "CLOSE", tecnico, rationale)
         with _db() as conn:
             _log(conn, bot_id, ticker, "signal_close", rationale,
                  float(tecnico.get("score", 0)), tecnico.get("accion"), signal_id)
@@ -449,18 +551,33 @@ def _gestionar_posicion_abierta(bot: dict, tecnico: dict) -> dict | None:
                                 float(atr) if atr else None)
         if not ok:
             # La propuesta no pasa las reglas duras: se registra y no se toca nada.
+            # Importante marcar last_analysis igualmente: si no, el worker vuelve
+            # a entrar dentro de un minuto y se consulta a la IA sin parar.
             with _db() as conn:
                 _log(conn, bot_id, ticker, "gestion_sl_rechazada",
-                     f"[Bot Auto] Propuesta de stop a {ia['nuevo_sl']} descartada: {motivo}",
+                     f"Bot Auto: propuesta de stop a {ia['nuevo_sl']} descartada: {motivo}",
                      float(tecnico.get("score", 0)), tecnico.get("accion"), None)
-                conn.execute("UPDATE auto_bots SET cycles=cycles+1, updated_at=? WHERE id=?",
-                             (_now(), bot_id))
+                conn.execute(
+                    "UPDATE auto_bots SET cycles=cycles+1, last_analysis=?, updated_at=? WHERE id=?",
+                    (_now(), _now(), bot_id))
             return {"status": "gestion_sl_rechazada", "motivo": motivo}
 
-        rationale = (f"[Bot Auto] Stop movido a {ia['nuevo_sl']} por la Mesa · "
+        if exec_mode == "manual":
+            rationale = (f"Bot Auto · MANUAL: la Mesa propone mover el stop a {ia['nuevo_sl']} · "
+                         f"{etiqueta_r} · requiere tu confirmación")
+            _notify_signal(bot, ticker, "AJUSTE SL SUGERIDO", tecnico, rationale)
+            with _db() as conn:
+                _log(conn, bot_id, ticker, "gestion_sl_sugerida", rationale,
+                     float(tecnico.get("score", 0)), tecnico.get("accion"), None)
+                conn.execute(
+                    "UPDATE auto_bots SET cycles=cycles+1, last_analysis=?, updated_at=? WHERE id=?",
+                    (_now(), _now(), bot_id))
+            return {"status": "gestion_sl_sugerida", "nuevo_sl": ia["nuevo_sl"]}
+
+        rationale = (f"Bot Auto: stop movido a {ia['nuevo_sl']} por la Mesa · "
                      f"{etiqueta_r} · protegiendo beneficio")
         signal_id = _crear_senal_modify(ticker, pos, float(ia["nuevo_sl"]), magic, rationale)
-        _notify_signal(ticker, "AJUSTE SL", tecnico, rationale)
+        _notify_signal(bot, ticker, "AJUSTE SL", tecnico, rationale)
         with _db() as conn:
             _log(conn, bot_id, ticker, "gestion_sl", rationale,
                  float(tecnico.get("score", 0)), tecnico.get("accion"), signal_id)
@@ -469,9 +586,24 @@ def _gestionar_posicion_abierta(bot: dict, tecnico: dict) -> dict | None:
         return {"status": "gestion_sl", "signal_id": signal_id, "nuevo_sl": ia["nuevo_sl"]}
 
     # ── Mantener (o la IA falló: ante la duda, no se toca nada) ───────────
+    #
+    # OJO: esto devolvía None, y quien llama interpretaba None como "no había
+    # nada que gestionar" y seguía adelante buscando entrada nueva. Con una
+    # posición abierta y la IA diciendo MANTENER, el bot abría otra operación
+    # cada ciclo: tres ciclos, tres entradas, el triple de riesgo del que el
+    # usuario había configurado. Mientras haya posición viva de este bot, el
+    # ciclo termina aquí.
     if ia["decision"] == "error":
         logger.info("[BotAuto] Gestión IA sin veredicto claro para %s: se mantiene la posición", ticker)
-    return None
+    with _db() as conn:
+        _log(conn, bot_id, ticker, "gestion_mantener",
+             f"Posición abierta ({etiqueta_r}): se mantiene, no se buscan entradas nuevas",
+             float(tecnico.get("score", 0)), tecnico.get("accion"), None)
+        conn.execute(
+            "UPDATE auto_bots SET cycles=cycles+1, last_analysis=?, updated_at=? WHERE id=?",
+            (_now(), _now(), bot_id))
+    return {"status": "gestion_mantener", "resultado_r": r_actual,
+            "ticket": pos.get("ticket")}
 
 
 router = APIRouter(prefix="/api/bot", tags=["Bot Autónomo"])
@@ -511,6 +643,8 @@ def _init_db() -> None:
             last_signal_id  TEXT,
             last_direction  TEXT,                             -- BUY | SELL | None (última dirección ejecutada)
             exec_mode       TEXT NOT NULL DEFAULT 'semi',     -- auto | semi | manual (ver _run_bot_cycle)
+            user_id         INTEGER,                          -- dueño del bot (avisos y permisos)
+            canales         TEXT NOT NULL DEFAULT 'ambos',    -- telegram | email | ambos | ninguno
             cycles          INTEGER NOT NULL DEFAULT 0,
             signals_sent    INTEGER NOT NULL DEFAULT 0,
             created_at      TEXT NOT NULL,
@@ -529,11 +663,16 @@ def _init_db() -> None:
             created_at  TEXT NOT NULL
         );
         """)
-        # Migración idempotente: añade exec_mode si la tabla ya existía de antes.
-        try:
-            conn.execute("ALTER TABLE auto_bots ADD COLUMN exec_mode TEXT NOT NULL DEFAULT 'semi'")
-        except sqlite3.OperationalError:
-            pass  # la columna ya existe
+        # Migraciones idempotentes para tablas creadas por versiones anteriores.
+        for ddl in (
+            "ALTER TABLE auto_bots ADD COLUMN exec_mode TEXT NOT NULL DEFAULT 'semi'",
+            "ALTER TABLE auto_bots ADD COLUMN user_id INTEGER",
+            "ALTER TABLE auto_bots ADD COLUMN canales TEXT NOT NULL DEFAULT 'ambos'",
+        ):
+            try:
+                conn.execute(ddl)
+            except sqlite3.OperationalError:
+                pass  # la columna ya existe
 
 
 _init_db()
@@ -541,9 +680,16 @@ _init_db()
 
 # ── Schemas ───────────────────────────────────────────────────────────────────
 EXEC_MODES = {"auto", "semi", "manual"}
-# auto   → la Mesa IA solo informa (se registra en el log), nunca bloquea ni degrada la ejecución.
-# semi   → la Mesa IA decide: APROBADA ejecuta, CONDICIONADA/fallo de IA se degrada a alerta, RECHAZADA bloquea.
-# manual → la Mesa IA solo informa, pero NUNCA se ejecuta sola: toda señal fuerte queda como alerta a confirmar.
+# auto   → ejecuta sin pedirte confirmación, pero la Mesa IA sigue teniendo
+#          derecho de veto: RECHAZADA bloquea la entrada igual que en semi.
+# semi   → además de aprobar, la IA puede pedir confirmación: CONDICIONADA o
+#          fallo de la IA degradan la señal a alerta visual.
+# manual → nunca se ejecuta solo: toda señal queda como alerta a confirmar.
+#
+# REGLA DEL USUARIO: sin aprobación de la IA no se abre NADA. El modo automático
+# se refiere a no tener que confirmar tú cada orden, no a saltarse el filtro.
+
+CANALES = {"telegram", "email", "ambos", "ninguno"}
 
 
 class BotCreate(BaseModel):
@@ -552,6 +698,7 @@ class BotCreate(BaseModel):
     risk_pct:   float = Field(1.0, description="% de balance a arriesgar por operación")
     lot_size:   Optional[float] = Field(None, description="Lotes fijos (None = calculado por riesgo)")
     exec_mode:  str = Field("semi", description="auto | semi | manual")
+    canales:    str = Field("ambos", description="telegram | email | ambos | ninguno")
     magic:      int = 20250101
 
 
@@ -560,12 +707,34 @@ class BotUpdate(BaseModel):
     risk_pct:   Optional[float] = None
     lot_size:   Optional[float] = None
     exec_mode:  Optional[str] = None   # auto | semi | manual
+    canales:    Optional[str] = None   # telegram | email | ambos | ninguno
+
+
+# ── Permisos ──────────────────────────────────────────────────────────────────
+# Estos endpoints mandan órdenes reales a un terminal con dinero dentro. Estaban
+# TODOS abiertos: cualquiera que conociese la URL podía activar un bot, cambiarle
+# el riesgo o forzar un ciclo. Ahora hay que estar identificado, y cada bot
+# pertenece a quien lo creó.
+def _usuario(request: Request) -> dict:
+    from routers.auth import get_current_user
+    return get_current_user(request)
+
+
+def _bot_del_usuario(conn: sqlite3.Connection, bot_id: str, user: dict) -> dict:
+    fila = conn.execute("SELECT * FROM auto_bots WHERE id = ?", (bot_id,)).fetchone()
+    if not fila:
+        raise HTTPException(404, "Bot no encontrado")
+    bot = dict(fila)
+    if user.get("role") != "admin" and bot.get("user_id") not in (None, user["id"]):
+        raise HTTPException(403, "Este bot no es tuyo")
+    return bot
 
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
 @router.post("/activate")
-async def activar_bot(body: BotCreate) -> dict:
+async def activar_bot(body: BotCreate, request: Request) -> dict:
     """Activa el bot autónomo para un ticker."""
+    user = _usuario(request)
     ticker = body.ticker.upper().strip()
     if not ticker:
         raise HTTPException(400, "ticker requerido")
@@ -575,28 +744,38 @@ async def activar_bot(body: BotCreate) -> dict:
     exec_mode = (body.exec_mode or "semi").strip().lower()
     if exec_mode not in EXEC_MODES:
         raise HTTPException(400, f"exec_mode debe ser uno de: {sorted(EXEC_MODES)}")
+    canales = (body.canales or "ambos").strip().lower()
+    if canales not in CANALES:
+        raise HTTPException(400, f"canales debe ser uno de: {sorted(CANALES)}")
+    if not (0 < float(body.risk_pct) <= 5):
+        raise HTTPException(400, "risk_pct debe estar entre 0 y 5 (% del balance por operación)")
 
     bot_id = str(uuid.uuid4())
     now    = _now()
     with _db() as conn:
-        # Verificar si ya existe un bot activo para ese ticker
+        # Verificar si ya existe un bot de ESTE usuario para ese ticker
         existing = conn.execute(
-            "SELECT id, status FROM auto_bots WHERE ticker = ? AND status != 'stopped'",
-            (ticker,)
+            "SELECT id, status, user_id FROM auto_bots "
+            "WHERE ticker = ? AND status != 'stopped' AND (user_id IS NULL OR user_id = ?)",
+            (ticker, user["id"])
         ).fetchone()
         if existing:
             # Reactivar si estaba pausado
             conn.execute(
-                "UPDATE auto_bots SET status='active', timeframe=?, risk_pct=?, lot_size=?, exec_mode=?, updated_at=? WHERE id=?",
-                (timeframe, body.risk_pct, body.lot_size, exec_mode, now, existing["id"])
+                "UPDATE auto_bots SET status='active', timeframe=?, risk_pct=?, lot_size=?, "
+                "exec_mode=?, canales=?, user_id=?, updated_at=? WHERE id=?",
+                (timeframe, body.risk_pct, body.lot_size, exec_mode, canales,
+                 user["id"], now, existing["id"])
             )
             return {"ok": True, "bot_id": existing["id"], "action": "reactivated"}
 
         conn.execute(
             """INSERT INTO auto_bots
-               (id, ticker, timeframe, status, risk_pct, lot_size, exec_mode, magic, created_at, updated_at)
-               VALUES (?,?,?,?,?,?,?,?,?,?)""",
-            (bot_id, ticker, timeframe, "active", body.risk_pct, body.lot_size, exec_mode, body.magic, now, now)
+               (id, ticker, timeframe, status, risk_pct, lot_size, exec_mode, canales,
+                user_id, magic, created_at, updated_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (bot_id, ticker, timeframe, "active", body.risk_pct, body.lot_size, exec_mode,
+             canales, user["id"], body.magic, now, now)
         )
         _log(conn, bot_id, ticker, "analysis", f"Bot activado para {ticker} · {timeframe}")
 
@@ -604,28 +783,40 @@ async def activar_bot(body: BotCreate) -> dict:
 
 
 @router.get("/list")
-async def listar_bots() -> dict:
-    """Lista todos los bots (activos, pausados y detenidos recientes)."""
+async def listar_bots(request: Request) -> dict:
+    """Lista los bots del usuario (activos, pausados y detenidos recientes)."""
+    user = _usuario(request)
     with _db() as conn:
-        rows = conn.execute(
-            "SELECT * FROM auto_bots ORDER BY created_at DESC"
-        ).fetchall()
+        if user.get("role") == "admin":
+            rows = conn.execute("SELECT * FROM auto_bots ORDER BY created_at DESC").fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM auto_bots WHERE user_id = ? OR user_id IS NULL ORDER BY created_at DESC",
+                (user["id"],)
+            ).fetchall()
     return {"bots": [dict(r) for r in rows]}
 
 
 @router.patch("/{bot_id}")
-async def actualizar_bot(bot_id: str, body: BotUpdate) -> dict:
+async def actualizar_bot(bot_id: str, body: BotUpdate, request: Request) -> dict:
+    user = _usuario(request)
     with _db() as conn:
-        row = conn.execute("SELECT id FROM auto_bots WHERE id = ?", (bot_id,)).fetchone()
-        if not row:
-            raise HTTPException(404, "Bot no encontrado")
+        _bot_del_usuario(conn, bot_id, user)
         updates: dict = {"updated_at": _now()}
         if body.status is not None:
+            if body.status not in ("active", "paused", "stopped"):
+                raise HTTPException(400, "status debe ser active, paused o stopped")
             updates["status"] = body.status
         if body.risk_pct is not None:
+            if not (0 < float(body.risk_pct) <= 5):
+                raise HTTPException(400, "risk_pct debe estar entre 0 y 5")
             updates["risk_pct"] = body.risk_pct
         if body.lot_size is not None:
             updates["lot_size"] = body.lot_size
+        if body.canales is not None:
+            if body.canales not in CANALES:
+                raise HTTPException(400, f"canales debe ser uno de: {sorted(CANALES)}")
+            updates["canales"] = body.canales
         if body.exec_mode is not None:
             if body.exec_mode not in EXEC_MODES:
                 raise HTTPException(400, f"exec_mode debe ser uno de: {sorted(EXEC_MODES)}")
@@ -639,8 +830,10 @@ async def actualizar_bot(bot_id: str, body: BotUpdate) -> dict:
 
 
 @router.delete("/{bot_id}")
-async def detener_bot(bot_id: str) -> dict:
+async def detener_bot(bot_id: str, request: Request) -> dict:
+    user = _usuario(request)
     with _db() as conn:
+        _bot_del_usuario(conn, bot_id, user)
         conn.execute(
             "UPDATE auto_bots SET status='stopped', updated_at=? WHERE id=?",
             (_now(), bot_id)
@@ -649,8 +842,10 @@ async def detener_bot(bot_id: str) -> dict:
 
 
 @router.get("/{bot_id}/logs")
-async def logs_bot(bot_id: str, limit: int = 50) -> dict:
+async def logs_bot(bot_id: str, request: Request, limit: int = 50) -> dict:
+    user = _usuario(request)
     with _db() as conn:
+        _bot_del_usuario(conn, bot_id, user)
         rows = conn.execute(
             "SELECT * FROM bot_logs WHERE bot_id=? ORDER BY created_at DESC LIMIT ?",
             (bot_id, limit)
@@ -659,13 +854,11 @@ async def logs_bot(bot_id: str, limit: int = 50) -> dict:
 
 
 @router.post("/{bot_id}/force-run")
-async def forzar_ciclo(bot_id: str) -> dict:
+async def forzar_ciclo(bot_id: str, request: Request) -> dict:
     """Fuerza un ciclo de análisis inmediato (útil para testing)."""
+    user = _usuario(request)
     with _db() as conn:
-        row = conn.execute("SELECT * FROM auto_bots WHERE id=?", (bot_id,)).fetchone()
-        if not row:
-            raise HTTPException(404, "Bot no encontrado")
-        bot = dict(row)
+        bot = _bot_del_usuario(conn, bot_id, user)
     result = _run_bot_cycle(bot)
     return {"ok": True, "bot_id": bot_id, "result": result}
 
@@ -681,18 +874,76 @@ def _log(conn: sqlite3.Connection, bot_id: str, ticker: str, event: str,
     )
 
 
+def _entrada_protegida(direction: str, entrada, sl, tp) -> tuple[bool, str]:
+    """
+    Una orden de entrada solo sale si lleva stop y el stop está donde debe.
+    Es la última barrera antes del terminal: aunque fallase el análisis, la IA
+    y la base de datos, de aquí no pasa una posición sin red.
+    """
+    try:
+        e = float(entrada)
+    except (TypeError, ValueError):
+        return False, "sin precio de entrada"
+    if e <= 0:
+        return False, "precio de entrada inválido"
+    if sl is None:
+        return False, "sin stop-loss (nunca se envía una entrada sin stop)"
+    try:
+        s = float(sl)
+    except (TypeError, ValueError):
+        return False, "stop-loss ilegible"
+    if s <= 0:
+        return False, "stop-loss inválido"
+    if direction == "buy" and s >= e:
+        return False, f"compra con el stop ({s}) por encima de la entrada ({e})"
+    if direction == "sell" and s <= e:
+        return False, f"venta con el stop ({s}) por debajo de la entrada ({e})"
+    if abs(e - s) / e < 0.0002:
+        return False, "el stop está pegado al precio (riesgo mal calculado)"
+    if tp is not None:
+        try:
+            t = float(tp)
+            if direction == "buy" and t <= e:
+                return False, f"compra con el objetivo ({t}) por debajo de la entrada ({e})"
+            if direction == "sell" and t >= e:
+                return False, f"venta con el objetivo ({t}) por encima de la entrada ({e})"
+        except (TypeError, ValueError):
+            pass
+    return True, ""
+
+
 def _create_mt5_signal(ticker: str, accion: str, tecnico: dict,
                        risk_pct: float, lot_size: float | None,
                        magic: int, tipo: str, rationale: str) -> str | None:
-    """Inserta una señal MT5 directamente en la BD (mismo esquema que routers/mt5.py)."""
+    """
+    Inserta una señal MT5 directamente en la BD (mismo esquema que routers/mt5.py).
+
+    Dos cosas que estaban mal y mandaban órdenes desprotegidas al terminal:
+
+    1. El stop y el objetivo se leían de tecnico["sl"] / tecnico["tp1"], pero el
+       análisis los devuelve dentro de tecnico["ejecucion"]. Siempre llegaban
+       vacíos: cada orden salía al mercado con SL y TP a cero, es decir, una
+       posición abierta sin ninguna red debajo.
+    2. Nadie comprobaba que el stop fuese coherente. Una orden de compra con el
+       stop por encima del precio, o sin stop, no se puede enviar jamás.
+    """
     try:
         direction = "buy" if accion in ("BUY", "COMPRA") else "sell"
-        entry_price = tecnico.get("entrada") or tecnico.get("precio")
-        sl = tecnico.get("sl")
-        tp = tecnico.get("tp1")
+        ejec = (tecnico.get("ejecucion") or {}) if isinstance(tecnico, dict) else {}
+        entry_price = ejec.get("entrada") or tecnico.get("entrada") or tecnico.get("precio")
+        sl = ejec.get("sl") if ejec.get("sl") is not None else tecnico.get("sl")
+        tp = ejec.get("tp1") if ejec.get("tp1") is not None else tecnico.get("tp1")
         lots = lot_size or tecnico.get("lot_size") or 0.01
         status = "pending" if tipo != "visual" else "visual_only"
         signal_id = str(uuid.uuid4())
+        rationale = limpiar_rationale(rationale)
+
+        # Una entrada nueva sin stop válido no sale de aquí.
+        if tipo in ("market", "limit", "stop"):
+            ok, motivo = _entrada_protegida(direction, entry_price, sl, tp)
+            if not ok:
+                logger.error("[BotAuto] Entrada %s %s BLOQUEADA: %s", accion, ticker, motivo)
+                return None
 
         with _db() as conn:
             conn.execute(
@@ -712,38 +963,68 @@ def _create_mt5_signal(ticker: str, accion: str, tecnico: dict,
         return None
 
 
-def _notify_signal(ticker: str, accion: str, tecnico: dict, rationale: str) -> None:
+def _destinos_bot(bot: dict) -> dict:
     """
-    Envía notificación de señal por Telegram y Email de forma no bloqueante.
-    Se llama siempre que el bot genera una señal (auto o visual).
+    A quién hay que avisar de las señales de ESTE bot y por dónde.
+
+    Antes toda señal se mandaba al chat de Telegram global del sitio y, además,
+    por correo a TODOS los suscriptores de la lista: las operaciones privadas
+    del dueño del bot acababan en el buzón de gente que no tenía nada que ver.
+    Ahora se avisa solo al dueño, y solo por los canales que él haya elegido
+    (telegram, email o ambos).
+    """
+    canales = (bot.get("canales") or "ambos").strip().lower()
+    destino = {"telegram_chat_id": None, "email": None, "nombre": ""}
+    user_id = bot.get("user_id")
+    if user_id:
+        try:
+            from routers.db_users import get_user_by_id
+            u = get_user_by_id(int(user_id)) or {}
+            destino["telegram_chat_id"] = u.get("telegram_chat_id")
+            destino["email"] = u.get("email")
+            destino["nombre"] = u.get("nombre") or ""
+        except Exception as exc:
+            logger.warning("[BotAuto] No se pudo leer el dueño del bot: %s", exc)
+    destino["usar_telegram"] = canales in ("telegram", "ambos") and bool(destino["telegram_chat_id"])
+    destino["usar_email"] = canales in ("email", "ambos") and bool(destino["email"])
+    return destino
+
+
+def _notify_signal(bot: dict, ticker: str, accion: str, tecnico: dict, rationale: str) -> None:
+    """
+    Envía notificación de señal por Telegram y Email de forma no bloqueante,
+    SOLO al dueño del bot y por los canales que tenga configurados.
     """
     import threading, json, os
     from pathlib import Path
 
     DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+    destino = _destinos_bot(bot)
 
     def _send():
-        entry = tecnico.get("entrada") or tecnico.get("precio") or 0.0
-        tp    = tecnico.get("tp1")
-        sl    = tecnico.get("sl")
+        ejec  = (tecnico.get("ejecucion") or {}) if isinstance(tecnico, dict) else {}
+        entry = ejec.get("entrada") or tecnico.get("precio") or 0.0
+        tp    = ejec.get("tp1")
+        sl    = ejec.get("sl")
+        dec   = int(tecnico.get("decimales") or 4)
         note  = rationale
 
         # ── Telegram ──────────────────────────────────────────────────────────
         try:
             tg_cfg_file = DATA_DIR / "telegram_config.json"
             tg = json.loads(tg_cfg_file.read_text()) if tg_cfg_file.exists() else {}
-            token = tg.get("token", "")
-            chat_id = tg.get("chat_id", "")
+            token = (os.getenv("TELEGRAM_BOT_TOKEN") or tg.get("token", "")).strip()
+            chat_id = destino["telegram_chat_id"] if destino["usar_telegram"] else ""
             if token and chat_id:
                 import httpx, asyncio
                 emoji = "🟢" if accion == "BUY" else "🔴"
                 lines = [
                     f"<b>Ticker:</b>  {ticker.upper()}",
                     f"<b>{emoji} {accion}  (auto)</b>",
-                    f"<b>Entry:</b>   {float(entry):,.4f}",
+                    f"<b>Entry:</b>   {float(entry):,.{dec}f}",
                 ]
-                if tp:  lines.append(f"<b>TP:</b>      {float(tp):,.4f}")
-                if sl:  lines.append(f"<b>SL:</b>      {float(sl):,.4f}")
+                if tp:  lines.append(f"<b>TP:</b>      {float(tp):,.{dec}f}")
+                if sl:  lines.append(f"<b>SL:</b>      {float(sl):,.{dec}f}")
                 lines += ["", note, "", "<i>AvizorChart.dev · Bot Auto</i>"]
                 async def _tg():
                     async with httpx.AsyncClient(timeout=10) as c:
@@ -761,19 +1042,19 @@ def _notify_signal(ticker: str, accion: str, tecnico: dict, rationale: str) -> N
         # ── Email ─────────────────────────────────────────────────────────────
         try:
             em_cfg_file = DATA_DIR / "email_config.json"
-            subs_file   = DATA_DIR / "email_subscribers.json"
             em_cfg  = json.loads(em_cfg_file.read_text()) if em_cfg_file.exists() else {}
-            subs    = json.loads(subs_file.read_text()) if subs_file.exists() else []
-            recipients = [s["email"] for s in subs if s.get("active", True)]
+            # Solo el dueño del bot. La lista general de suscriptores es para los
+            # avisos del sitio, no para las operaciones privadas de una cuenta.
+            recipients = [destino["email"]] if destino["usar_email"] else []
             if em_cfg.get("host") and em_cfg.get("user") and em_cfg.get("password") and recipients:
                 from routers.email_router import _send_smtp, _html_signal
                 action = accion.upper()
                 emoji2 = "🟢" if action == "BUY" else "🔴"
-                subject = f"{emoji2} {action} {ticker.upper()} @ {float(entry):,.4f} — AvizorChart"
+                subject = f"{emoji2} {action} {ticker.upper()} @ {float(entry):,.{dec}f} — AvizorChart"
                 html = _html_signal(action, ticker, float(entry), float(tp) if tp else None,
                                      float(sl) if sl else None, note)
                 _send_smtp(em_cfg, recipients, subject, html)
-                logger.info("[BotAuto] Email señal enviado a %d suscriptores", len(recipients))
+                logger.info("[BotAuto] Email de señal enviado al dueño del bot")
         except Exception as e:
             logger.warning("[BotAuto] Email notify error: %s", e)
 
@@ -826,10 +1107,14 @@ def _run_bot_cycle(bot: dict) -> dict:
             (last_dir == "BUY"  and accion == "SELL" and (score >= SCORE_FUERTE or concordantes >= SENALES_FUERTES)) or
             (last_dir == "SELL" and accion == "BUY"  and (score >= SCORE_FUERTE or concordantes >= SENALES_FUERTES))
         ):
-            rationale = f"[Bot Auto] Reversión detectada: {last_dir}→{accion} · score={score:.0f} · {concordantes}/4 señales"
-            signal_id = _create_mt5_signal(ticker, "close", tecnico, risk_pct, lot_size, magic, "close", rationale)
+            rationale = limpiar_rationale(
+                f"Bot Auto: reversión detectada {last_dir} a {accion} · score={score:.0f} · {concordantes}/4 señales")
+            # En modo manual el bot no cierra solo: solo avisa.
+            tipo_cierre = "visual" if exec_mode == "manual" else "close"
+            signal_id = _create_mt5_signal(ticker, "close", tecnico, risk_pct, lot_size, magic, tipo_cierre, rationale)
             result_event = "signal_close"
-            _notify_signal(ticker, "CLOSE", tecnico, rationale)
+            _notify_signal(bot, ticker, "CLOSE" if tipo_cierre == "close" else "CIERRE SUGERIDO",
+                           tecnico, rationale)
             with _db() as conn:
                 _log(conn, bot_id, ticker, "signal_close", rationale, score, accion, signal_id)
                 conn.execute(
@@ -837,6 +1122,20 @@ def _run_bot_cycle(bot: dict) -> dict:
                     (_now(), signal_id, _now(), bot_id)
                 )
             return {"status": "signal_close", "signal_id": signal_id, "accion": accion, "score": score}
+
+        # ── Nunca abrir encima de una posición ajena ──────────────────────────
+        # Si hay algo abierto en este instrumento que no es de este bot (una
+        # operación manual del usuario, u otro bot), abrir otra duplica el
+        # riesgo real de la cuenta sin que nadie lo haya pedido.
+        if _hay_posicion_ajena(ticker, magic):
+            with _db() as conn:
+                _log(conn, bot_id, ticker, "bloqueado_posicion_ajena",
+                     "Ya hay una posición abierta en este instrumento que no es de este bot",
+                     score, accion)
+                conn.execute(
+                    "UPDATE auto_bots SET last_analysis=?, cycles=cycles+1, updated_at=? WHERE id=?",
+                    (_now(), _now(), bot_id))
+            return {"status": "bloqueado_posicion_ajena", "accion": accion, "score": score}
 
         # ── Señal fuerte → tamaño real por riesgo + visto bueno de la Mesa IA ──
         if score >= SCORE_FUERTE or concordantes >= SENALES_FUERTES:
@@ -852,17 +1151,38 @@ def _run_bot_cycle(bot: dict) -> dict:
             ia = _consultar_ia_mesa(ticker, tecnico, tam)
             veredicto = ia["veredicto"]
 
-            # ── Modo AUTOMÁTICO: la IA solo informa/registra, nunca bloquea ni degrada ──
+            # ── El veto de la IA manda en TODOS los modos ────────────────────────
+            # Antes, el modo automático ignoraba una señal RECHAZADA y la ejecutaba
+            # igualmente: justo lo contrario de la regla acordada.
+            if veredicto == "rechazada":
+                rationale = limpiar_rationale(
+                    f"Bot Auto: señal FUERTE {accion} RECHAZADA por la Mesa IA · "
+                    f"score={score:.0f} · {concordantes}/4 señales · "
+                    f"tamaño propuesto {tam['size']} {tam['unidad']} · no se abre nada"
+                )
+                with _db() as conn:
+                    _log(conn, bot_id, ticker, "ia_rechazo", (ia.get("texto_arthur") or "")[:500], score, accion)
+                    _log(conn, bot_id, ticker, "analysis", rationale, score, accion)
+                    conn.execute(
+                        "UPDATE auto_bots SET last_analysis=?, cycles=cycles+1, updated_at=? WHERE id=?",
+                        (_now(), _now(), bot_id)
+                    )
+                return {"status": "ia_rechazada", "accion": accion, "score": score,
+                        "veredicto": veredicto}
+
+            # ── Modo AUTOMÁTICO: ejecuta sin pedirte confirmación ────────────────
             if exec_mode == "auto":
                 tipo = "market"
                 etiqueta_ia = {
                     "aprobada":     "IA: APROBADA",
-                    "condicionada": "IA: CONDICIONADA (modo automático la ignora y ejecuta igualmente)",
-                    "rechazada":    "IA: RECHAZADA (modo automático la ignora y ejecuta igualmente)",
-                    "error":        "IA no disponible (modo automático ejecuta igualmente)",
+                    "condicionada": "IA: CONDICIONADA (modo automático ejecuta, con el stop de la Mesa)",
+                    "error":        "IA no disponible: no se ejecuta sin su visto bueno",
                 }[veredicto]
-                rationale = (
-                    f"[Bot Auto · AUTOMÁTICO] Señal FUERTE {accion} · score={score:.0f} · {concordantes}/4 señales · "
+                if veredicto == "error":
+                    # Sin IA no hay aprobación, y sin aprobación no se abre nada.
+                    tipo = "visual"
+                rationale = limpiar_rationale(
+                    f"Bot Auto · AUTOMATICO: señal FUERTE {accion} · score={score:.0f} · {concordantes}/4 señales · "
                     f"{etiqueta_ia} · tamaño {tam['size']} {tam['unidad']} ({tam['nota']})"
                 )
 
@@ -872,45 +1192,41 @@ def _run_bot_cycle(bot: dict) -> dict:
                 etiqueta_ia = {
                     "aprobada":     "IA: APROBADA",
                     "condicionada": "IA: CONDICIONADA",
-                    "rechazada":    "IA: RECHAZADA",
                     "error":        "IA no disponible",
                 }[veredicto]
-                rationale = (
-                    f"[Bot Auto · MANUAL] Señal FUERTE {accion} · score={score:.0f} · {concordantes}/4 señales · "
-                    f"{etiqueta_ia} · requiere tu confirmación manual · tamaño propuesto {tam['size']} {tam['unidad']} ({tam['nota']})"
+                rationale = limpiar_rationale(
+                    f"Bot Auto · MANUAL: señal FUERTE {accion} · score={score:.0f} · {concordantes}/4 señales · "
+                    f"{etiqueta_ia} · requiere tu confirmación · tamaño propuesto {tam['size']} {tam['unidad']} ({tam['nota']})"
                 )
 
             # ── Modo SEMI-AUTOMÁTICO (por defecto): la IA decide ────────────────────
             else:
-                if veredicto == "rechazada":
-                    rationale = (
-                        f"[Bot Auto] Señal FUERTE {accion} RECHAZADA por la Mesa IA (Arthur) · "
-                        f"score={score:.0f} · {concordantes}/4 señales · tamaño propuesto {tam['size']} {tam['unidad']}"
-                    )
-                    with _db() as conn:
-                        _log(conn, bot_id, ticker, "ia_rechazo", (ia.get("texto_arthur") or "")[:500], score, accion)
-                        _log(conn, bot_id, ticker, "analysis", rationale, score, accion)
-                        conn.execute(
-                            "UPDATE auto_bots SET last_analysis=?, cycles=cycles+1, updated_at=? WHERE id=?",
-                            (_now(), _now(), bot_id)
-                        )
-                    return {"status": "ia_rechazada", "accion": accion, "score": score, "veredicto": veredicto}
-
                 # aprobada → ejecuta a mercado · condicionada / error de IA → se degrada a alerta visual
                 tipo = "market" if veredicto == "aprobada" else "visual"
                 etiqueta_ia = {
                     "aprobada":     "APROBADA por la Mesa IA (Viktor/Arthur)",
-                    "condicionada": "CONDICIONADA por la Mesa IA · degradada a alerta visual, requiere confirmación manual",
-                    "error":        "Mesa IA no disponible · degradada a alerta visual por precaución",
+                    "condicionada": "CONDICIONADA por la Mesa IA · degradada a alerta, requiere confirmación manual",
+                    "error":        "Mesa IA no disponible · degradada a alerta por precaución",
                 }[veredicto]
-                rationale = (
-                    f"[Bot Auto] Señal FUERTE {accion} · score={score:.0f} · {concordantes}/4 señales · "
+                rationale = limpiar_rationale(
+                    f"Bot Auto: señal FUERTE {accion} · score={score:.0f} · {concordantes}/4 señales · "
                     f"{etiqueta_ia} · tamaño {tam['size']} {tam['unidad']} ({tam['nota']})"
                 )
             signal_id = _create_mt5_signal(ticker, accion, tecnico, risk_pct, tam["size"], magic, tipo, rationale)
+            if signal_id is None:
+                # _create_mt5_signal bloquea entradas sin stop válido. Si ha
+                # devuelto None, NO hay orden: no se puede decir que se envió.
+                with _db() as conn:
+                    _log(conn, bot_id, ticker, "entrada_bloqueada",
+                         f"Entrada {accion} descartada: stop/objetivo inválidos (ver log del servidor)",
+                         score, accion, None)
+                    conn.execute(
+                        "UPDATE auto_bots SET last_analysis=?, cycles=cycles+1, updated_at=? WHERE id=?",
+                        (_now(), _now(), bot_id))
+                return {"status": "entrada_bloqueada", "accion": accion, "score": score}
             result_event = "signal_auto" if tipo == "market" else "signal_visual"
             new_dir = accion if tipo == "market" else last_dir
-            _notify_signal(ticker, accion, tecnico, rationale)
+            _notify_signal(bot, ticker, accion, tecnico, rationale)
             with _db() as conn:
                 _log(conn, bot_id, ticker, f"ia_{veredicto}", (ia.get("texto_arthur") or "")[:500], score, accion, signal_id)
                 _log(conn, bot_id, ticker, result_event, rationale, score, accion, signal_id)
@@ -923,10 +1239,11 @@ def _run_bot_cycle(bot: dict) -> dict:
         # ── Señal media → alerta visual (no ejecuta) ─────────────────────────
         if score >= SCORE_MEDIO:
             tipo      = "visual"
-            rationale = f"[Bot Auto] Señal MEDIA {accion} · score={score:.0f} · {concordantes}/4 — confirmar manualmente"
+            rationale = limpiar_rationale(
+                f"Bot Auto: señal MEDIA {accion} · score={score:.0f} · {concordantes}/4 — confirmar manualmente")
             signal_id = _create_mt5_signal(ticker, accion, tecnico, risk_pct, lot_size, magic, tipo, rationale)
             result_event = "signal_visual"
-            _notify_signal(ticker, accion, tecnico, rationale)
+            _notify_signal(bot, ticker, accion, tecnico, rationale)
             with _db() as conn:
                 _log(conn, bot_id, ticker, "signal_visual", rationale, score, accion, signal_id)
                 conn.execute(

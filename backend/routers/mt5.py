@@ -25,15 +25,21 @@ REGLA FUNDAMENTAL:
 
 from __future__ import annotations
 
+import hmac
+import logging
+import os
+import re
 import sqlite3
 import uuid
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Generator, List, Optional
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel, Field
+
+logger = logging.getLogger("avizor.mt5")
 
 # ── Constantes ───────────────────────────────────────────────────────────────
 DB_PATH = Path(__file__).resolve().parent.parent / "data" / "mt5_bridge.db"
@@ -41,6 +47,84 @@ DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
 SIGNAL_TIPOS_AUTO = {"market", "limit", "stop", "close", "modify"}
 SIGNAL_TIPOS_VISUAL = {"visual"}
+
+# ── Clave del EA ─────────────────────────────────────────────────────────────
+# /pending y /confirm son la boca por la que entran órdenes reales al terminal.
+# Sin clave, cualquiera que conozca la URL puede vaciar la cola de órdenes
+# (y dejar al EA sin ellas) o inventarse confirmaciones. La clave va en la
+# variable de entorno MT5_EA_KEY del servidor y en el input del EA.
+EA_KEY = (os.getenv("MT5_EA_KEY") or "").strip()
+
+# Una orden a mercado calculada hace horas ya no vale: el precio es otro y el
+# stop que la acompañaba ya no protege nada. Pasado este margen se descarta.
+SIGNAL_TTL_MIN = int(os.getenv("MT5_SIGNAL_TTL_MIN", "20"))
+
+
+def _exigir_clave_ea(clave: str | None) -> None:
+    """Comprueba la clave que manda el EA en la cabecera X-EA-Key."""
+    if not EA_KEY:
+        # Sin clave configurada el bridge sigue funcionando como hasta ahora,
+        # pero se avisa en el log: es una puerta abierta.
+        logger.warning("[MT5] MT5_EA_KEY no configurada: /pending y /confirm quedan sin autenticar")
+        return
+    if not clave or not hmac.compare_digest(clave.strip(), EA_KEY):
+        raise HTTPException(401, "Clave de EA inválida")
+
+
+# ── Nombre del símbolo en el terminal ────────────────────────────────────────
+# La web usa los tickers de Yahoo (EURUSD=X, GC=F, ^GSPC, BTC-USD) y MT5 usa los
+# suyos (EURUSD, XAUUSD, BTCUSD), a veces con sufijo de bróker (EURUSD.m). Si no
+# se traduce, el EA recibe órdenes de un símbolo que no existe y no ejecuta
+# nada, o peor: el servidor no encuentra la posición abierta que sí existe.
+_MAPA_SIMBOLOS = {
+    "GC=F": "XAUUSD", "SI=F": "XAGUSD", "CL=F": "USOIL", "NG=F": "NATGAS",
+    "^GSPC": "SP500", "^NDX": "NAS100", "^DJI": "US30", "^IXIC": "NAS100",
+    "^GDAXI": "GER40", "^FTSE": "UK100", "^IBEX": "SPA35", "^STOXX50E": "EU50",
+    "^VIX": "VIX", "XAUUSD=X": "XAUUSD", "XAGUSD=X": "XAGUSD",
+}
+
+
+def simbolo_mt5(ticker: str, sufijo: str | None = None) -> str:
+    """Ticker de la web → símbolo tal y como lo conoce el terminal."""
+    t = (ticker or "").upper().strip()
+    if not t:
+        return t
+    if t in _MAPA_SIMBOLOS:
+        base = _MAPA_SIMBOLOS[t]
+    elif t.endswith("=X"):
+        base = t[:-2]                       # EURUSD=X → EURUSD
+        if len(base) == 3:                  # EUR=X → EURUSD (cotizado contra dólar)
+            base = base + "USD"
+    elif t.endswith("=F"):
+        base = t[:-2]
+    elif t.startswith("^"):
+        base = t[1:]
+    elif "-" in t and t.split("-")[-1] in ("USD", "USDT", "EUR"):
+        base = t.replace("-", "")           # BTC-USD → BTCUSD
+    else:
+        base = t
+    suf = (sufijo if sufijo is not None else os.getenv("MT5_SYMBOL_SUFFIX", "")).strip()
+    return base + suf
+
+
+def mismo_simbolo(a: str, b: str) -> bool:
+    """¿Son el mismo instrumento aunque se escriban distinto? (EURUSD=X vs EURUSD.m)"""
+    na = simbolo_mt5(a, sufijo="").split(".")[0]
+    nb = simbolo_mt5(b, sufijo="").split(".")[0]
+    return na == nb
+
+
+def limpiar_rationale(texto: str | None) -> str:
+    """
+    El EA extrae la lista de órdenes buscando el primer ']' del JSON, así que un
+    corchete dentro del texto explicativo le partía la respuesta y se perdían
+    órdenes. Aquí se le quitan los corchetes y las comillas al texto; el EA
+    nuevo ya no es tan frágil, pero el viejo sigue instalado en terminales.
+    """
+    if not texto:
+        return ""
+    limpio = re.sub(r"[\[\]{}\"\\]", "", str(texto))
+    return re.sub(r"\s+", " ", limpio).strip()[:400]
 
 # ── Detección de categoría de activo ─────────────────────────────────────────
 # Pares forex: 6 letras, combinación de divisas reconocidas
@@ -63,14 +147,32 @@ def detect_category(ticker: str) -> str:
       - "crypto" → criptomoneda (BTCUSD, ETHUSDT, BTC/USD…)
       - "equity" → acción u otro instrumento
     """
-    t = ticker.upper().replace("/", "").replace("-", "").replace("_", "")
-    # Cripto: alguno de los tokens base está en el ticker
-    for base in _CRYPTO_BASE:
-        if t.startswith(base) or t.endswith(base):
-            return "crypto"
-    # Forex: 6 chars donde los primeros 3 y últimos 3 son divisas conocidas
+    bruto = ticker.upper().strip()
+    # Índices y futuros de Yahoo: ^GSPC, GC=F… no son ni forex ni cripto.
+    if bruto.startswith("^"):
+        return "index"
+    if bruto.endswith("=F"):
+        return "metal_xau" if bruto in ("GC=F",) else "future"
+    t = bruto.replace("/", "").replace("-", "").replace("_", "")
+    if t.endswith("=X"):
+        t = t[:-2]
+    if t.startswith("XAU"):
+        return "metal_xau"
+    if t.startswith("XAG"):
+        return "metal_xag"
+    # Forex: 6 chars donde los primeros 3 y últimos 3 son divisas conocidas.
+    # Se comprueba ANTES que cripto: si no, ticker como "USDCAD" (CAD no es
+    # cripto, pero "SOLV" u "OPEN" sí daban falso positivo) se clasificaban mal.
     if len(t) == 6 and t[:3] in _FOREX_CURRENCIES and t[3:] in _FOREX_CURRENCIES:
         return "forex"
+    # Cripto: el ticker EMPIEZA por un token conocido y termina en una moneda de
+    # cotización. Antes bastaba con que terminase en el token y acciones como
+    # OPEN, SOLV o ICPT acababan tratadas como criptomonedas.
+    for base in _CRYPTO_BASE:
+        if t.startswith(base):
+            resto = t[len(base):]
+            if resto in ("", "USD", "USDT", "USDC", "EUR", "BUSD"):
+                return "crypto"
     # Forex con sufijo de broker (EURUSD.m, EURUSDpro…)
     base6 = t[:6]
     if len(t) > 6 and base6[:3] in _FOREX_CURRENCIES and base6[3:] in _FOREX_CURRENCIES:
@@ -406,13 +508,15 @@ async def estado() -> dict:
 
 # ── Endpoints que llama el EA de MT5 ─────────────────────────────────────────
 @router.post("/heartbeat")
-async def heartbeat(request: Request) -> dict:
+async def heartbeat(request: Request,
+                    x_ea_key: str | None = Header(None, alias="X-EA-Key")) -> dict:
     """
     El EA envía pulso de vida con estado de cuenta y posiciones abiertas.
     Frecuencia recomendada: cada 5-10 segundos.
     Tolerante a separadores decimales con coma (locale español de MQL5).
     """
-    import json, re
+    _exigir_clave_ea(x_ea_key)
+    import json
     raw = await request.body()
     # Sanitizar: reemplazar coma decimal europea (1.234,56 → 1234.56)
     # Solo afecta a números, no a comas que separan claves JSON
@@ -473,13 +577,30 @@ async def heartbeat(request: Request) -> dict:
 
 
 @router.get("/pending")
-async def obtener_pendientes() -> dict:
+async def obtener_pendientes(x_ea_key: str | None = Header(None, alias="X-EA-Key")) -> dict:
     """
     El EA llama a este endpoint para recoger las órdenes que debe ejecutar.
     Solo devuelve señales tipo≠visual con status='pending'.
     Las marca como 'sent' para evitar doble entrega.
+
+    Dos protecciones añadidas:
+      · hace falta la clave del EA (X-EA-Key), porque esta llamada VACÍA la cola
+      · las órdenes rancias (más de SIGNAL_TTL_MIN minutos) caducan en vez de
+        enviarse: una entrada a mercado calculada hace horas abre a un precio
+        que ya no tiene nada que ver con el stop que la acompaña.
     """
+    _exigir_clave_ea(x_ea_key)
+    limite = (datetime.now(timezone.utc) - timedelta(minutes=SIGNAL_TTL_MIN)).isoformat()
+
     with _db() as conn:
+        # Caducar primero lo viejo. Los cierres y las modificaciones de stop no
+        # caducan: proteger una posición abierta sigue siendo válido más tarde.
+        conn.execute(
+            """UPDATE signals SET status = 'expired', cancelled_at = ?
+               WHERE status = 'pending' AND tipo IN ('market','limit','stop')
+                 AND created_at < ?""",
+            (_now(), limite),
+        )
         rows = conn.execute(
             """
             SELECT * FROM signals
@@ -488,7 +609,13 @@ async def obtener_pendientes() -> dict:
             """,
         ).fetchall()
 
-        orders = [_row_to_dict(r) for r in rows]
+        orders = []
+        for r in rows:
+            o = _row_to_dict(r)
+            # El EA opera con el nombre del símbolo en el terminal, no con el de la web.
+            o["ticker"] = simbolo_mt5(o.get("ticker", ""))
+            o["rationale"] = limpiar_rationale(o.get("rationale"))
+            orders.append(o)
 
         if orders:
             ids = [o["id"] for o in orders]
@@ -502,8 +629,10 @@ async def obtener_pendientes() -> dict:
 
 
 @router.post("/confirm")
-async def confirmar_ejecucion(body: MT5Confirm) -> dict:
+async def confirmar_ejecucion(body: MT5Confirm,
+                              x_ea_key: str | None = Header(None, alias="X-EA-Key")) -> dict:
     """El EA confirma que ejecutó (o falló) una orden."""
+    _exigir_clave_ea(x_ea_key)
     with _db() as conn:
         row = conn.execute(
             "SELECT id, status FROM signals WHERE id = ?", (body.signal_id,)
@@ -529,6 +658,123 @@ async def confirmar_ejecucion(body: MT5Confirm) -> dict:
         )
 
     return {"ok": True, "signal_id": body.signal_id, "status": new_status}
+
+
+# ── Visto bueno de la Mesa IA para una entrada del experto ───────────────────
+class VistoBuenoBody(BaseModel):
+    """Lo que el experto propone hacer, para que la Mesa lo apruebe o lo vete."""
+    ticker:    str
+    direccion: str                      # buy | sell
+    entrada:   float
+    sl:        float
+    tp:        Optional[float] = 0.0
+    lotes:     Optional[float] = 0.0
+    timeframe: Optional[str] = None
+    motivo:    Optional[str] = None     # por qué quiere entrar (texto del EA)
+    balance:   Optional[float] = None
+    equity:    Optional[float] = None
+    magic:     int = 20250101
+
+
+@router.post("/visto-bueno")
+async def visto_bueno(body: VistoBuenoBody,
+                      x_ea_key: str | None = Header(None, alias="X-EA-Key")) -> dict:
+    """
+    El experto ya ha decidido la entrada por reglas y pide el visto bueno antes
+    de ejecutar. Aquí solo se puede decir SÍ o NO: la Mesa no cambia el precio,
+    ni el stop, ni el tamaño. Si no se puede consultar a la IA, se responde que
+    no, porque la regla acordada es que sin aprobación no se abre nada.
+    """
+    _exigir_clave_ea(x_ea_key)
+
+    # Antes de molestar a la IA, lo básico: una entrada sin stop, o con el stop
+    # del lado equivocado, no se aprueba ni aunque la IA diga que sí.
+    es_compra = body.direccion.lower().startswith("b")
+    if not body.sl or body.sl <= 0:
+        return {"veredicto": "rechazada", "motivo": "la entrada venía sin stop-loss"}
+    if es_compra and body.sl >= body.entrada:
+        return {"veredicto": "rechazada", "motivo": "compra con el stop por encima de la entrada"}
+    if not es_compra and body.sl <= body.entrada:
+        return {"veredicto": "rechazada", "motivo": "venta con el stop por debajo de la entrada"}
+
+    datos = {
+        "accion": "BUY" if es_compra else "SELL",
+        "modalidad": "market",
+        "precio": body.entrada,
+        "entrada": body.entrada,
+        "sl": body.sl,
+        "tp1": body.tp,
+        "ratio_rb": (abs((body.tp or 0) - body.entrada) / abs(body.entrada - body.sl))
+                    if body.tp and abs(body.entrada - body.sl) > 0 else None,
+        "acciones": body.lotes,
+        "riesgo_max_dinero": None,
+        "atr": None,
+        "beta": "N/D",
+        "score": None,
+        "motivo_experto": body.motivo,
+        "balance": body.balance,
+        "equity": body.equity,
+    }
+
+    try:
+        from modulos.agentes import dictamen_viktor, dictamen_diana
+        texto_viktor = dictamen_viktor(body.ticker, datos)
+        texto_arthur = dictamen_diana(body.ticker, datos, {"viktor": texto_viktor}) or ""
+    except Exception as exc:
+        logger.warning("[MT5] Mesa IA no disponible para %s: %s", body.ticker, exc)
+        return {"veredicto": "rechazada",
+                "motivo": "la Mesa IA no está disponible y sin su visto bueno no se abre"}
+
+    bloque = texto_arthur.upper()
+    if "RECHAZADA" in bloque:
+        veredicto, motivo = "rechazada", "la Mesa ve más riesgo que recorrido"
+    elif "CONDICIONADA" in bloque:
+        veredicto, motivo = "rechazada", "la Mesa la aprueba solo con condiciones: no se abre sola"
+    elif "APROBADA" in bloque:
+        veredicto, motivo = "aprobada", "aprobada por la Mesa"
+    else:
+        veredicto, motivo = "rechazada", "la Mesa no dio un veredicto claro"
+
+    with _db() as conn:
+        conn.execute(
+            """INSERT INTO signals
+               (id, tipo, ticker, direction, entry_price, stop_loss, take_profit,
+                risk_pct, lot_size, timeframe, rationale, status, source, magic, created_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (str(uuid.uuid4()), "visual", body.ticker.upper(),
+             "buy" if es_compra else "sell", body.entrada, body.sl, body.tp,
+             None, body.lotes, body.timeframe,
+             limpiar_rationale(f"Experto MT5: {body.motivo} · Mesa IA: {veredicto} ({motivo})"),
+             "visual_only", "ea", body.magic, _now()),
+        )
+
+    return {"veredicto": veredicto, "motivo": motivo}
+
+
+class EventoEA(BaseModel):
+    ticker:  str
+    evento:  str          # BUY | SELL | PARADA | …
+    detalle: Optional[str] = None
+    magic:   int = 20250101
+
+
+@router.post("/evento")
+async def evento_ea(body: EventoEA,
+                    x_ea_key: str | None = Header(None, alias="X-EA-Key")) -> dict:
+    """El experto cuenta lo que ha hecho, para que quede registrado y avisado."""
+    _exigir_clave_ea(x_ea_key)
+    with _db() as conn:
+        conn.execute(
+            """INSERT INTO signals
+               (id, tipo, ticker, direction, rationale, status, source, magic, created_at)
+               VALUES (?,?,?,?,?,?,?,?,?)""",
+            (str(uuid.uuid4()), "visual", body.ticker.upper(),
+             "buy" if body.evento.upper() == "BUY" else ("sell" if body.evento.upper() == "SELL" else None),
+             limpiar_rationale(f"Experto MT5 · {body.evento}: {body.detalle or ''}"),
+             "visual_only", "ea", body.magic, _now()),
+        )
+    logger.info("[MT5] Evento del experto %s: %s · %s", body.ticker, body.evento, body.detalle)
+    return {"ok": True}
 
 
 # ── Gestión de categorías y símbolos automáticos ─────────────────────────────

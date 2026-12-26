@@ -112,6 +112,15 @@ const nextConfig = {
       { source: "/api/bot/:path*",     destination: `${backendOrigin}/api/bot/:path*` },
       { source: "/api/auth/:path*",    destination: `${backendOrigin}/api/auth/:path*` },
       { source: "/api/suscripcion/:path*", destination: `${backendOrigin}/api/suscripcion/:path*` },
+      // Faltaban estos cuatro: las alertas de usuario, la vinculación de
+      // Telegram, los datos guardados y la Cartera daban 404 en producción
+      // porque Next no sabía a dónde reenviarlos.
+      { source: "/api/mis-alertas/:path*", destination: `${backendOrigin}/api/mis-alertas/:path*` },
+      { source: "/api/mis-alertas", destination: `${backendOrigin}/api/mis-alertas` },
+      { source: "/api/telegram-usuario/:path*", destination: `${backendOrigin}/api/telegram-usuario/:path*` },
+      { source: "/api/user-data/:path*", destination: `${backendOrigin}/api/user-data/:path*` },
+      { source: "/api/cartera/:path*", destination: `${backendOrigin}/api/cartera/:path*` },
+      { source: "/api/alertas", destination: `${backendOrigin}/api/alertas` },
     ];
   },
 
