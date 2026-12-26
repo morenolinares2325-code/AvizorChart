@@ -52,12 +52,16 @@ def decimales_activo(ticker: str, precio: float | None = None) -> int:
     """
     t = (ticker or "").upper().replace("/", "").replace("-", "").replace("_", "")
     base = t.split(".")[0].split("=")[0]
+    # Los metales van ANTES que las divisas: XAUUSD tiene 6 letras y, si no, lo
+    # tomaba por un par de divisas y le ponía 5 decimales en vez de 2.
+    if base.startswith("XAU"):
+        return 2
+    if base.startswith("XAG"):
+        return 3
     if base.endswith("JPY") and len(base) >= 6:
         return 3
     if len(base) == 6 and base[:3].isalpha() and base[3:].isalpha():
         return 5            # par de divisas estándar
-    if base.startswith("XAU") or base.startswith("XAG"):
-        return 2 if base.startswith("XAU") else 3
     try:
         p = abs(float(precio))
     except (TypeError, ValueError):

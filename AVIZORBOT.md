@@ -266,15 +266,77 @@ podrá llegar al servidor desde fuera: hay que quitarla o dar una excepción par
 
 ---
 
-## 6. Lo que queda
+## 6. La sección AvizorBot de la web
 
-- [ ] Interfaz para crear y configurar bots (modo, canales, riesgo) — hoy solo
-      se puede por API.
-- [ ] Botón de confirmación para las señales en modo manual.
+Antes era una maqueta entera: las cuatro tarjetas, el P&L, el historial y el
+botón de guardar eran datos inventados en el propio archivo. Ahora está
+conectada al servidor.
+
+**Qué hace cada cosa**
+
+| En la pantalla | Qué pasa de verdad |
+|---|---|
+| Buscar instrumento + «Guardar y activar» | Crea el bot (`POST /api/bot/activate`) con la temporalidad, el riesgo, el modo y los canales del editor |
+| Botón ACTIVO / PARADO | Pausa o reanuda **todos** tus bots (`POST /api/bot/todos/pausar`) |
+| Indicador MT5 | Si el experto no manda pulso hace más de 60 s, avisa: el bot analizará pero no podrá ejecutar |
+| Tarjetas | Un bot cada una, con la posición real del terminal y su P&L si la hay |
+| Rayo | Fuerza un ciclo de análisis ahora, sin esperar al cierre de vela |
+| ❚❚ / ▶ | Pausa o reanuda ese bot concreto |
+| ✕ | Detiene el bot. Se niega si hay posición abierta |
+| «Esperando tu confirmación» | Convierte la señal en orden real (`POST /api/bot/senal/{id}/confirmar`), revalidando el stop |
+| Actividad reciente | El historial real de los bots, no texto de ejemplo |
+| Guardar configuración | `PUT /api/bot/config` y aplica los cambios a los bots ya activos |
+
+**Topes que el editor no puede saltarse.** Lo que se escriba por encima se
+recorta en el servidor y te lo dice en la actividad: riesgo máximo 2% por
+operación, pérdida diaria máxima 10%, drawdown total máximo 20%, 10 posiciones,
+50 operaciones al día, y **mínimo 120 segundos** en mercado por operación
+(muchas firmas prohíben menos de 2 minutos). Apretar sí se puede: 0,25% de
+riesgo se respeta tal cual.
+
+**Confirmación manual.** Una señal en espera caduca a los 45 minutos. Pasado ese
+rato se rechaza en vez de enviarse, porque el precio ya no es el que se analizó.
+Antes de enviarla se vuelve a comprobar el stop y que no haya ya una posición
+abierta en ese instrumento.
+
+**Las reglas de la firma viajan al experto.** El experto lee
+`GET /api/mt5/config-ea` cada 5 minutos y se queda con **lo más estricto** entre
+sus propios parámetros y lo configurado en la web. La web puede apretar (bajar
+el riesgo, reducir el límite diario) pero nunca aflojar. Si la web no contesta,
+el experto sigue protegido por sus parámetros, exactamente igual que si
+trabajara solo.
+
+---
+
+## 7. Lo que queda
+
 - [ ] Probar las cinco candidatas en el Probador con datos del bróker.
 - [ ] Un mes de demo de lo que pase la prueba.
+- [ ] Quitar la contraseña de acceso temporal (o dar excepción a `/api/mt5/`)
+      para que el experto pueda hablar con el servidor desde fuera.
 - [ ] `AvizorBridge.mq5` queda obsoleto: `AvizorBot.mq5` 2.0 hace las dos cosas.
       No borrarlo hasta confirmar que nadie lo tiene puesto en un terminal.
 
 **Nada de esto se anuncia como rentable a ningún usuario hasta que haya un mes
 de demo con resultados reales.**
+
+---
+
+## 8. Comprobaciones que pasan ahora mismo
+
+No son promesas, son pruebas que se ejecutan:
+
+- Traducción de símbolos: `EURUSD=X→EURUSD`, `GC=F→XAUUSD`, `^GSPC→SP500`,
+  `BTC-USD→BTCUSD`, y `EURUSD == EURUSD.m` (sufijo de bróker).
+- Categorías: `OPEN`, `SOLV` e `ICPT` vuelven a ser acciones, no criptomonedas.
+- Decimales: `EURUSD` 5, `USDJPY` 3, `XAUUSD` 2, acciones 2. `1.168773` ya no
+  se convierte en `1.17`.
+- Lector de la decisión de la IA: entiende `DECISIÓN`, `**DECISION**`,
+  `` `DECISION` ``, `MOVER SL`, `1.234,50` y `1,234.50`.
+- Barrera de entradas: se bloquean las órdenes sin stop, con el stop del lado
+  equivocado, con el stop pegado al precio y con el objetivo del revés.
+- Topes de configuración: 50% de riesgo → 2%, 5 segundos → 120, 500 posiciones
+  → 10.
+- Temporalidades: 6H, 8H y 12H ya descargan velas horarias reagrupadas. **Antes
+  devolvían velas diarias sin avisar**: creías analizar en 6 horas y analizabas
+  en diario.

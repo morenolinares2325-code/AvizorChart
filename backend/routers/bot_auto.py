@@ -70,12 +70,20 @@ SENALES_FUERTES = 3    # ≥ 3 de 4 indicadores concordando → ejecución autom
 # Intervalo de ciclo del worker (segundos)
 WORKER_INTERVAL = 60   # cada minuto comprueba si toca analizar algún bot
 
+# Minutos que una señal en espera sigue siendo confirmable a mano. Pasado ese
+# rato el precio ya no es el que se analizó y confirmarla sería entrar a ciegas.
+SENAL_CONFIRMABLE_MIN = int(os.getenv("BOT_SENAL_CONFIRMABLE_MIN", "45"))
+
 # Timeframe → intervalo de ciclo en segundos
+# Mínimo 4H: por debajo, el número de operaciones dispara los costes y además
+# roza la prohibición de hiperactividad de las firmas de fondeo.
 TIMEFRAME_CYCLE: dict[str, int] = {
-    "3H":  3 * 3600,
     "4H":  4 * 3600,
+    "6H":  6 * 3600,
+    "8H":  8 * 3600,
+    "12H": 12 * 3600,
     "1D":  24 * 3600,
-    "1W":  7 * 24 * 3600,
+    "1S":  7 * 24 * 3600,
 }
 
 # ── Tamaño de posición por riesgo real de cuenta ─────────────────────────────
@@ -651,6 +659,15 @@ def _init_db() -> None:
             updated_at      TEXT NOT NULL
         );
 
+        -- Configuración global del AvizorBot por usuario: lo que se ajusta en
+        -- el editor de la web (scanner, modo, reglas de la firma). El experto
+        -- del terminal la lee para APRETAR sus límites, nunca para aflojarlos.
+        CREATE TABLE IF NOT EXISTS bot_config (
+            user_id     INTEGER PRIMARY KEY,
+            datos       TEXT NOT NULL,
+            updated_at  TEXT NOT NULL
+        );
+
         CREATE TABLE IF NOT EXISTS bot_logs (
             id          TEXT PRIMARY KEY,
             bot_id      TEXT NOT NULL,
@@ -694,7 +711,7 @@ CANALES = {"telegram", "email", "ambos", "ninguno"}
 
 class BotCreate(BaseModel):
     ticker:     str
-    timeframe:  str = Field("4H", description="3H | 4H | 1D | 1W")
+    timeframe:  str = Field("4H", description="4H | 6H | 8H | 12H | 1D | 1S")
     risk_pct:   float = Field(1.0, description="% de balance a arriesgar por operación")
     lot_size:   Optional[float] = Field(None, description="Lotes fijos (None = calculado por riesgo)")
     exec_mode:  str = Field("semi", description="auto | semi | manual")
@@ -839,6 +856,348 @@ async def detener_bot(bot_id: str, request: Request) -> dict:
             (_now(), bot_id)
         )
     return {"ok": True, "bot_id": bot_id, "status": "stopped"}
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  Configuración global del AvizorBot (editor de la web)
+# ══════════════════════════════════════════════════════════════════════════════
+CONFIG_POR_DEFECTO: dict = {
+    # Scanner
+    "timeframe": "4H",
+    "max_senales_dia": 5,
+    # Ejecución y avisos
+    "exec_mode": "semi",
+    "canales": "ambos",
+    "riesgo_pct": 0.5,
+    # Reglas de la firma de fondeo (las duras)
+    "plantilla_firma": "custom",
+    "max_perdida_diaria_pct": 3.0,
+    "max_ganancia_diaria_pct": 3.0,
+    "max_drawdown_total_pct": 6.0,
+    "drawdown_trailing": True,
+    "max_posiciones": 1,
+    "max_operaciones_dia": 5,
+    "min_segundos_en_mercado": 150,
+    "margen_seguridad_pct": 20.0,
+    "hora_reset_utc": 0,
+    # Filtros de mercado
+    "operar_fin_de_semana": False,
+    "ventana_noticias_min": 30,
+}
+
+# Topes que el usuario no puede superar desde la web, por mucho que escriba.
+# Son los que impiden convertir una cuenta de fondeo en un billete de lotería.
+LIMITES_MAXIMOS: dict = {
+    "riesgo_pct": 2.0,
+    "max_perdida_diaria_pct": 10.0,
+    "max_drawdown_total_pct": 20.0,
+    "max_posiciones": 10,
+    "max_operaciones_dia": 50,
+    "max_senales_dia": 20,
+    "ventana_noticias_min": 120,
+}
+LIMITES_MINIMOS: dict = {
+    "min_segundos_en_mercado": 120,   # regla antiscalping de las firmas
+}
+
+
+def _leer_config(conn: sqlite3.Connection, user_id: int) -> dict:
+    fila = conn.execute("SELECT datos FROM bot_config WHERE user_id = ?", (user_id,)).fetchone()
+    cfg = dict(CONFIG_POR_DEFECTO)
+    if fila:
+        try:
+            import json
+            cfg.update(json.loads(fila["datos"]) or {})
+        except Exception:
+            pass
+    return cfg
+
+
+def _sanear_config(cfg: dict) -> dict:
+    """
+    Recorta la configuración a lo que es razonable. El editor de la web no puede
+    aflojar las protecciones por debajo de lo que exige una firma de fondeo:
+    si el usuario escribe 50% de riesgo, se queda en el tope.
+    """
+    limpia = dict(CONFIG_POR_DEFECTO)
+    for clave, valor in (cfg or {}).items():
+        if clave not in CONFIG_POR_DEFECTO:
+            continue
+        por_defecto = CONFIG_POR_DEFECTO[clave]
+        try:
+            if isinstance(por_defecto, bool):
+                valor = bool(valor)
+            elif isinstance(por_defecto, int) and not isinstance(por_defecto, bool):
+                valor = int(float(valor))
+            elif isinstance(por_defecto, float):
+                valor = float(valor)
+            else:
+                valor = str(valor)
+        except (TypeError, ValueError):
+            continue
+        if clave in LIMITES_MAXIMOS:
+            valor = min(valor, LIMITES_MAXIMOS[clave])
+        if clave in LIMITES_MINIMOS:
+            valor = max(valor, LIMITES_MINIMOS[clave])
+        if isinstance(valor, (int, float)) and not isinstance(valor, bool) and valor < 0:
+            valor = por_defecto
+        limpia[clave] = valor
+
+    if limpia["exec_mode"] not in EXEC_MODES:
+        limpia["exec_mode"] = "semi"
+    if limpia["canales"] not in CANALES:
+        limpia["canales"] = "ambos"
+    if limpia["timeframe"] not in TIMEFRAME_CYCLE:
+        limpia["timeframe"] = "4H"
+    if limpia["riesgo_pct"] <= 0:
+        limpia["riesgo_pct"] = CONFIG_POR_DEFECTO["riesgo_pct"]
+    limpia["hora_reset_utc"] = max(0, min(23, limpia["hora_reset_utc"]))
+    return limpia
+
+
+@router.get("/config")
+async def obtener_config(request: Request) -> dict:
+    user = _usuario(request)
+    with _db() as conn:
+        return {"config": _leer_config(conn, user["id"]),
+                "limites": {"maximos": LIMITES_MAXIMOS, "minimos": LIMITES_MINIMOS}}
+
+
+@router.put("/config")
+async def guardar_config(payload: dict, request: Request) -> dict:
+    """
+    Guarda la configuración del editor y la aplica a los bots activos del
+    usuario. Lo que no cumpla los topes se recorta y se avisa de qué se cambió.
+    """
+    import json
+    user = _usuario(request)
+    pedido = dict(payload or {})
+    cfg = _sanear_config(pedido)
+
+    recortes = [c for c in pedido
+                if c in cfg and str(pedido[c]) != str(cfg[c])]
+
+    with _db() as conn:
+        conn.execute(
+            "INSERT INTO bot_config (user_id, datos, updated_at) VALUES (?,?,?) "
+            "ON CONFLICT(user_id) DO UPDATE SET datos=excluded.datos, updated_at=excluded.updated_at",
+            (user["id"], json.dumps(cfg), _now()),
+        )
+        # La configuración global manda sobre los bots ya creados: si no, el
+        # usuario cambia el modo en el editor y los bots siguen con el anterior.
+        cur = conn.execute(
+            "UPDATE auto_bots SET exec_mode=?, canales=?, risk_pct=?, timeframe=?, updated_at=? "
+            "WHERE user_id=? AND status!='stopped'",
+            (cfg["exec_mode"], cfg["canales"], cfg["riesgo_pct"], cfg["timeframe"],
+             _now(), user["id"]),
+        )
+        afectados = cur.rowcount
+
+    return {"ok": True, "config": cfg, "recortes": recortes, "bots_actualizados": afectados}
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  Panel: todo lo que la pantalla necesita, en una sola llamada
+# ══════════════════════════════════════════════════════════════════════════════
+@router.get("/panel")
+async def panel(request: Request) -> dict:
+    """
+    Estado completo del AvizorBot para la pantalla: bots, cuenta del terminal,
+    posiciones abiertas, señales pendientes de confirmar y actividad reciente.
+    Una sola llamada en vez de cinco, porque la pantalla se refresca cada 15 s.
+    """
+    user = _usuario(request)
+    es_admin = user.get("role") == "admin"
+
+    with _db() as conn:
+        if es_admin:
+            bots = [dict(r) for r in conn.execute(
+                "SELECT * FROM auto_bots WHERE status != 'stopped' ORDER BY created_at DESC").fetchall()]
+        else:
+            bots = [dict(r) for r in conn.execute(
+                "SELECT * FROM auto_bots WHERE status != 'stopped' AND (user_id = ? OR user_id IS NULL) "
+                "ORDER BY created_at DESC", (user["id"],)).fetchall()]
+
+        ids = [b["id"] for b in bots]
+        tickers = [b["ticker"] for b in bots]
+
+        # Última nota de cada bot, para la tarjeta.
+        for b in bots:
+            fila = conn.execute(
+                "SELECT event, detail, score, accion, created_at FROM bot_logs "
+                "WHERE bot_id = ? ORDER BY created_at DESC LIMIT 1", (b["id"],)).fetchone()
+            b["ultimo_evento"] = dict(fila) if fila else None
+
+        # Cuenta y posiciones que reportó el experto.
+        acct = conn.execute("SELECT * FROM account WHERE id = 1").fetchone()
+        posiciones = [dict(p) for p in conn.execute(
+            "SELECT * FROM positions ORDER BY open_time DESC").fetchall()]
+
+        # Actividad reciente de los bots del usuario.
+        if ids:
+            marcas = ",".join("?" * len(ids))
+            actividad = [dict(r) for r in conn.execute(
+                f"SELECT * FROM bot_logs WHERE bot_id IN ({marcas}) "
+                f"ORDER BY created_at DESC LIMIT 20", ids).fetchall()]
+        else:
+            actividad = []
+
+        # Señales que esperan tu confirmación (modo manual o degradadas por la IA).
+        if tickers:
+            marcas = ",".join("?" * len(tickers))
+            pendientes = [dict(r) for r in conn.execute(
+                f"SELECT * FROM signals WHERE status = 'visual_only' AND source = 'bot_auto' "
+                f"AND direction IS NOT NULL AND ticker IN ({marcas}) "
+                f"ORDER BY created_at DESC LIMIT 10", tickers).fetchall()]
+        else:
+            pendientes = []
+
+        cfg = _leer_config(conn, user["id"])
+
+    conectado = False
+    segundos = None
+    if acct and acct["last_hb"]:
+        try:
+            dt = datetime.fromisoformat(acct["last_hb"])
+            segundos = int((datetime.now(timezone.utc) - dt).total_seconds())
+            conectado = segundos < 60
+        except Exception:
+            pass
+
+    # Solo las posiciones de los instrumentos que este usuario sigue.
+    propias = [p for p in posiciones
+               if any(mismo_simbolo(p.get("symbol", ""), t) for t in tickers)] if tickers else []
+
+    return {
+        "bots": bots,
+        "config": cfg,
+        "terminal": {
+            "conectado": conectado,
+            "segundos_desde_pulso": segundos,
+            "balance": acct["balance"] if acct else None,
+            "equity": acct["equity"] if acct else None,
+            "cuenta": acct["account_no"] if acct else None,
+        },
+        "posiciones": propias,
+        "pendientes_confirmacion": pendientes,
+        "actividad": actividad,
+    }
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  Confirmar a mano una señal que el bot dejó en espera
+# ══════════════════════════════════════════════════════════════════════════════
+@router.post("/senal/{signal_id}/confirmar")
+async def confirmar_senal(signal_id: str, request: Request) -> dict:
+    """
+    Convierte en orden real una señal que quedó esperando tu visto bueno (modo
+    manual, o degradada por la Mesa IA). Vuelve a validar el stop antes de
+    enviarla: la señal pudo calcularse hace rato y el precio es otro.
+    """
+    user = _usuario(request)
+
+    with _db() as conn:
+        fila = conn.execute("SELECT * FROM signals WHERE id = ?", (signal_id,)).fetchone()
+        if not fila:
+            raise HTTPException(404, "Señal no encontrada")
+        senal = dict(fila)
+        if senal["status"] != "visual_only":
+            raise HTTPException(409, f"Esta señal ya no está en espera (estado: {senal['status']})")
+        if not senal.get("direction"):
+            raise HTTPException(400, "Esta señal no es de entrada, no se puede confirmar")
+
+        # El bot de ese ticker tiene que ser del usuario.
+        bot = conn.execute(
+            "SELECT * FROM auto_bots WHERE ticker = ? AND status != 'stopped' "
+            "AND (user_id = ? OR user_id IS NULL)",
+            (senal["ticker"], user["id"])).fetchone()
+        if not bot and user.get("role") != "admin":
+            raise HTTPException(403, "Esta señal no es de un bot tuyo")
+        bot = dict(bot) if bot else {"magic": senal.get("magic") or 20250101, "ticker": senal["ticker"]}
+
+        # La señal caduca igual que las automáticas.
+        try:
+            creada = datetime.fromisoformat(senal["created_at"])
+            minutos = (datetime.now(timezone.utc) - creada).total_seconds() / 60
+        except Exception:
+            minutos = 0
+        if minutos > SENAL_CONFIRMABLE_MIN:
+            conn.execute("UPDATE signals SET status='expired', cancelled_at=? WHERE id=?",
+                         (_now(), signal_id))
+            raise HTTPException(
+                409, f"La señal tiene {minutos:.0f} minutos y ya no sirve: el precio ha cambiado. "
+                     f"Espera a la siguiente.")
+
+    # Validación dura: nada de enviar una entrada sin stop coherente.
+    ok, motivo = _entrada_protegida(senal["direction"], senal["entry_price"],
+                                    senal["stop_loss"], senal["take_profit"])
+    if not ok:
+        raise HTTPException(400, f"No se puede confirmar: {motivo}")
+
+    # Si ya hay posición en ese instrumento, confirmar duplicaría el riesgo.
+    magic = int(bot.get("magic") or 20250101)
+    if _posicion_abierta(senal["ticker"], magic) or _hay_posicion_ajena(senal["ticker"], magic):
+        raise HTTPException(409, "Ya hay una posición abierta en este instrumento")
+
+    nueva_id = str(uuid.uuid4())
+    rationale = limpiar_rationale(
+        f"{senal.get('rationale') or ''} · CONFIRMADA A MANO por {user.get('email', 'el usuario')}")
+
+    with _db() as conn:
+        conn.execute(
+            """INSERT INTO signals
+               (id, tipo, ticker, direction, entry_price, stop_loss, take_profit,
+                risk_pct, lot_size, timeframe, rationale, status, source, magic, created_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (nueva_id, "market", senal["ticker"], senal["direction"],
+             senal["entry_price"], senal["stop_loss"], senal["take_profit"],
+             senal["risk_pct"], senal["lot_size"], senal["timeframe"],
+             rationale, "pending", "bot_auto", magic, _now()),
+        )
+        conn.execute("UPDATE signals SET status='confirmed', executed_at=? WHERE id=?",
+                     (_now(), signal_id))
+        if bot.get("id"):
+            _log(conn, bot["id"], senal["ticker"], "confirmada_a_mano", rationale,
+                 None, senal["direction"].upper(), nueva_id)
+
+    logger.info("[BotAuto] Señal %s confirmada a mano → orden %s", signal_id, nueva_id)
+    return {"ok": True, "signal_id": nueva_id, "mensaje": "Orden enviada al terminal"}
+
+
+@router.post("/senal/{signal_id}/descartar")
+async def descartar_senal(signal_id: str, request: Request) -> dict:
+    """Descarta una señal en espera: no se envía nada al terminal."""
+    user = _usuario(request)
+    with _db() as conn:
+        fila = conn.execute("SELECT ticker, status FROM signals WHERE id = ?", (signal_id,)).fetchone()
+        if not fila:
+            raise HTTPException(404, "Señal no encontrada")
+        if fila["status"] != "visual_only":
+            raise HTTPException(409, "Esta señal ya no está en espera")
+        bot = conn.execute(
+            "SELECT id FROM auto_bots WHERE ticker = ? AND (user_id = ? OR user_id IS NULL)",
+            (fila["ticker"], user["id"])).fetchone()
+        if not bot and user.get("role") != "admin":
+            raise HTTPException(403, "Esta señal no es de un bot tuyo")
+        conn.execute("UPDATE signals SET status='cancelled', cancelled_at=? WHERE id=?",
+                     (_now(), signal_id))
+    return {"ok": True}
+
+
+@router.post("/todos/{accion}")
+async def accion_masiva(accion: str, request: Request) -> dict:
+    """Pausa o reanuda de golpe todos los bots del usuario (interruptor general)."""
+    if accion not in ("pausar", "reanudar"):
+        raise HTTPException(400, "acción debe ser pausar o reanudar")
+    user = _usuario(request)
+    nuevo = "paused" if accion == "pausar" else "active"
+    anterior = "active" if accion == "pausar" else "paused"
+    with _db() as conn:
+        cur = conn.execute(
+            "UPDATE auto_bots SET status=?, updated_at=? WHERE user_id=? AND status=?",
+            (nuevo, _now(), user["id"], anterior))
+        n = cur.rowcount
+    return {"ok": True, "bots_afectados": n, "estado": nuevo}
 
 
 @router.get("/{bot_id}/logs")

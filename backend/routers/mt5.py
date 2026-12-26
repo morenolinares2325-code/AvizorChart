@@ -751,6 +751,62 @@ async def visto_bueno(body: VistoBuenoBody,
     return {"veredicto": veredicto, "motivo": motivo}
 
 
+@router.get("/config-ea")
+async def config_para_ea(x_ea_key: str | None = Header(None, alias="X-EA-Key")) -> dict:
+    """
+    Las reglas de la firma que el usuario ha configurado en el editor de la web.
+
+    El experto las compara con las suyas y se queda con la MÁS ESTRICTA de las
+    dos. Así desde la web se puede apretar (bajar el riesgo, reducir el límite
+    diario) pero nunca aflojar: si la web no responde, o responde una barbaridad,
+    el experto sigue protegido por sus propios parámetros.
+    """
+    _exigir_clave_ea(x_ea_key)
+    try:
+        from routers.bot_auto import CONFIG_POR_DEFECTO, _db as _bot_db, _leer_config
+        import json
+        with _bot_db() as conn:
+            # El experto no se identifica como usuario, así que se usa la
+            # configuración más estricta de las guardadas. Con una sola cuenta
+            # operando, que es el caso, es exactamente la suya.
+            filas = conn.execute("SELECT datos FROM bot_config").fetchall()
+        if not filas:
+            cfg = dict(CONFIG_POR_DEFECTO)
+        else:
+            cfg = dict(CONFIG_POR_DEFECTO)
+            for fila in filas:
+                try:
+                    otra = json.loads(fila["datos"]) or {}
+                except Exception:
+                    continue
+                for clave in ("riesgo_pct", "max_perdida_diaria_pct", "max_drawdown_total_pct",
+                              "max_posiciones", "max_operaciones_dia"):
+                    if clave in otra:
+                        cfg[clave] = min(cfg.get(clave, otra[clave]), otra[clave])
+                for clave in ("min_segundos_en_mercado", "ventana_noticias_min"):
+                    if clave in otra:
+                        cfg[clave] = max(cfg.get(clave, otra[clave]), otra[clave])
+                for clave in ("hora_reset_utc", "drawdown_trailing"):
+                    if clave in otra:
+                        cfg[clave] = otra[clave]
+    except Exception as exc:
+        logger.warning("[MT5] No se pudo leer la configuración del bot: %s", exc)
+        return {"ok": False}
+
+    return {
+        "ok": True,
+        "riesgo_pct": cfg["riesgo_pct"],
+        "max_perdida_diaria_pct": cfg["max_perdida_diaria_pct"],
+        "max_drawdown_total_pct": cfg["max_drawdown_total_pct"],
+        "max_posiciones": cfg["max_posiciones"],
+        "max_operaciones_dia": cfg["max_operaciones_dia"],
+        "min_segundos_en_mercado": cfg["min_segundos_en_mercado"],
+        "ventana_noticias_min": cfg["ventana_noticias_min"],
+        "hora_reset_utc": cfg["hora_reset_utc"],
+        "drawdown_trailing": bool(cfg["drawdown_trailing"]),
+    }
+
+
 class EventoEA(BaseModel):
     ticker:  str
     evento:  str          # BUY | SELL | PARADA | …

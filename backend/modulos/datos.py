@@ -13,13 +13,25 @@ from market_sources import (
 )
 
 def parametros_descarga(timeframe: str):
+    """
+    (periodo, intervalo, horas_de_reagrupado) para cada temporalidad.
+
+    Faltaban 6H, 8H y 12H: al pedirlas, el mapeo caía en el valor por defecto y
+    devolvía velas DIARIAS sin avisar. El usuario creía estar analizando en 6
+    horas y estaba analizando en diario. Para las temporalidades largas se pide
+    más histórico, porque reagrupar 3 meses de velas de 1 hora en velas de 12
+    horas deja demasiadas pocas barras para las medias largas.
+    """
     mapeo = {
-        "1H": ("3mo", "1h", None),
-        "2H": ("3mo", "1h", 2),
-        "3H": ("3mo", "1h", 3),
-        "4H": ("3mo", "1h", 4),
-        "1D": ("1y", "1d", None),
-        "1S": ("5y", "1wk", None),
+        "1H":  ("3mo", "1h", None),
+        "2H":  ("3mo", "1h", 2),
+        "3H":  ("3mo", "1h", 3),
+        "4H":  ("6mo", "1h", 4),
+        "6H":  ("2y",  "1h", 6),
+        "8H":  ("2y",  "1h", 8),
+        "12H": ("2y",  "1h", 12),
+        "1D":  ("1y",  "1d", None),
+        "1S":  ("5y",  "1wk", None),
     }
     return mapeo.get(timeframe, ("1y", "1d", None))
 

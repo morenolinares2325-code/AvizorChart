@@ -167,6 +167,7 @@ input bool             IA_ObligatoriaParaAbrir = true;            // Sin visto b
 input int              IA_Timeout_Segundos     = 8;               // Espera máxima a la IA
 input bool             Aceptar_Ordenes_Web     = true;            // Ejecutar órdenes que mande la web
 input bool             Aceptar_Cierres_Web     = true;            // Aceptar cierres y ajustes de stop de la web
+input bool             Sincronizar_Reglas_Web  = true;            // Leer las reglas configuradas en la web
 input int              Heartbeat_Segundos      = 10;              // Cada cuánto informa del estado
 
 input group "═══ General ═══"
@@ -199,6 +200,22 @@ bool     parado_por_regla   = false;
 string   motivo_parada      = "";
 datetime ultimo_heartbeat   = 0;
 datetime ultimo_sondeo_web  = 0;
+datetime ultima_sync_reglas = 0;
+
+// ── Reglas EFECTIVAS ─────────────────────────────────────────────────────────
+// Son las que de verdad se aplican: lo más estricto entre los parámetros de
+// este experto y lo que el usuario haya configurado en la web. Arrancan con los
+// parámetros locales, así que si la web nunca contesta, el experto queda
+// protegido exactamente igual que si trabajara solo.
+double   ef_riesgo_pct        = 0;
+double   ef_perdida_diaria    = 0;
+double   ef_perdida_total     = 0;
+int      ef_max_posiciones    = 1;
+int      ef_max_ops_dia       = 5;
+int      ef_min_segundos      = 150;
+int      ef_noticias_antes    = 30;
+int      ef_noticias_despues  = 30;
+bool     reglas_de_la_web     = false;
 string   ultimo_mensaje_ia  = "";
 int      digitos            = 5;
 double   punto              = 0.00001;
@@ -280,9 +297,12 @@ int OnInit()
 
    balance_inicial    = AccountInfoDouble(ACCOUNT_BALANCE);
    equity_maximo      = MathMax(balance_inicial, AccountInfoDouble(ACCOUNT_EQUITY));
+
+   // Las reglas efectivas parten SIEMPRE de los parámetros locales.
+   ReglasPorDefecto();
    ReiniciarDiaSiToca();
 
-   if(Riesgo_Pct <= 0 && Lote_Fijo <= 0)
+   if(ef_riesgo_pct <= 0 && Lote_Fijo <= 0)
      {
       Print("[AvizorBot] Hay que poner Riesgo_Pct o Lote_Fijo. Sin tamaño no se opera.");
       return INIT_FAILED;
@@ -310,6 +330,78 @@ void OnDeinit(const int reason)
    if(h_ema_rapida != INVALID_HANDLE) IndicatorRelease(h_ema_rapida);
    if(h_ema_lenta != INVALID_HANDLE) IndicatorRelease(h_ema_lenta);
    if(h_atr_sup != INVALID_HANDLE) IndicatorRelease(h_atr_sup);
+  }
+
+//+------------------------------------------------------------------+
+//|  Reglas efectivas: parámetros locales vs. configuración de la web  |
+//|                                                                   |
+//|  La web solo puede APRETAR. Si dice "riesgo 2%" y aquí pone 0,5%,  |
+//|  manda el 0,5%. Si dice "0,25%", manda el 0,25%. Así se puede      |
+//|  ajustar desde el móvil sin poder aflojar por error (ni a propósito)|
+//|  una protección que es lo único que separa la cuenta del desastre. |
+//+------------------------------------------------------------------+
+void ReglasPorDefecto()
+  {
+   ef_riesgo_pct       = Riesgo_Pct;
+   ef_perdida_diaria   = Max_Perdida_Diaria_Pct;
+   ef_perdida_total    = Max_Perdida_Total_Pct;
+   ef_max_posiciones   = Max_Posiciones;
+   ef_max_ops_dia      = Max_Operaciones_Dia;
+   ef_min_segundos     = Min_Segundos_En_Mercado;
+   ef_noticias_antes   = Noticias_Minutos_Antes;
+   ef_noticias_despues = Noticias_Minutos_Despues;
+   reglas_de_la_web    = false;
+  }
+
+void SincronizarReglas()
+  {
+   if(!PuenteActivo() || !Sincronizar_Reglas_Web)
+      return;
+   if(ultima_sync_reglas > 0 && TimeCurrent() - ultima_sync_reglas < 300)
+      return;   // cada 5 minutos basta
+   ultima_sync_reglas = TimeCurrent();
+
+   string json = "";
+   if(!LlamarBackend("/api/mt5/config-ea", "GET", "", json))
+      return;              // la web no contesta: se sigue con lo local
+   if(StringFind(json, "\"ok\":true") < 0 && StringFind(json, "\"ok\": true") < 0)
+      return;
+
+   ReglasPorDefecto();     // se parte siempre de lo local y se aprieta desde ahí
+
+   double v;
+   v = StringToDouble(LeerCampo(json, "riesgo_pct"));
+   if(v > 0) ef_riesgo_pct = MathMin(ef_riesgo_pct, v);
+
+   v = StringToDouble(LeerCampo(json, "max_perdida_diaria_pct"));
+   if(v > 0) ef_perdida_diaria = MathMin(ef_perdida_diaria, v);
+
+   v = StringToDouble(LeerCampo(json, "max_drawdown_total_pct"));
+   if(v > 0) ef_perdida_total = MathMin(ef_perdida_total, v);
+
+   v = StringToDouble(LeerCampo(json, "max_posiciones"));
+   if(v >= 1) ef_max_posiciones = (int)MathMin((double)ef_max_posiciones, v);
+
+   v = StringToDouble(LeerCampo(json, "max_operaciones_dia"));
+   if(v >= 1) ef_max_ops_dia = (int)MathMin((double)ef_max_ops_dia, v);
+
+   // En estos dos, "más estricto" es MÁS grande: más tiempo mínimo en mercado y
+   // una ventana de noticias más ancha protegen más.
+   v = StringToDouble(LeerCampo(json, "min_segundos_en_mercado"));
+   if(v > 0) ef_min_segundos = (int)MathMax((double)ef_min_segundos, v);
+
+   v = StringToDouble(LeerCampo(json, "ventana_noticias_min"));
+   if(v > 0)
+     {
+      ef_noticias_antes   = (int)MathMax((double)ef_noticias_antes, v);
+      ef_noticias_despues = (int)MathMax((double)ef_noticias_despues, v);
+     }
+
+   reglas_de_la_web = true;
+   Log(StringFormat("Reglas sincronizadas con la web · riesgo %.2f%% · diaria %.2f%% · total %.2f%% · "
+                    "máx %d posición(es) · %d op/día · %d s mínimo",
+                    ef_riesgo_pct, ef_perdida_diaria, ef_perdida_total,
+                    ef_max_posiciones, ef_max_ops_dia, ef_min_segundos));
   }
 
 //+------------------------------------------------------------------+
@@ -360,9 +452,9 @@ bool CuentaBloqueada()
    equity_maximo  = MathMax(equity_maximo, equity);
 
    // ── Pérdida diaria ──────────────────────────────────────────────────
-   if(Max_Perdida_Diaria_Pct > 0 && balance_inicio_dia > 0)
+   if(ef_perdida_diaria > 0 && balance_inicio_dia > 0)
      {
-      double limite_diario = balance_inicio_dia * Max_Perdida_Diaria_Pct / 100.0;
+      double limite_diario = balance_inicio_dia * ef_perdida_diaria / 100.0;
       // No se apura hasta el límite: se para antes, con un margen. Llegar justo
       // al límite y que un deslizamiento lo cruce es perder la cuenta por nada.
       double usable = limite_diario * (1.0 - Margen_Seguridad_Pct / 100.0);
@@ -376,10 +468,10 @@ bool CuentaBloqueada()
      }
 
    // ── Pérdida total ───────────────────────────────────────────────────
-   if(Max_Perdida_Total_Pct > 0)
+   if(ef_perdida_total > 0)
      {
       double referencia = Drawdown_Trailing ? equity_maximo : balance_inicial;
-      double limite = referencia * Max_Perdida_Total_Pct / 100.0;
+      double limite = referencia * ef_perdida_total / 100.0;
       double usable = limite * (1.0 - Margen_Seguridad_Pct / 100.0);
       if(referencia - equity >= usable)
         {
@@ -441,9 +533,43 @@ double LeerBuffer(int handle, int shift)
    return b[0];
   }
 
-// Supertrend calculado a mano: MT5 no lo trae de serie.
-// Devuelve +1 (alcista) o -1 (bajista) en la vela 'shift'.
+// ── Memoria del Supertrend ───────────────────────────────────────────────────
+// Calcularlo cuesta recorrer 300 velas, y se consulta varias veces por tick
+// (señal, filtro, gestión). Sin memoria, una prueba de tres años en el Probador
+// con ticks reales tarda horas. Como el valor solo cambia cuando cambia la
+// vela, se guarda por (temporalidad, desplazamiento, hora de la vela).
+#define ST_MEMORIA 8
+datetime st_memo_vela[ST_MEMORIA];
+int      st_memo_shift[ST_MEMORIA];
+int      st_memo_tf[ST_MEMORIA];
+int      st_memo_valor[ST_MEMORIA];
+bool     st_memo_usada[ST_MEMORIA];
+int      st_memo_siguiente = 0;
+
 int SupertrendDireccion(int shift, ENUM_TIMEFRAMES tf, int handle_atr, double mult)
+  {
+   ENUM_TIMEFRAMES tf_real = (tf == PERIOD_CURRENT) ? _Period : tf;
+   datetime vela = iTime(_Symbol, tf_real, shift);
+
+   for(int i = 0; i < ST_MEMORIA; i++)
+      if(st_memo_usada[i] && st_memo_vela[i] == vela &&
+         st_memo_shift[i] == shift && st_memo_tf[i] == (int)tf_real)
+         return st_memo_valor[i];
+
+   int dir = SupertrendCalcular(shift, tf_real, handle_atr, mult);
+
+   int r = st_memo_siguiente % ST_MEMORIA;
+   st_memo_siguiente++;
+   st_memo_vela[r]  = vela;
+   st_memo_shift[r] = shift;
+   st_memo_tf[r]    = (int)tf_real;
+   st_memo_valor[r] = dir;
+   st_memo_usada[r] = true;
+   return dir;
+  }
+
+// Devuelve +1 (alcista) o -1 (bajista) en la vela 'shift'.
+int SupertrendCalcular(int shift, ENUM_TIMEFRAMES tf, int handle_atr, double mult)
   {
    int velas = 300;
    double atr[], close[], high[], low[];
@@ -507,6 +633,27 @@ double RatioVolumen(int shift)
 //|  Señal de entrada                                                 |
 //|  Devuelve  1 = comprar · -1 = vender · 0 = nada                   |
 //+------------------------------------------------------------------+
+// La señal tampoco cambia dentro de la misma vela cuando se trabaja al cierre:
+// se calcula una vez y se reutiliza durante el resto de la vela.
+datetime senal_memo_vela = 0;
+int      senal_memo_valor = 0;
+string   senal_memo_porque = "";
+
+int BuscarSenalCacheada(string &porque)
+  {
+   ENUM_TIMEFRAMES tf = (TF_Operativa == PERIOD_CURRENT) ? _Period : TF_Operativa;
+   datetime vela = iTime(_Symbol, tf, 0);
+   if(SoloAlCerrarVela && vela == senal_memo_vela && vela != 0)
+     {
+      porque = senal_memo_porque;
+      return senal_memo_valor;
+     }
+   senal_memo_valor = BuscarSenal(porque);
+   senal_memo_porque = porque;
+   senal_memo_vela = vela;
+   return senal_memo_valor;
+  }
+
 int BuscarSenal(string &porque)
   {
    ENUM_TIMEFRAMES tf = (TF_Operativa == PERIOD_CURRENT) ? _Period : TF_Operativa;
@@ -727,10 +874,10 @@ bool HayNoticiaCerca(string &porque)
    datetime ahora = AhoraUTC();
    for(int i = 0; i < n_noticias; i++)
      {
-      if(ahora >= noticias[i] - Noticias_Minutos_Antes * 60 &&
-         ahora <= noticias[i] + Noticias_Minutos_Despues * 60)
+      if(ahora >= noticias[i] - ef_noticias_antes * 60 &&
+         ahora <= noticias[i] + ef_noticias_despues * 60)
         {
-         porque = "hay una noticia importante a menos de " + (string)Noticias_Minutos_Antes + " minutos";
+         porque = "hay una noticia importante a menos de " + (string)ef_noticias_antes + " minutos";
          return true;
         }
      }
@@ -755,7 +902,7 @@ double CalcularLotes(double entrada, double sl)
       return 0;
 
    double balance = AccountInfoDouble(ACCOUNT_BALANCE);
-   double riesgo_dinero = balance * Riesgo_Pct / 100.0;
+   double riesgo_dinero = balance * ef_riesgo_pct / 100.0;
 
    double valor_tick = SymbolInfoDouble(_Symbol, SYMBOL_TRADE_TICK_VALUE);
    double tam_tick   = SymbolInfoDouble(_Symbol, SYMBOL_TRADE_TICK_SIZE);
@@ -888,9 +1035,10 @@ bool AbrirPosicion(int senal, string porque)
 
    ops_hoy++;
    ultima_entrada = TimeCurrent();
-   Log(StringFormat("%s %.2f lotes · entrada %.*f · SL %.*f · TP %.*f · %s",
+   Log(StringFormat("%s %.2f lotes · entrada %s · SL %s · TP %s · %s",
                     senal > 0 ? "COMPRA" : "VENTA", lotes,
-                    digitos, entrada, digitos, sl, digitos, tp, porque));
+                    DoubleToString(entrada, digitos), DoubleToString(sl, digitos),
+                    DoubleToString(tp, digitos), porque));
 
    if(PuenteActivo())
       AvisarWeb(senal > 0 ? "BUY" : "SELL", porque);
@@ -947,7 +1095,7 @@ void GestionarPosiciones()
       // Upcomers y otras prohíben las operaciones de menos de 2 minutos. Si no
       // ha pasado el tiempo mínimo, no se cierra nada por decisión propia: solo
       // el stop y el objetivo, que son del bróker, pueden sacarnos antes.
-      bool puede_cerrarse = (segundos >= Min_Segundos_En_Mercado);
+      bool puede_cerrarse = (segundos >= ef_min_segundos);
 
       // ── Breakeven ─────────────────────────────────────────────────────
       if(Usar_Breakeven && r_actual >= Breakeven_En_R)
@@ -960,7 +1108,7 @@ void GestionarPosiciones()
             nuevo = AjustarDistanciaMinima(nuevo, precio, !es_compra);
             if(MejorQueElActual(es_compra, nuevo, sl) && trade.PositionModify(ticket, nuevo, tp))
               {
-               Log(StringFormat("Stop a entrada en %llu (+%.2fR)", ticket, r_actual));
+               Log(StringFormat("Stop a entrada en %I64u (+%.2fR)", ticket, r_actual));
                sl = nuevo;
               }
            }
@@ -982,14 +1130,14 @@ void GestionarPosiciones()
       if(TipoSalida == SAL_SENAL_CONTRARIA && puede_cerrarse)
         {
          string porque = "";
-         int senal = BuscarSenal(porque);
+         int senal = BuscarSenalCacheada(porque);
          bool contraria = (es_compra && senal < 0) || (!es_compra && senal > 0);
          if(!contraria && Estrategia == EST_CANAL_DONCHIAN)
             contraria = CanalDeSalidaRoto(es_compra);
          if(contraria)
            {
             trade.PositionClose(ticket);
-            Log(StringFormat("Cerrada %llu por señal contraria (%.2fR)", ticket, r_actual));
+            Log(StringFormat("Cerrada %I64u por señal contraria (%.2fR)", ticket, r_actual));
             continue;
            }
         }
@@ -1002,7 +1150,7 @@ void GestionarPosiciones()
          if(segundos_vela > 0 && segundos >= Cerrar_Tras_Velas * segundos_vela)
            {
             trade.PositionClose(ticket);
-            Log(StringFormat("Cerrada %llu por tiempo (%d velas, %.2fR)", ticket, Cerrar_Tras_Velas, r_actual));
+            Log(StringFormat("Cerrada %I64u por tiempo (%d velas, %.2fR)", ticket, Cerrar_Tras_Velas, r_actual));
            }
         }
      }
@@ -1132,11 +1280,12 @@ bool PedirVistoBuenoIA(int senal, double entrada, double sl, double tp,
                        double lotes, string porque, string &respuesta)
   {
    string cuerpo = StringFormat(
-                      "{\"ticker\":\"%s\",\"direccion\":\"%s\",\"entrada\":%.*f,\"sl\":%.*f,"
-                      "\"tp\":%.*f,\"lotes\":%.2f,\"timeframe\":\"%s\",\"motivo\":\"%s\","
+                      "{\"ticker\":\"%s\",\"direccion\":\"%s\",\"entrada\":%s,\"sl\":%s,"
+                      "\"tp\":%s,\"lotes\":%.2f,\"timeframe\":\"%s\",\"motivo\":\"%s\","
                       "\"balance\":%.2f,\"equity\":%.2f,\"magic\":%d}",
                       _Symbol, senal > 0 ? "buy" : "sell",
-                      digitos, entrada, digitos, sl, digitos, tp, lotes,
+                      DoubleToString(entrada, digitos), DoubleToString(sl, digitos),
+                      DoubleToString(tp, digitos), lotes,
                       EnumToString((TF_Operativa == PERIOD_CURRENT) ? _Period : TF_Operativa),
                       porque,
                       AccountInfoDouble(ACCOUNT_BALANCE), AccountInfoDouble(ACCOUNT_EQUITY),
@@ -1182,13 +1331,14 @@ void EnviarHeartbeat()
       if(StringLen(posiciones) > 0)
          posiciones += ",";
       posiciones += StringFormat(
-                       "{\"ticket\":%llu,\"symbol\":\"%s\",\"type\":\"%s\",\"volume\":%.2f,"
-                       "\"open_price\":%.*f,\"sl\":%.*f,\"tp\":%.*f,\"profit\":%.2f,\"swap\":%.2f,"
+                       "{\"ticket\":%I64u,\"symbol\":\"%s\",\"type\":\"%s\",\"volume\":%.2f,"
+                       "\"open_price\":%s,\"sl\":%s,\"tp\":%s,\"profit\":%.2f,\"swap\":%.2f,"
                        "\"magic\":%d,\"open_time\":\"%s\"}",
                        posinfo.Ticket(), posinfo.Symbol(),
                        posinfo.PositionType() == POSITION_TYPE_BUY ? "BUY" : "SELL",
-                       posinfo.Volume(), digitos, posinfo.PriceOpen(),
-                       digitos, posinfo.StopLoss(), digitos, posinfo.TakeProfit(),
+                       posinfo.Volume(), DoubleToString(posinfo.PriceOpen(), digitos),
+                       DoubleToString(posinfo.StopLoss(), digitos),
+                       DoubleToString(posinfo.TakeProfit(), digitos),
                        posinfo.Profit(), posinfo.Swap(), (int)posinfo.Magic(),
                        TimeToString(posinfo.Time(), TIME_DATE | TIME_SECONDS));
      }
@@ -1265,9 +1415,9 @@ void ProcesarOrdenWeb(string orden)
    string motivo = "";
    if(CuentaBloqueada())
      { ConfirmarWeb(id, 0, 0, "cuenta parada por regla de riesgo: " + motivo_parada); return; }
-   if(MisPosiciones() >= Max_Posiciones)
+   if(MisPosiciones() >= ef_max_posiciones)
      { ConfirmarWeb(id, 0, 0, "ya hay el máximo de posiciones abiertas"); return; }
-   if(ops_hoy >= Max_Operaciones_Dia)
+   if(ops_hoy >= ef_max_ops_dia)
      { ConfirmarWeb(id, 0, 0, "máximo de operaciones diarias alcanzado"); return; }
    if(!HorarioPermitido(motivo) || !SpreadAceptable(motivo) || HayNoticiaCerca(motivo))
      { ConfirmarWeb(id, 0, 0, "bloqueado: " + motivo); return; }
@@ -1321,10 +1471,10 @@ void GestionarOrdenWebSobrePosicion(string id, string tipo, double sl, double tp
       if(tipo == "close")
         {
          int segundos = (int)(TimeCurrent() - posinfo.Time());
-         if(segundos < Min_Segundos_En_Mercado)
+         if(segundos < ef_min_segundos)
            {
             ConfirmarWeb(id, 0, 0, StringFormat("aún no se puede cerrar: faltan %d s para el mínimo",
-                                                Min_Segundos_En_Mercado - segundos));
+                                                ef_min_segundos - segundos));
             return;
            }
          if(trade.PositionClose(ticket))
@@ -1346,7 +1496,8 @@ void GestionarOrdenWebSobrePosicion(string id, string tipo, double sl, double tp
       if(trade.PositionModify(ticket, NormalizarPrecio(sl), NormalizarPrecio(tp_final)))
         {
          ConfirmarWeb(id, (long)ticket, sl, "");
-         Log(StringFormat("Stop de %llu movido a %.*f por indicación de la Mesa", ticket, digitos, sl));
+         Log(StringFormat("Stop de %I64u movido a %s por indicación de la Mesa",
+                          ticket, DoubleToString(sl, digitos)));
         }
       else
          ConfirmarWeb(id, 0, 0, trade.ResultRetcodeDescription());
@@ -1357,8 +1508,8 @@ void GestionarOrdenWebSobrePosicion(string id, string tipo, double sl, double tp
 
 void ConfirmarWeb(string id, long ticket, double precio, string error)
   {
-   string cuerpo = StringFormat("{\"signal_id\":\"%s\",\"ticket\":%I64d,\"executed_price\":%.*f%s}",
-                                id, ticket, digitos, precio,
+   string cuerpo = StringFormat("{\"signal_id\":\"%s\",\"ticket\":%I64d,\"executed_price\":%s%s}",
+                                id, ticket, DoubleToString(precio, digitos),
                                 StringLen(error) > 0 ? ",\"error\":\"" + error + "\"" : "");
    string r = "";
    LlamarBackend("/api/mt5/confirm", "POST", cuerpo, r);
@@ -1393,7 +1544,7 @@ void DibujarPanel()
 
    double equity = AccountInfoDouble(ACCOUNT_EQUITY);
    double perdida_hoy = balance_inicio_dia - equity;
-   double limite_diario = balance_inicio_dia * Max_Perdida_Diaria_Pct / 100.0;
+   double limite_diario = balance_inicio_dia * ef_perdida_diaria / 100.0;
    double consumido = (limite_diario > 0) ? perdida_hoy / limite_diario * 100.0 : 0;
 
    Etiqueta("t", 0, "AvizorBot 2.0 · " + _Symbol, clrGold);
@@ -1401,9 +1552,11 @@ void DibujarPanel()
             perdida_hoy > 0 ? clrTomato : clrLimeGreen);
    Etiqueta("l", 2, StringFormat("Límite diario consumido: %.0f%%", MathMax(0, consumido)),
             consumido > 60 ? clrTomato : (consumido > 30 ? clrOrange : clrSilver));
-   Etiqueta("o", 3, StringFormat("Operaciones hoy: %d/%d   Abiertas: %d",
-                                 ops_hoy, Max_Operaciones_Dia, MisPosiciones()), clrSilver);
-   Etiqueta("p", 4, PuenteActivo() ? "Puente web: conectado" : "Puente web: apagado",
+   Etiqueta("o", 3, StringFormat("Operaciones hoy: %d/%d   Abiertas: %d   Riesgo %.2f%%",
+                                 ops_hoy, ef_max_ops_dia, MisPosiciones(), ef_riesgo_pct), clrSilver);
+   Etiqueta("p", 4, PuenteActivo()
+            ? (reglas_de_la_web ? "Puente web: conectado · reglas sincronizadas" : "Puente web: conectado")
+            : "Puente web: apagado",
             PuenteActivo() ? clrLimeGreen : clrGray);
    Etiqueta("s", 5, parado_por_regla ? ("PARADO: " + motivo_parada) : "Operativo",
             parado_por_regla ? clrRed : clrLimeGreen);
@@ -1430,7 +1583,8 @@ void OnTick()
    if(CuentaBloqueada())
       return;
 
-   // 3. Puente: informar y recoger órdenes (nunca en el Probador).
+   // 3. Puente: sincronizar reglas, informar y recoger órdenes (nunca en el Probador).
+   SincronizarReglas();
    EnviarHeartbeat();
    SondearOrdenesWeb();
 
@@ -1444,14 +1598,14 @@ void OnTick()
       ultima_vela = vela;
      }
 
-   if(MisPosiciones() >= Max_Posiciones)
+   if(MisPosiciones() >= ef_max_posiciones)
       return;
    if(HayPosicionAjena())
      {
       Log("Hay una posición abierta a mano en este símbolo: el experto no se mete encima.");
       return;
      }
-   if(ops_hoy >= Max_Operaciones_Dia)
+   if(ops_hoy >= ef_max_ops_dia)
       return;
    if(Min_Minutos_Entre_Ops > 0 && ultima_entrada > 0 &&
       TimeCurrent() - ultima_entrada < Min_Minutos_Entre_Ops * 60)
@@ -1466,7 +1620,7 @@ void OnTick()
       return;
 
    string porque = "";
-   int senal = BuscarSenal(porque);
+   int senal = BuscarSenalCacheada(porque);
    if(senal == 0)
      {
       if(StringLen(porque) > 0 && StringFind(porque, "descartada") >= 0)

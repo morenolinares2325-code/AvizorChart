@@ -19,7 +19,7 @@ import {
   Square,
   Zap,
 } from "lucide-react";
-import type { AutoBot, BotLog } from "@/lib/mt5Api";
+import type { AutoBot, BotCanales, BotLog, ExecMode } from "@/lib/mt5Api";
 import {
   activateBot,
   forceRunBot,
@@ -31,7 +31,7 @@ import {
 } from "@/lib/mt5Api";
 
 // ── Helpers visuales ──────────────────────────────────────────────────────────
-const TF_OPTIONS = ["3H", "4H", "1D", "1W"] as const;
+const TF_OPTIONS = ["4H", "6H", "12H", "1D"] as const;
 type TfOption = (typeof TF_OPTIONS)[number];
 
 function statusBadge(status: AutoBot["status"]) {
@@ -209,6 +209,7 @@ function BotRow({
       {/* Stats rápidas */}
       <div className="flex gap-3 border-t border-white/[0.04] px-3 py-1.5 text-[10px] text-zinc-500">
         <span>Riesgo: <span className="text-zinc-300">{bot.risk_pct}%</span></span>
+        <span>Modo: <span className="text-zinc-300">{bot.exec_mode ?? "semi"}</span></span>
         {bot.lot_size && <span>Lotes: <span className="text-zinc-300">{bot.lot_size}</span></span>}
         <span>Último análisis: <span className="text-zinc-300">{relTime(bot.last_analysis)}</span></span>
       </div>
@@ -255,7 +256,9 @@ function ActivateForm({
 }) {
   const [ticker, setTicker] = useState(defaultTicker?.toUpperCase() ?? "");
   const [tf, setTf] = useState<TfOption>("4H");
-  const [riskPct, setRiskPct] = useState("1.0");
+  const [riskPct, setRiskPct] = useState("0.5");
+  const [execMode, setExecMode] = useState<ExecMode>("semi");
+  const [canales, setCanales] = useState<BotCanales>("ambos");
   const [lotSize, setLotSize] = useState("");
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState("");
@@ -269,8 +272,10 @@ function ActivateForm({
       await activateBot({
         ticker: ticker.trim().toUpperCase(),
         timeframe: tf,
-        risk_pct: parseFloat(riskPct) || 1.0,
+        risk_pct: parseFloat(riskPct) || 0.5,
         lot_size: lotSize ? parseFloat(lotSize) : null,
+        exec_mode: execMode,
+        canales,
       });
       onDone();
     } catch (ex) {
@@ -338,11 +343,40 @@ function ActivateForm({
         </div>
       </div>
 
+      <div className="grid grid-cols-2 gap-2">
+        <div className="space-y-1">
+          <label className="font-mono text-[10px] text-zinc-400">Modo</label>
+          <select
+            value={execMode}
+            onChange={(e) => setExecMode(e.target.value as ExecMode)}
+            className="w-full rounded-lg border border-white/10 bg-black/40 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-indigo-500/50"
+          >
+            <option value="auto">Automático · ejecuta solo</option>
+            <option value="semi">Semi · la IA decide</option>
+            <option value="manual">Manual · tú confirmas</option>
+          </select>
+        </div>
+        <div className="space-y-1">
+          <label className="font-mono text-[10px] text-zinc-400">Avisos</label>
+          <select
+            value={canales}
+            onChange={(e) => setCanales(e.target.value as BotCanales)}
+            className="w-full rounded-lg border border-white/10 bg-black/40 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-indigo-500/50"
+          >
+            <option value="ambos">Telegram y correo</option>
+            <option value="telegram">Solo Telegram</option>
+            <option value="email">Solo correo</option>
+            <option value="ninguno">Sin avisos</option>
+          </select>
+        </div>
+      </div>
+
       {/* Explicación de umbrales */}
       <div className="rounded-lg border border-white/[0.05] bg-white/[0.02] p-2.5 text-[9px] text-zinc-500 leading-relaxed">
-        <p><span className="text-indigo-400 font-semibold">⚡ Señal fuerte</span> (score ≥ 65 o ≥ 3/4 indicadores) → ejecución automática en MT5.</p>
-        <p><span className="text-amber-400 font-semibold">🔔 Señal media</span> (score ≥ 50) → alerta visual, confirmas tú manualmente.</p>
-        <p><span className="text-rose-400 font-semibold">✖ Reversión</span> detectada con posición abierta → señal de cierre automática.</p>
+        <p><span className="text-indigo-400 font-semibold">⚡ Señal fuerte</span> (score ≥ 65 o ≥ 3/4 indicadores) → se ejecuta, siempre con el visto bueno de la Mesa IA.</p>
+        <p><span className="text-amber-400 font-semibold">🔔 Señal media</span> (score ≥ 50) → alerta, la confirmas tú.</p>
+        <p><span className="text-rose-400 font-semibold">✖ Reversión</span> con posición abierta → cierre (en modo manual, solo aviso).</p>
+        <p className="mt-1 text-zinc-600">Sin aprobación de la IA no se abre nada, ni en modo automático.</p>
       </div>
 
       {err && (

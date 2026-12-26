@@ -330,6 +330,108 @@ export async function forceRunBot(botId: string): Promise<{ ok: boolean; result:
   return r.json();
 }
 
+// ── Configuración global del AvizorBot (editor de la web) ─────────────────────
+
+export interface BotConfig {
+  timeframe: string;
+  max_senales_dia: number;
+  exec_mode: ExecMode;
+  canales: BotCanales;
+  riesgo_pct: number;
+  plantilla_firma: string;
+  max_perdida_diaria_pct: number;
+  max_ganancia_diaria_pct: number;
+  max_drawdown_total_pct: number;
+  drawdown_trailing: boolean;
+  max_posiciones: number;
+  max_operaciones_dia: number;
+  min_segundos_en_mercado: number;
+  margen_seguridad_pct: number;
+  hora_reset_utc: number;
+  operar_fin_de_semana: boolean;
+  ventana_noticias_min: number;
+}
+
+export interface BotPanel {
+  bots: AutoBot[];
+  config: BotConfig;
+  terminal: {
+    conectado: boolean;
+    segundos_desde_pulso: number | null;
+    balance: number | null;
+    equity: number | null;
+    cuenta: string | null;
+  };
+  posiciones: Mt5Position[];
+  pendientes_confirmacion: Mt5Signal[];
+  actividad: BotLog[];
+}
+
+/** Estado completo del panel en una sola llamada. */
+export async function getBotPanel(): Promise<BotPanel> {
+  const r = await fetch(`${BASE}/api/bot/panel`, { credentials: CRED });
+  if (!r.ok) throw new Error(`Panel error ${r.status}`);
+  return r.json();
+}
+
+export async function getBotConfig(): Promise<{ config: BotConfig }> {
+  const r = await fetch(`${BASE}/api/bot/config`, { credentials: CRED });
+  if (!r.ok) throw new Error(`Config error ${r.status}`);
+  return r.json();
+}
+
+export async function saveBotConfig(
+  config: Partial<BotConfig>
+): Promise<{ ok: boolean; config: BotConfig; recortes: string[]; bots_actualizados: number }> {
+  const r = await fetch(`${BASE}/api/bot/config`, {
+    credentials: CRED,
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(config),
+  });
+  if (!r.ok) {
+    const err = await r.json().catch(() => ({}));
+    throw new Error((err as { detail?: string }).detail ?? `Error ${r.status}`);
+  }
+  return r.json();
+}
+
+/** Convierte en orden real una señal que esperaba tu confirmación. */
+export async function confirmBotSignal(
+  signalId: string
+): Promise<{ ok: boolean; signal_id: string; mensaje: string }> {
+  const r = await fetch(`${BASE}/api/bot/senal/${encodeURIComponent(signalId)}/confirmar`, {
+    credentials: CRED,
+    method: "POST",
+  });
+  if (!r.ok) {
+    const err = await r.json().catch(() => ({}));
+    throw new Error((err as { detail?: string }).detail ?? `Error ${r.status}`);
+  }
+  return r.json();
+}
+
+export async function discardBotSignal(signalId: string): Promise<{ ok: boolean }> {
+  const r = await fetch(`${BASE}/api/bot/senal/${encodeURIComponent(signalId)}/descartar`, {
+    credentials: CRED,
+    method: "POST",
+  });
+  if (!r.ok) throw new Error(`Error ${r.status}`);
+  return r.json();
+}
+
+/** Interruptor general: pausa o reanuda todos tus bots de golpe. */
+export async function setAllBots(
+  accion: "pausar" | "reanudar"
+): Promise<{ ok: boolean; bots_afectados: number; estado: string }> {
+  const r = await fetch(`${BASE}/api/bot/todos/${accion}`, {
+    credentials: CRED,
+    method: "POST",
+  });
+  if (!r.ok) throw new Error(`Error ${r.status}`);
+  return r.json();
+}
+
 export async function updateBot(botId: string, body: UpdateBotBody): Promise<{ ok: boolean }> {
   const r = await fetch(`${BASE}/api/bot/${encodeURIComponent(botId)}`, {
     credentials: CRED,
