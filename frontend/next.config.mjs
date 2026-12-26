@@ -21,6 +21,13 @@ const backendOrigin = process.env.AVIZOR_API_URL ?? "http://127.0.0.1:8000";
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   compress: true,
+
+  // Permite compilar a una carpeta aparte y cambiarla por la buena solo cuando
+  // el build ha terminado bien (ver deploy.sh). Antes el despliegue borraba
+  // .next ANTES de compilar: si el build fallaba o se interrumpía, la web se
+  // quedaba sin nada que servir y nginx devolvía 502 hasta que alguien lo veía.
+  // En vivo no se toca: sin la variable, Next usa .next como siempre.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   // Varias paginas (home, academia, screener, etc.) tardan mas de los 60s por
   // defecto en generarse de forma estatica durante el build; sin esto, Next
   // las mata con SIGTERM y las reintenta, alargando el build varios minutos

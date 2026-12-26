@@ -4,6 +4,12 @@ node_modules
 .next
 frontend/node_modules
 frontend/.next
+# Carpetas de compilación que usa deploy.sh para cambiar de versión sin cortar
+# la web (compila en .next.nuevo y guarda la anterior en .next.anterior).
+.next.nuevo
+.next.anterior
+frontend/.next.nuevo
+frontend/.next.anterior
 
 # Python cache
 __pycache__/
