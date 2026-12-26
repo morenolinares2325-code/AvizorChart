@@ -168,6 +168,7 @@ input int              IA_Timeout_Segundos     = 8;               // Espera máx
 input bool             Aceptar_Ordenes_Web     = true;            // Ejecutar órdenes que mande la web
 input bool             Aceptar_Cierres_Web     = true;            // Aceptar cierres y ajustes de stop de la web
 input bool             Sincronizar_Reglas_Web  = true;            // Leer las reglas configuradas en la web
+input int              Caducidad_Orden_Horas   = 12;              // Horas que aguanta una orden en espera
 input int              Heartbeat_Segundos      = 10;              // Cada cuánto informa del estado
 
 input group "═══ General ═══"
@@ -1406,7 +1407,11 @@ void ProcesarOrdenWeb(string orden)
       return;
      }
 
-   if(tipo != "market")
+   // El plan de la Mesa ya no entra siempre a mercado: la mayoría de las veces
+   // deja una orden esperando en un nivel. Si aquí se descartara todo lo que no
+   // fuera "market", esas órdenes no llegarían nunca al terminal y todo el
+   // trabajo de calcular la entrada sobre la estructura no serviría de nada.
+   if(tipo != "market" && tipo != "limit" && tipo != "stop")
       return;
 
    // Una orden de la web pasa exactamente por los mismos filtros de riesgo que
@@ -1426,9 +1431,41 @@ void ProcesarOrdenWeb(string orden)
 
    siminfo.RefreshRates();
    int senal = (dir == "buy") ? 1 : -1;
-   double entrada = (senal > 0) ? siminfo.Ask() : siminfo.Bid();
+   double mercado = (senal > 0) ? siminfo.Ask() : siminfo.Bid();
+
+   // En una orden en espera, el precio que manda es el del plan, no el de ahora.
+   double precio_orden = StringToDouble(LeerCampo(orden, "entry_price"));
+   double entrada = (tipo == "market" || precio_orden <= 0) ? mercado : precio_orden;
+
    if((senal > 0 && sl >= entrada) || (senal < 0 && sl <= entrada))
      { ConfirmarWeb(id, 0, 0, "el stop venía del lado equivocado: rechazada"); return; }
+
+   // Coherencia de la orden en espera: un LIMIT de compra tiene que estar POR
+   // DEBAJO del precio y un STOP de compra POR ENCIMA. Si llega al revés, el
+   // bróker la rechazaría con un error críptico; mejor decir qué pasa.
+   if(tipo == "limit" && ((senal > 0 && entrada >= mercado) || (senal < 0 && entrada <= mercado)))
+     {
+      ConfirmarWeb(id, 0, 0, StringFormat("orden LIMIT con el precio del lado equivocado (%s vs mercado %s)",
+                                          DoubleToString(entrada, digitos), DoubleToString(mercado, digitos)));
+      return;
+     }
+   if(tipo == "stop" && ((senal > 0 && entrada <= mercado) || (senal < 0 && entrada >= mercado)))
+     {
+      ConfirmarWeb(id, 0, 0, StringFormat("orden STOP con el precio del lado equivocado (%s vs mercado %s)",
+                                          DoubleToString(entrada, digitos), DoubleToString(mercado, digitos)));
+      return;
+     }
+   // El bróker exige una distancia mínima para las órdenes en espera.
+   if(tipo != "market")
+     {
+      long nivel_min = SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL);
+      if(nivel_min > 0 && MathAbs(entrada - mercado) < nivel_min * punto)
+        {
+         ConfirmarWeb(id, 0, 0, StringFormat("la orden queda a menos de la distancia mínima que exige el bróker (%d puntos)",
+                                             (int)nivel_min));
+         return;
+        }
+     }
 
    if(lotes <= 0)
       lotes = CalcularLotes(entrada, sl);
@@ -1443,16 +1480,55 @@ void ProcesarOrdenWeb(string orden)
    if(lotes <= 0)
      { ConfirmarWeb(id, 0, 0, "tamaño inválido"); return; }
 
-   bool ok = (senal > 0)
-             ? trade.Buy(lotes, _Symbol, 0, NormalizarPrecio(sl), NormalizarPrecio(tp), "AvizorBot web")
-             : trade.Sell(lotes, _Symbol, 0, NormalizarPrecio(sl), NormalizarPrecio(tp), "AvizorBot web");
+   double psl = NormalizarPrecio(sl);
+   double ptp = NormalizarPrecio(tp);
+   double pen = NormalizarPrecio(entrada);
+   bool ok = false;
+
+   if(tipo == "market")
+     {
+      ok = (senal > 0) ? trade.Buy(lotes, _Symbol, 0, psl, ptp, "AvizorBot web")
+                       : trade.Sell(lotes, _Symbol, 0, psl, ptp, "AvizorBot web");
+     }
+   else
+     {
+      // Las órdenes en espera caducan solas: si el precio no llega al nivel
+      // dentro del plazo, se retiran. Una orden olvidada que salta tres días
+      // después, con la estructura ya cambiada, es una entrada a ciegas.
+      datetime caduca = TimeCurrent() + (datetime)(MathMax(1, Caducidad_Orden_Horas) * 3600);
+      if(tipo == "limit")
+         ok = (senal > 0) ? trade.BuyLimit(lotes, pen, _Symbol, psl, ptp, ORDER_TIME_SPECIFIED, caduca, "AvizorBot web")
+                          : trade.SellLimit(lotes, pen, _Symbol, psl, ptp, ORDER_TIME_SPECIFIED, caduca, "AvizorBot web");
+      else
+         ok = (senal > 0) ? trade.BuyStop(lotes, pen, _Symbol, psl, ptp, ORDER_TIME_SPECIFIED, caduca, "AvizorBot web")
+                          : trade.SellStop(lotes, pen, _Symbol, psl, ptp, ORDER_TIME_SPECIFIED, caduca, "AvizorBot web");
+
+      // Algunos brókeres no admiten caducidad por fecha. Se reintenta sin ella.
+      if(!ok && trade.ResultRetcode() == TRADE_RETCODE_INVALID_EXPIRATION)
+        {
+         Log("El bróker no admite caducidad por fecha en órdenes en espera: se envía sin caducidad.");
+         if(tipo == "limit")
+            ok = (senal > 0) ? trade.BuyLimit(lotes, pen, _Symbol, psl, ptp, ORDER_TIME_GTC, 0, "AvizorBot web")
+                             : trade.SellLimit(lotes, pen, _Symbol, psl, ptp, ORDER_TIME_GTC, 0, "AvizorBot web");
+         else
+            ok = (senal > 0) ? trade.BuyStop(lotes, pen, _Symbol, psl, ptp, ORDER_TIME_GTC, 0, "AvizorBot web")
+                             : trade.SellStop(lotes, pen, _Symbol, psl, ptp, ORDER_TIME_GTC, 0, "AvizorBot web");
+        }
+     }
 
    if(ok)
      {
-      ops_hoy++;
-      ultima_entrada = TimeCurrent();
+      // Solo una orden ya EJECUTADA cuenta como operación del día. Una orden en
+      // espera todavía no ha abierto nada: contarla gastaría el cupo diario con
+      // órdenes que a lo mejor nunca llegan a saltar.
+      if(tipo == "market")
+        {
+         ops_hoy++;
+         ultima_entrada = TimeCurrent();
+        }
       ConfirmarWeb(id, (long)trade.ResultOrder(), trade.ResultPrice(), "");
-      Log(StringFormat("Orden de la web ejecutada: %s %.2f lotes", dir, lotes));
+      Log(StringFormat("Orden de la web %s: %s %.2f lotes%s", tipo, dir, lotes,
+                       tipo == "market" ? "" : " en espera en " + DoubleToString(pen, digitos)));
      }
    else
       ConfirmarWeb(id, 0, 0, StringFormat("error %d: %s", trade.ResultRetcode(), trade.ResultRetcodeDescription()));

@@ -55,9 +55,37 @@ SIGNAL_TIPOS_VISUAL = {"visual"}
 # variable de entorno MT5_EA_KEY del servidor y en el input del EA.
 EA_KEY = (os.getenv("MT5_EA_KEY") or "").strip()
 
-# Una orden a mercado calculada hace horas ya no vale: el precio es otro y el
-# stop que la acompañaba ya no protege nada. Pasado este margen se descarta.
-SIGNAL_TTL_MIN = int(os.getenv("MT5_SIGNAL_TTL_MIN", "20"))
+# ── Cuánto vale una señal ────────────────────────────────────────────────────
+# No todas caducan igual, y esto antes era un único número fijo para todo:
+#
+#   · Una orden A MERCADO está atada al precio de ese instante. A los veinte
+#     minutos el precio es otro y el stop que la acompañaba ya no protege nada,
+#     sea cual sea la temporalidad.
+#
+#   · Una orden LIMIT o STOP está atada a un NIVEL, no al precio. Esperar un
+#     retroceso a un soporte es perfectamente razonable durante varias velas. Con
+#     el límite fijo de 20 minutos, una orden calculada en gráfico diario moría
+#     antes de que se formara la vela siguiente: no llegaba a ejecutarse nunca.
+#
+# Por eso la caducidad de las órdenes en espera se mide en VELAS de su propia
+# temporalidad, no en minutos de reloj.
+SIGNAL_TTL_MIN = int(os.getenv("MT5_SIGNAL_TTL_MIN", "20"))     # solo a mercado
+SIGNAL_TTL_VELAS = float(os.getenv("MT5_SIGNAL_TTL_VELAS", "3"))  # en espera
+
+MINUTOS_POR_VELA = {
+    "1H": 60, "2H": 120, "3H": 180, "4H": 240, "6H": 360, "8H": 480,
+    "12H": 720, "1D": 1440, "1S": 10080, "1W": 10080,
+}
+
+
+def ttl_minutos(tipo: str, timeframe: str | None) -> int:
+    """Minutos que una señal sigue siendo válida, según su tipo y temporalidad."""
+    if tipo in ("market", "visual"):
+        return SIGNAL_TTL_MIN
+    minutos_vela = MINUTOS_POR_VELA.get((timeframe or "4H").upper().strip(), 240)
+    # Tope de una semana: pasado eso, la estructura que justificaba la entrada
+    # ya no es la misma por muy larga que sea la temporalidad.
+    return int(min(minutos_vela * SIGNAL_TTL_VELAS, 7 * 24 * 60))
 
 
 def _exigir_clave_ea(clave: str | None) -> None:
@@ -224,7 +252,8 @@ def _init_db() -> None:
             cancelled_at    TEXT,
             ticket          INTEGER,
             executed_price  REAL,
-            error           TEXT
+            error           TEXT,
+            modalidad       TEXT          -- MERCADO | LIMIT | STOP (plan de la Mesa)
         );
 
         CREATE TABLE IF NOT EXISTS account (
@@ -261,6 +290,15 @@ def _init_db() -> None:
             added_at    TEXT NOT NULL
         );
         """)
+        _migrar_columnas(conn)
+
+
+def _migrar_columnas(conn: sqlite3.Connection) -> None:
+    """Añade columnas nuevas a bases creadas por versiones anteriores."""
+    try:
+        conn.execute("ALTER TABLE signals ADD COLUMN modalidad TEXT")
+    except sqlite3.OperationalError:
+        pass  # ya existe
 
 
 @contextmanager
@@ -590,17 +628,28 @@ async def obtener_pendientes(x_ea_key: str | None = Header(None, alias="X-EA-Key
         que ya no tiene nada que ver con el stop que la acompaña.
     """
     _exigir_clave_ea(x_ea_key)
-    limite = (datetime.now(timezone.utc) - timedelta(minutes=SIGNAL_TTL_MIN)).isoformat()
+    ahora = datetime.now(timezone.utc)
 
     with _db() as conn:
-        # Caducar primero lo viejo. Los cierres y las modificaciones de stop no
-        # caducan: proteger una posición abierta sigue siendo válido más tarde.
-        conn.execute(
-            """UPDATE signals SET status = 'expired', cancelled_at = ?
-               WHERE status = 'pending' AND tipo IN ('market','limit','stop')
-                 AND created_at < ?""",
-            (_now(), limite),
-        )
+        # Caducar primero lo viejo, cada señal según LO SUYO: a mercado por
+        # minutos, en espera por velas de su temporalidad. Los cierres y las
+        # modificaciones de stop no caducan nunca: proteger una posición abierta
+        # sigue siendo válido más tarde.
+        for fila in conn.execute(
+            "SELECT id, tipo, timeframe, created_at FROM signals "
+            "WHERE status = 'pending' AND tipo IN ('market','limit','stop')"
+        ).fetchall():
+            try:
+                creada = datetime.fromisoformat(fila["created_at"])
+            except Exception:
+                continue
+            if (ahora - creada).total_seconds() / 60 > ttl_minutos(fila["tipo"], fila["timeframe"]):
+                conn.execute(
+                    "UPDATE signals SET status = 'expired', cancelled_at = ? WHERE id = ?",
+                    (_now(), fila["id"]),
+                )
+                logger.info("[MT5] Señal %s caducada (%s · %s)", fila["id"], fila["tipo"], fila["timeframe"])
+
         rows = conn.execute(
             """
             SELECT * FROM signals

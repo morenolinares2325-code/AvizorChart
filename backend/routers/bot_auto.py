@@ -1115,18 +1115,24 @@ async def confirmar_senal(signal_id: str, request: Request) -> dict:
             raise HTTPException(403, "Esta señal no es de un bot tuyo")
         bot = dict(bot) if bot else {"magic": senal.get("magic") or 20250101, "ticker": senal["ticker"]}
 
-        # La señal caduca igual que las automáticas.
+        # La señal caduca según su tipo y su temporalidad, igual que las
+        # automáticas: una entrada en espera en gráfico diario sigue valiendo
+        # mañana; una a mercado no vale ni dentro de media hora.
         try:
             creada = datetime.fromisoformat(senal["created_at"])
             minutos = (datetime.now(timezone.utc) - creada).total_seconds() / 60
         except Exception:
             minutos = 0
-        if minutos > SENAL_CONFIRMABLE_MIN:
+        from routers.mt5 import ttl_minutos
+        tipo_real = _tipo_de_orden(senal.get("modalidad"))
+        limite_min = max(SENAL_CONFIRMABLE_MIN,
+                         ttl_minutos(tipo_real, senal.get("timeframe")))
+        if minutos > limite_min:
             conn.execute("UPDATE signals SET status='expired', cancelled_at=? WHERE id=?",
                          (_now(), signal_id))
             raise HTTPException(
-                409, f"La señal tiene {minutos:.0f} minutos y ya no sirve: el precio ha cambiado. "
-                     f"Espera a la siguiente.")
+                409, f"La señal tiene {minutos:.0f} minutos (el límite para {senal.get('timeframe') or '4H'} "
+                     f"es {limite_min}) y ya no sirve: la estructura ha cambiado. Espera a la siguiente.")
 
     # Validación dura: nada de enviar una entrada sin stop coherente.
     ok, motivo = _entrada_protegida(senal["direction"], senal["entry_price"],
@@ -1147,12 +1153,13 @@ async def confirmar_senal(signal_id: str, request: Request) -> dict:
         conn.execute(
             """INSERT INTO signals
                (id, tipo, ticker, direction, entry_price, stop_loss, take_profit,
-                risk_pct, lot_size, timeframe, rationale, status, source, magic, created_at)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-            (nueva_id, "market", senal["ticker"], senal["direction"],
+                risk_pct, lot_size, timeframe, rationale, status, source, magic,
+                modalidad, created_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (nueva_id, tipo_real, senal["ticker"], senal["direction"],
              senal["entry_price"], senal["stop_loss"], senal["take_profit"],
              senal["risk_pct"], senal["lot_size"], senal["timeframe"],
-             rationale, "pending", "bot_auto", magic, _now()),
+             rationale, "pending", "bot_auto", magic, senal.get("modalidad"), _now()),
         )
         conn.execute("UPDATE signals SET status='confirmed', executed_at=? WHERE id=?",
                      (_now(), signal_id))
@@ -1233,6 +1240,17 @@ def _log(conn: sqlite3.Connection, bot_id: str, ticker: str, event: str,
     )
 
 
+# Modalidad del plan → tipo de orden del bridge.
+#   MERCADO → market  (entrar ahora, el precio es el bueno)
+#   LIMIT   → limit   (esperar el retroceso hasta el nivel)
+#   STOP    → stop    (esperar a que rompe de verdad)
+_MODALIDAD_A_ORDEN = {"MERCADO": "market", "LIMIT": "limit", "STOP": "stop"}
+
+
+def _tipo_de_orden(modalidad: str | None) -> str:
+    return _MODALIDAD_A_ORDEN.get((modalidad or "").upper(), "market")
+
+
 def _entrada_protegida(direction: str, entrada, sl, tp) -> tuple[bool, str]:
     """
     Una orden de entrada solo sale si lleva stop y el stop está donde debe.
@@ -1308,12 +1326,14 @@ def _create_mt5_signal(ticker: str, accion: str, tecnico: dict,
             conn.execute(
                 """INSERT INTO signals
                    (id, tipo, ticker, direction, entry_price, stop_loss, take_profit,
-                    risk_pct, lot_size, timeframe, rationale, status, source, magic, created_at)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    risk_pct, lot_size, timeframe, rationale, status, source, magic,
+                    modalidad, created_at)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     signal_id, tipo, ticker, direction, entry_price, sl, tp,
                     risk_pct, lots, tecnico.get("timeframe", "4H"), rationale,
-                    status, "bot_auto", magic, _now()
+                    status, "bot_auto", magic,
+                    (ejec.get("modalidad") or "").upper() or None, _now()
                 )
             )
         return signal_id
@@ -1557,9 +1577,16 @@ def _run_bot_cycle(bot: dict) -> dict:
                 return {"status": "ia_rechazada", "accion": accion, "score": score,
                         "veredicto": veredicto}
 
+            # La modalidad del plan decide QUÉ ORDEN se manda al terminal.
+            # Esto faltaba: el plan podía decir "LIMIT en 1.13173" y la señal
+            # salía igualmente como orden a mercado, así que el experto entraba
+            # al precio de ese momento y se perdía todo el sentido de haber
+            # calculado la entrada sobre la estructura.
+            tipo_entrada = _tipo_de_orden(ejec.get("modalidad"))
+
             # ── Modo AUTOMÁTICO: ejecuta sin pedirte confirmación ────────────────
             if exec_mode == "auto":
-                tipo = "market"
+                tipo = tipo_entrada
                 etiqueta_ia = {
                     "aprobada":     "IA: APROBADA",
                     "condicionada": "IA: CONDICIONADA (modo automático ejecuta, con el stop de la Mesa)",
@@ -1589,7 +1616,7 @@ def _run_bot_cycle(bot: dict) -> dict:
             # ── Modo SEMI-AUTOMÁTICO (por defecto): la IA decide ────────────────────
             else:
                 # aprobada → ejecuta a mercado · condicionada / error de IA → se degrada a alerta visual
-                tipo = "market" if veredicto == "aprobada" else "visual"
+                tipo = tipo_entrada if veredicto == "aprobada" else "visual"
                 etiqueta_ia = {
                     "aprobada":     "APROBADA por la Mesa IA (Viktor/Arthur)",
                     "condicionada": "CONDICIONADA por la Mesa IA · degradada a alerta, requiere confirmación manual",
